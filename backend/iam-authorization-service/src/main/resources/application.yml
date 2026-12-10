@@ -34,12 +34,20 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: ${IAM_ACTUATOR_EXPOSURE:health,info}
   endpoint:
     health:
       probes:
         enabled: true
       show-details: never
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},trace=%X{traceId:-},tenant=%X{tenantId:-}]"
 
 iam:
   authorization:
@@ -80,8 +88,8 @@ iam:
       audience: iam-authorization-service
       protected-paths:
         - /admin/v1/**
-        - /api/v1/**
-        - /internal/**
+        - /api/v1/abac-policies
+        - /api/v1/abac-policies/**
       maximum-ttl: 30s
       clock-skew: 5s
       jwks-cache-ttl: 5m
@@ -92,3 +100,9 @@ iam:
       jwks-uri: ${IAM_DELEGATION_JWKS_URI:}
       jwks-allowed-hosts: ${IAM_DELEGATION_JWKS_ALLOWED_HOSTS:}
       jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}
+    authorization:
+      enabled: ${IAM_AUTHORIZATION_ENFORCEMENT_ENABLED:false}
+      decision-url: ${IAM_AUTHORIZATION_DECISION_URL:}
+      internal-token-header: ${IAM_INTERNAL_TOKEN_HEADER:X-IAM-Internal-Token}
+      internal-token: ${IAM_INTERNAL_SERVICE_TOKEN:}
+      timeout: ${IAM_AUTHORIZATION_TIMEOUT:2s}

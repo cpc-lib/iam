@@ -5,6 +5,7 @@ import com.enterprise.iam.file.application.port.out.FileRepository;
 import com.enterprise.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -28,6 +29,12 @@ public final class JdbcFileRepository implements FileRepository {
     @Override
     public Optional<FileAggregate> findById(long tenantId, long fileId) {
         return Optional.ofNullable(mapper.findFileById(tenantId, fileId));
+    }
+
+    @Override
+    public List<FileAggregate> listByTenant(long tenantId, int limit) {
+        List<FileAggregate> rows = mapper.findFilesByTenant(tenantId, limit);
+        return rows == null ? List.of() : rows;
     }
 
     @Override

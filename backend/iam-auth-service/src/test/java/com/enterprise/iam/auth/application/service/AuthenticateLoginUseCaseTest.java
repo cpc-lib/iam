@@ -107,8 +107,13 @@ class AuthenticateLoginUseCaseTest {
             assertThat(session.userId()).isEqualTo(20);
         });
         assertThat(fixture.sessionIssueCount).isEqualTo(1);
-        // Success is durably recorded inside the session issuer transaction.
-        assertThat(fixture.attempts).isEmpty();
+        // Success is recorded so credential lockout state can be cleared.
+        assertThat(fixture.attempts).singleElement().satisfies(attempt -> {
+            assertThat(attempt.successful()).isTrue();
+            assertThat(attempt.tenantId()).isEqualTo(10L);
+            assertThat(attempt.userId()).isEqualTo(20L);
+            assertThat(attempt.failureReason()).isNull();
+        });
     }
 
     private static LoginCommand command() {

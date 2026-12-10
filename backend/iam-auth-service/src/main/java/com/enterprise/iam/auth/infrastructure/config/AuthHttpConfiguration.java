@@ -14,11 +14,11 @@ import com.enterprise.iam.auth.application.port.out.SessionRevoker;
 import com.enterprise.iam.auth.application.port.out.WebAuthnRepository;
 import com.enterprise.iam.auth.application.service.AuthenticateLoginUseCase;
 import com.enterprise.iam.auth.application.service.WebAuthnPasskeyUseCase;
+import com.enterprise.iam.auth.infrastructure.persistence.JdbcAuthenticationAttemptSink;
 import com.enterprise.iam.auth.infrastructure.persistence.JdbcCredentialRepository;
 import com.enterprise.iam.auth.infrastructure.persistence.JdbcLoginIdentityDirectory;
 import com.enterprise.iam.auth.infrastructure.persistence.JdbcSessionRevoker;
 import com.enterprise.iam.auth.infrastructure.persistence.JdbcWebAuthnRepository;
-import com.enterprise.iam.auth.infrastructure.persistence.Slf4jAuthenticationAttemptSink;
 import com.enterprise.iam.auth.infrastructure.persistence.TimeOrderedPositiveIdGenerator;
 import com.enterprise.iam.auth.infrastructure.persistence.TransactionalJdbcPasswordChanger;
 import com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
@@ -31,6 +31,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.Clock;
+import java.time.Duration;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "iam.auth.http", name = "enabled", havingValue = "true")
@@ -57,8 +58,17 @@ public class AuthHttpConfiguration {
     }
 
     @Bean
-    public AuthenticationAttemptSink authenticationAttemptSink() {
-        return new Slf4jAuthenticationAttemptSink();
+    public AuthenticationAttemptSink authenticationAttemptSink(
+            AuthPersistenceMapper mapper,
+            PositiveIdGenerator idGenerator,
+            Clock authHttpClock) {
+        return new JdbcAuthenticationAttemptSink(
+                mapper,
+                idGenerator,
+                authHttpClock,
+                5,
+                Duration.ofMinutes(15),
+                Duration.ofMinutes(15));
     }
 
     @Bean

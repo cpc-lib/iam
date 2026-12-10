@@ -1,5 +1,6 @@
 package com.enterprise.iam.workflow.infrastructure.config;
 
+import com.enterprise.iam.lock.DistributedLockPort;
 import com.enterprise.iam.workflow.application.port.out.FlowableEnginePort;
 import com.enterprise.iam.workflow.application.port.out.IdentityDirectoryClientPort;
 import com.enterprise.iam.workflow.application.port.out.OrganizationLeaderClientPort;
@@ -46,6 +47,7 @@ import org.flowable.engine.ManagementService;
 import org.flowable.engine.RepositoryService;
 import org.flowable.engine.RuntimeService;
 import org.flowable.engine.TaskService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -295,8 +297,12 @@ public class WorkflowConfiguration {
     }
 
     @Bean
-    public OutboxCallbackScheduler outboxCallbackScheduler(DispatchWorkflowCallbackUseCase dispatcher) {
-        return new OutboxCallbackScheduler(dispatcher);
+    public OutboxCallbackScheduler outboxCallbackScheduler(
+            DispatchWorkflowCallbackUseCase dispatcher,
+            ObjectProvider<DistributedLockPort> distributedLockProvider) {
+        return new OutboxCallbackScheduler(
+                dispatcher,
+                distributedLockProvider == null ? null : distributedLockProvider.getIfAvailable());
     }
 
     @Bean
@@ -306,20 +312,37 @@ public class WorkflowConfiguration {
             HandleApprovalTaskUseCase handleApprovalTaskUseCase,
             WorkflowActionLogRepository actionLogRepository,
             PositiveIdGenerator idGenerator,
-            Clock workflowClock) {
+            Clock workflowClock,
+            ObjectProvider<DistributedLockPort> distributedLockProvider) {
         return new NativeTaskTimeoutScanner(
-                nativeMapper, handleApprovalTaskUseCase, actionLogRepository, idGenerator, workflowClock);
+                nativeMapper, handleApprovalTaskUseCase, actionLogRepository, idGenerator, workflowClock,
+                distributedLockProvider == null ? null : distributedLockProvider.getIfAvailable());
     }
 
     public static final class OutboxCallbackScheduler {
+        private static final String LOCK_KEY = "iam:lock:workflow:outbox-dispatch";
+        private static final java.time.Duration LOCK_LEASE = java.time.Duration.ofSeconds(4);
+
         private final DispatchWorkflowCallbackUseCase dispatcher;
+        private final DistributedLockPort distributedLock;
 
         public OutboxCallbackScheduler(DispatchWorkflowCallbackUseCase dispatcher) {
+            this(dispatcher, null);
+        }
+
+        public OutboxCallbackScheduler(
+                DispatchWorkflowCallbackUseCase dispatcher,
+                DistributedLockPort distributedLock) {
             this.dispatcher = dispatcher;
+            this.distributedLock = distributedLock;
         }
 
         @Scheduled(fixedDelayString = "${iam.workflow.outbox-dispatch-interval-ms:5000}")
         public void pollAndDispatch() {
+            if (distributedLock != null) {
+                distributedLock.runWithLock(LOCK_KEY, LOCK_LEASE, () -> dispatcher.dispatchPendingBatch(50));
+                return;
+            }
             dispatcher.dispatchPendingBatch(50);
         }
     }

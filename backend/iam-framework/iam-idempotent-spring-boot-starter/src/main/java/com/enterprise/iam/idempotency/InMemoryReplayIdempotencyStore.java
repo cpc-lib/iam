@@ -11,14 +11,22 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class InMemoryReplayIdempotencyStore implements ReplayIdempotencyStore {
 
+    public static final int DEFAULT_MAX_ENTRIES = 10_000;
+
     private record Entry(String requestHash, Instant expiresAt, CachedHttpResponse response) {
     }
 
     private final Map<String, Entry> store = new ConcurrentHashMap<>();
     private final Duration ttl;
+    private final int maxEntries;
 
     public InMemoryReplayIdempotencyStore(Duration ttl) {
+        this(ttl, DEFAULT_MAX_ENTRIES);
+    }
+
+    public InMemoryReplayIdempotencyStore(Duration ttl, int maxEntries) {
         this.ttl = ttl;
+        this.maxEntries = Math.max(128, maxEntries);
     }
 
     private static String mapKey(long tenantId, String key) {
@@ -27,6 +35,7 @@ public final class InMemoryReplayIdempotencyStore implements ReplayIdempotencySt
 
     @Override
     public ClaimOutcome claim(long tenantId, String key, String requestHash, Instant now) {
+        evictIfNeeded(now);
         String mapKey = mapKey(tenantId, key);
         while (true) {
             Entry fresh = new Entry(requestHash, now.plus(ttl), null);
@@ -45,6 +54,24 @@ public final class InMemoryReplayIdempotencyStore implements ReplayIdempotencySt
             return existing.response() == null
                     ? new ClaimOutcome.InFlight()
                     : new ClaimOutcome.Replay(existing.response());
+        }
+    }
+
+    private void evictIfNeeded(Instant now) {
+        if (store.size() < maxEntries) {
+            return;
+        }
+        store.entrySet().removeIf(e -> !e.getValue().expiresAt().isAfter(now));
+        if (store.size() >= maxEntries) {
+            int excess = store.size() - (maxEntries * 3 / 4);
+            var it = store.entrySet().iterator();
+            while (excess > 0 && it.hasNext()) {
+                Map.Entry<String, Entry> entry = it.next();
+                if (entry.getValue().response() != null) {
+                    it.remove();
+                    excess--;
+                }
+            }
         }
     }
 

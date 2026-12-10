@@ -2,6 +2,9 @@
 # NEVER activate the "dev" profile in staging or production environments.
 iam:
   auth:
+    cookie:
+      secure: ${IAM_AUTH_COOKIE_SECURE:false}
+      same-site: ${IAM_AUTH_COOKIE_SAME_SITE:Lax}
     crypto:
       access-token-private-key-pem: ${IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PEM:-----BEGIN PRIVATE KEY-----\nMEECAQAwEwYHKoZIzj0CAQYIKoZIzj0DAQcEJzAlAgEBBCC3UJTpznY/8SSlyKsnDUb++hb4rYMfUhwkXBvnnUzJqA==\n-----END PRIVATE KEY-----}
       refresh-token-hmac-secret: ${IAM_AUTH_CRYPTO_REFRESH_TOKEN_HMAC_SECRET:my0B0ntBsG9HvQdJx6c1Go9DDJiDu3X7fbRr3Juu44k=}

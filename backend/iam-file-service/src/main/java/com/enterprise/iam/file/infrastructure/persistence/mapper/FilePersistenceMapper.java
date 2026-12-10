@@ -61,6 +61,8 @@ public interface FilePersistenceMapper {
 
     FileAggregate findFileById(@Param("tenantId") long tenantId, @Param("fileId") long fileId);
 
+    List<FileAggregate> findFilesByTenant(@Param("tenantId") long tenantId, @Param("limit") int limit);
+
     int deleteFileLogical(@Param("tenantId") long tenantId, @Param("fileId") long fileId,
                           @Param("deleteMarker") long deleteMarker,
                           @Param("expectedVersion") long expectedVersion, @Param("now") Instant now);

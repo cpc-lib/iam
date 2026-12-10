@@ -2,6 +2,7 @@ package com.enterprise.iam.authorization.interfaces.http;
 
 import com.enterprise.iam.authorization.application.service.ReplaceRolePermissionsUseCase;
 import com.enterprise.iam.authorization.interfaces.http.dto.ApiResponse;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,6 +29,7 @@ public class RolePermissionController {
     }
 
     @PutMapping("/{roleId}/permissions")
+    @RequirePermission(resource = "role-permission", operation = "replace")
     public ResponseEntity<ApiResponse<ReplaceRolePermissionsUseCase.Result>> replacePermissions(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long roleId,

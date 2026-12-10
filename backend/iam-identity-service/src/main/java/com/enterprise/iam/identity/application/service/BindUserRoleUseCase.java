@@ -76,11 +76,8 @@ public final class BindUserRoleUseCase {
             throw new SecurityException("无权分配未由本租户管理的角色 (角色所属租户: " + role.tenantId() + ")");
         }
 
-        if (command.tenantId() == 10001L && resolvedTenantId != 10001L) {
-            boolean isTenantAdmin = userRepository.isTenantAdmin(resolvedTenantId, command.userId());
-            if (!isTenantAdmin) {
-                throw new SecurityException("超级系统管理员只能管理租户管理员，不能为租户下的其他普通用户分配角色");
-            }
+        if (resolvedTenantId != command.tenantId()) {
+            throw new SecurityException("无权跨租户分配角色");
         }
 
         if (userRoleRepository.findActive(resolvedTenantId, command.userId(), command.roleId())

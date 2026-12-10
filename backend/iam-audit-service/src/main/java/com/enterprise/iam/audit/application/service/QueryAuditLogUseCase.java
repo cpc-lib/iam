@@ -10,6 +10,7 @@ import java.util.Objects;
 public final class QueryAuditLogUseCase {
 
     private static final int DEFAULT_LIMIT = 100;
+    private static final int MAX_LIMIT = 500;
 
     private final AuditLogRepository auditLogRepository;
 
@@ -19,7 +20,9 @@ public final class QueryAuditLogUseCase {
 
     public List<AuditLog> query(AuditLogQuery query) {
         Objects.requireNonNull(query, "query must not be null");
-        int limit = query.limit() > 0 ? query.limit() : DEFAULT_LIMIT;
+        int limit = query.limit() > 0
+                ? Math.min(query.limit(), MAX_LIMIT)
+                : DEFAULT_LIMIT;
         return auditLogRepository.findByCriteria(
                 query.tenantId(),
                 query.actorId(),

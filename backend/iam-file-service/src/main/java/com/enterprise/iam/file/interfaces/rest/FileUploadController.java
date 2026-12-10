@@ -23,6 +23,9 @@ import com.enterprise.iam.file.interfaces.rest.dto.ReportPartRequest;
 import com.enterprise.iam.file.interfaces.rest.dto.SignPartRequest;
 import com.enterprise.iam.file.interfaces.rest.dto.SignPartResponse;
 import com.enterprise.iam.file.interfaces.rest.dto.UploadSessionResponse;
+import com.enterprise.iam.security.delegation.TrustedRequestContextResolver;
+import com.enterprise.iam.security.permission.RequirePermission;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -69,15 +72,19 @@ public class FileUploadController {
     }
 
     @PostMapping
+    @RequirePermission(resource = "file", operation = "upload")
     public ResponseEntity<ApiResponse<UploadSessionResponse>> create(
-            @RequestHeader("X-Tenant-Id") long tenantId,
-            @RequestHeader("X-User-Id") long userId,
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long tenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @Valid @RequestBody CreateUploadRequest request) {
+            @Valid @RequestBody CreateUploadRequest request,
+            HttpServletRequest httpRequest) {
+        long resolvedTenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, tenantId);
+        long resolvedUserId = TrustedRequestContextResolver.resolveSubjectId(httpRequest, userId);
         String traceId = UUID.randomUUID().toString();
         var command = new CreateUploadSessionCommand(
-                tenantId,
-                userId,
+                resolvedTenantId,
+                resolvedUserId,
                 request.fileName(),
                 request.fileSize(),
                 request.sha256(),
@@ -92,35 +99,47 @@ public class FileUploadController {
     }
 
     @PostMapping("/{uploadId}/parts/{partNumber}/sign")
+    @RequirePermission(resource = "file", operation = "sign")
     public ResponseEntity<ApiResponse<SignPartResponse>> signPart(
-            @RequestHeader("X-Tenant-Id") long tenantId,
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long tenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @PathVariable long uploadId,
             @PathVariable int partNumber,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @Valid @RequestBody SignPartRequest request) {
+            @Valid @RequestBody SignPartRequest request,
+            HttpServletRequest httpRequest) {
+        long resolvedTenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, tenantId);
+        Long callerUserId = resolveOptionalSubjectId(httpRequest, userId);
         String traceId = UUID.randomUUID().toString();
         var command = new SignPartCommand(
-                tenantId,
+                resolvedTenantId,
                 uploadId,
                 partNumber,
                 request.version(),
                 request.expectedSize(),
                 request.partSha256(),
                 traceId);
-        SignPartResult result = signUseCase.execute(command);
+        SignPartResult result = callerUserId == null
+                ? signUseCase.execute(command)
+                : signUseCase.execute(command, callerUserId);
         return ResponseEntity.ok(ApiResponse.ok(toDto(result), traceId));
     }
 
     @PutMapping("/{uploadId}/parts/{partNumber}")
+    @RequirePermission(resource = "file", operation = "report-part")
     public ResponseEntity<Void> reportPart(
-            @RequestHeader("X-Tenant-Id") long tenantId,
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long tenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @PathVariable long uploadId,
             @PathVariable int partNumber,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @Valid @RequestBody ReportPartRequest request) {
+            @Valid @RequestBody ReportPartRequest request,
+            HttpServletRequest httpRequest) {
+        long resolvedTenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, tenantId);
+        Long callerUserId = resolveOptionalSubjectId(httpRequest, userId);
         String traceId = UUID.randomUUID().toString();
         var command = new ReportPartCommand(
-                tenantId,
+                resolvedTenantId,
                 uploadId,
                 partNumber,
                 request.version(),
@@ -128,19 +147,28 @@ public class FileUploadController {
                 request.partSize(),
                 request.partSha256(),
                 traceId);
-        reportUseCase.execute(command);
+        if (callerUserId == null) {
+            reportUseCase.execute(command);
+        } else {
+            reportUseCase.execute(command, callerUserId);
+        }
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{uploadId}/complete")
+    @RequirePermission(resource = "file", operation = "complete")
     public ResponseEntity<ApiResponse<FileResponse>> complete(
-            @RequestHeader("X-Tenant-Id") long tenantId,
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long tenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @PathVariable long uploadId,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @Valid @RequestBody CompleteUploadRequest request) {
+            @Valid @RequestBody CompleteUploadRequest request,
+            HttpServletRequest httpRequest) {
+        long resolvedTenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, tenantId);
+        Long callerUserId = resolveOptionalSubjectId(httpRequest, userId);
         String traceId = UUID.randomUUID().toString();
         var command = new CompleteUploadCommand(
-                tenantId,
+                resolvedTenantId,
                 uploadId,
                 request.version(),
                 request.wholeSha256(),
@@ -148,34 +176,59 @@ public class FileUploadController {
                         .map(p -> new CompleteUploadCommand.PartEtag(p.partNumber(), p.storageEtag()))
                         .toList(),
                 traceId);
-        FileResult result = completeUseCase.execute(command);
+        FileResult result = callerUserId == null
+                ? completeUseCase.execute(command)
+                : completeUseCase.execute(command, callerUserId);
         return ResponseEntity.status(HttpStatus.ACCEPTED)
                 .body(ApiResponse.ok(toDto(result), traceId));
     }
 
     @GetMapping("/{uploadId}")
+    @RequirePermission(resource = "file", operation = "read")
     public ResponseEntity<ApiResponse<UploadSessionResponse>> getSession(
-            @RequestHeader("X-Tenant-Id") long tenantId,
-            @PathVariable long uploadId) {
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long tenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
+            @PathVariable long uploadId,
+            HttpServletRequest httpRequest) {
+        long resolvedTenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, tenantId);
+        Long callerUserId = resolveOptionalSubjectId(httpRequest, userId);
         String traceId = UUID.randomUUID().toString();
-        var command = new GetUploadSessionCommand(tenantId, uploadId, traceId);
-        UploadSessionResult result = getUseCase.execute(command);
+        var command = new GetUploadSessionCommand(resolvedTenantId, uploadId, traceId);
+        UploadSessionResult result = callerUserId == null
+                ? getUseCase.execute(command)
+                : getUseCase.execute(command, callerUserId);
         return ResponseEntity.ok(ApiResponse.ok(toDto(result), traceId));
     }
 
     @DeleteMapping("/{uploadId}")
+    @RequirePermission(resource = "file", operation = "abort")
     public ResponseEntity<Void> abort(
-            @RequestHeader("X-Tenant-Id") long tenantId,
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long tenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId,
             @PathVariable long uploadId,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestHeader(value = "If-Match-Version", required = false) Long ifMatchVersion,
-            @Valid @RequestBody(required = false) AbortRequest body) {
+            @Valid @RequestBody(required = false) AbortRequest body,
+            HttpServletRequest httpRequest) {
+        long resolvedTenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, tenantId);
+        Long callerUserId = resolveOptionalSubjectId(httpRequest, userId);
         String traceId = UUID.randomUUID().toString();
         long version = ifMatchVersion != null ? ifMatchVersion
                 : (body != null && body.version() != null ? body.version() : 0L);
-        var command = new AbortUploadCommand(tenantId, uploadId, version, traceId);
-        abortUseCase.execute(command);
+        var command = new AbortUploadCommand(resolvedTenantId, uploadId, version, traceId);
+        if (callerUserId == null) {
+            abortUseCase.execute(command);
+        } else {
+            abortUseCase.execute(command, callerUserId);
+        }
         return ResponseEntity.noContent().build();
+    }
+
+    private static Long resolveOptionalSubjectId(HttpServletRequest request, Long clientUserId) {
+        if (TrustedRequestContextResolver.current(request).isPresent()) {
+            return TrustedRequestContextResolver.resolveSubjectId(request, clientUserId);
+        }
+        return (clientUserId != null && clientUserId > 0) ? clientUserId : null;
     }
 
     public record AbortRequest(Long version) {

@@ -20,21 +20,27 @@ import com.enterprise.iam.auth.interfaces.http.dto.LoginDeliveryConfirmationRequ
 import com.enterprise.iam.auth.interfaces.http.dto.LoginResponse;
 import com.enterprise.iam.auth.interfaces.http.dto.RefreshResponse;
 import com.enterprise.iam.common.security.delegation.TrustedRequestContext;
+import com.enterprise.iam.observability.metrics.IamSecurityMetrics;
+import com.enterprise.iam.observability.trace.TraceContextConstants;
+import com.enterprise.iam.security.delegation.TrustedContextViolationException;
+import com.enterprise.iam.security.delegation.TrustedRequestContextResolver;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -49,6 +55,19 @@ public class AuthController {
     private final SessionRevoker sessionRevoker;
     private final LoginDeliveryConfirmer loginDeliveryConfirmer;
     private final ChangePasswordUseCase changePasswordUseCase;
+    private final IamSecurityMetrics securityMetrics;
+    private boolean cookieSecure = true;
+    private String cookieSameSite = "Strict";
+
+    @Value("${iam.auth.cookie.secure:true}")
+    void setCookieSecure(boolean cookieSecure) {
+        this.cookieSecure = cookieSecure;
+    }
+
+    @Value("${iam.auth.cookie.same-site:Strict}")
+    void setCookieSameSite(String cookieSameSite) {
+        this.cookieSameSite = (cookieSameSite == null || cookieSameSite.isBlank()) ? "Strict" : cookieSameSite.trim();
+    }
 
     public AuthController(
             AuthenticateLoginUseCase authenticateLoginUseCase,
@@ -56,16 +75,41 @@ public class AuthController {
             SessionRevoker sessionRevoker,
             LoginDeliveryConfirmer loginDeliveryConfirmer,
             ChangePasswordUseCase changePasswordUseCase) {
+        this(authenticateLoginUseCase, refreshTokenRotator, sessionRevoker,
+                loginDeliveryConfirmer, changePasswordUseCase, (IamSecurityMetrics) null);
+    }
+
+    @Autowired
+    public AuthController(
+            AuthenticateLoginUseCase authenticateLoginUseCase,
+            RefreshTokenRotator refreshTokenRotator,
+            SessionRevoker sessionRevoker,
+            LoginDeliveryConfirmer loginDeliveryConfirmer,
+            ChangePasswordUseCase changePasswordUseCase,
+            ObjectProvider<IamSecurityMetrics> securityMetricsProvider) {
+        this(authenticateLoginUseCase, refreshTokenRotator, sessionRevoker,
+                loginDeliveryConfirmer, changePasswordUseCase,
+                securityMetricsProvider == null ? null : securityMetricsProvider.getIfAvailable());
+    }
+
+    public AuthController(
+            AuthenticateLoginUseCase authenticateLoginUseCase,
+            RefreshTokenRotator refreshTokenRotator,
+            SessionRevoker sessionRevoker,
+            LoginDeliveryConfirmer loginDeliveryConfirmer,
+            ChangePasswordUseCase changePasswordUseCase,
+            IamSecurityMetrics securityMetrics) {
         this.authenticateLoginUseCase = authenticateLoginUseCase;
         this.refreshTokenRotator = refreshTokenRotator;
         this.sessionRevoker = sessionRevoker;
         this.loginDeliveryConfirmer = loginDeliveryConfirmer;
         this.changePasswordUseCase = changePasswordUseCase;
+        this.securityMetrics = securityMetrics;
     }
 
     @PostMapping("/login")
     public ResponseEntity<AuthResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
-        String traceId = UUID.randomUUID().toString();
+        String traceId = TraceContextConstants.currentTraceId();
         char[] password = request.password().toCharArray();
         try {
             LoginCommand command = new LoginCommand(
@@ -76,24 +120,20 @@ public class AuthController {
                     traceId);
             LoginResult result = authenticateLoginUseCase.authenticate(command);
             if (!result.authenticated()) {
+                recordLoginOutcome(result.publicCode());
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                         .header(HttpHeaders.CACHE_CONTROL, NO_STORE)
                         .header(HttpHeaders.PRAGMA, "no-cache")
                         .body(new AuthResponse<>(false, result.publicCode(), null, traceId));
             }
+            recordLoginOutcome("SUCCESS");
 
             IssuedLoginSession session = result.issuedSession().orElseThrow();
             SensitiveRefreshToken refreshToken = session.refreshToken();
             try {
                 char[] refreshValue = refreshToken.copyValue();
                 try {
-                    ResponseCookie cookie = ResponseCookie.from(
-                                    REFRESH_COOKIE_NAME, new String(refreshValue))
-                            .path("/api/v1/auth")
-                            .httpOnly(true)
-                            .secure(true)
-                            .sameSite("Strict")
-                            .build();
+                    ResponseCookie cookie = buildRefreshCookie(new String(refreshValue), -1L);
                     LoginResponse response = LoginResponse.fromSession(
                             session.accessToken(),
                             session.expiresIn(),
@@ -118,9 +158,10 @@ public class AuthController {
 
     @PostMapping("/refresh")
     public ResponseEntity<AuthResponse<RefreshResponse>> refresh(HttpServletRequest request) {
-        String traceId = UUID.randomUUID().toString();
+        String traceId = TraceContextConstants.currentTraceId();
         String refreshToken = extractRefreshCookie(request);
         if (refreshToken == null) {
+            recordRefreshOutcome("MISSING_COOKIE");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .header(HttpHeaders.CACHE_CONTROL, NO_STORE)
                     .header(HttpHeaders.PRAGMA, "no-cache")
@@ -132,23 +173,19 @@ public class AuthController {
             try {
                 RefreshRotationResult result = refreshTokenRotator.rotate(command);
                 if (!result.rotated()) {
+                    recordRefreshOutcome(result.publicCode());
                     return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                             .header(HttpHeaders.CACHE_CONTROL, NO_STORE)
                             .header(HttpHeaders.PRAGMA, "no-cache")
                             .body(new AuthResponse<>(false, result.publicCode(), null, traceId));
                 }
+                recordRefreshOutcome("SUCCESS");
                 IssuedLoginSession session = result.session();
                 SensitiveRefreshToken newRefreshToken = session.refreshToken();
                 try {
                     char[] refreshValue = newRefreshToken.copyValue();
                     try {
-                        ResponseCookie cookie = ResponseCookie.from(
-                                        REFRESH_COOKIE_NAME, new String(refreshValue))
-                                .path("/api/v1/auth")
-                                .httpOnly(true)
-                                .secure(true)
-                                .sameSite("Strict")
-                                .build();
+                        ResponseCookie cookie = buildRefreshCookie(new String(refreshValue), -1L);
                         RefreshResponse response = RefreshResponse.fromSession(
                                 session.accessToken(),
                                 session.expiresIn(),
@@ -176,7 +213,7 @@ public class AuthController {
     public ResponseEntity<?> confirmLoginDelivery(
             @Valid @RequestBody LoginDeliveryConfirmationRequest request,
             HttpServletRequest servletRequest) {
-        String traceId = UUID.randomUUID().toString();
+        String traceId = TraceContextConstants.currentTraceId();
         String refreshToken = extractRefreshCookie(servletRequest);
         if (refreshToken == null) {
             return deliveryConfirmationRejected(traceId);
@@ -207,21 +244,34 @@ public class AuthController {
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(
             HttpServletRequest request,
-            @RequestHeader("X-Tenant-Id") long tenantId,
-            @RequestHeader("X-Session-Id") long sessionId) {
-        sessionRevoker.revokeSession(tenantId, sessionId);
-        ResponseCookie clearCookie = ResponseCookie.from(REFRESH_COOKIE_NAME, "")
-                .path("/api/v1/auth")
-                .httpOnly(true)
-                .secure(true)
-                .sameSite("Strict")
-                .maxAge(0)
-                .build();
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long tenantId,
+            @RequestHeader(value = "X-Session-Id", required = false) Long sessionId) {
+        long resolvedTenantId = TrustedRequestContextResolver.resolveTenantId(request, tenantId);
+        long resolvedSessionId = TrustedRequestContextResolver.resolveSessionId(request, sessionId);
+        sessionRevoker.revokeSession(resolvedTenantId, resolvedSessionId);
+        ResponseCookie clearCookie = buildRefreshCookie("", 0L);
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, clearCookie.toString())
                 .header(HttpHeaders.CACHE_CONTROL, NO_STORE)
                 .header(HttpHeaders.PRAGMA, "no-cache")
                 .build();
+    }
+
+    @ExceptionHandler(TrustedContextViolationException.class)
+    public ResponseEntity<AuthResponse<Void>> handleTrustedContextViolation(
+            TrustedContextViolationException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .header(HttpHeaders.CACHE_CONTROL, NO_STORE)
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .body(new AuthResponse<>(false, exception.errorCode(), null, TraceContextConstants.currentTraceId()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<AuthResponse<Void>> handleIllegalArgument(IllegalArgumentException exception) {
+        return ResponseEntity.badRequest()
+                .header(HttpHeaders.CACHE_CONTROL, NO_STORE)
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .body(new AuthResponse<>(false, "IAM_INVALID_REQUEST", null, TraceContextConstants.currentTraceId()));
     }
 
     @PostMapping("/password/change")
@@ -230,7 +280,7 @@ public class AuthController {
             HttpServletRequest servletRequest) {
         TrustedRequestContext trustedContext = trustedContext(servletRequest);
         String traceId = trustedContext == null
-                ? UUID.randomUUID().toString()
+                ? TraceContextConstants.currentTraceId()
                 : trustedContext.requestId();
         String refreshToken = extractRefreshCookie(servletRequest);
         if (trustedContext == null
@@ -318,5 +368,29 @@ public class AuthController {
     private TrustedRequestContext trustedContext(HttpServletRequest request) {
         Object value = request.getAttribute(TrustedRequestContext.class.getName());
         return value instanceof TrustedRequestContext context ? context : null;
+    }
+
+    private ResponseCookie buildRefreshCookie(String value, long maxAgeSeconds) {
+        ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(REFRESH_COOKIE_NAME, value)
+                .path("/api/v1/auth")
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite);
+        if (maxAgeSeconds >= 0) {
+            builder.maxAge(maxAgeSeconds);
+        }
+        return builder.build();
+    }
+
+    private void recordLoginOutcome(String outcome) {
+        if (securityMetrics != null) {
+            securityMetrics.recordAuthAttempt(outcome);
+        }
+    }
+
+    private void recordRefreshOutcome(String outcome) {
+        if (securityMetrics != null) {
+            securityMetrics.recordRefreshAttempt(outcome);
+        }
     }
 }

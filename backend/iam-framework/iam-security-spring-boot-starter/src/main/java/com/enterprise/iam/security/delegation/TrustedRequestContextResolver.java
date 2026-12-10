@@ -68,4 +68,25 @@ public final class TrustedRequestContextResolver {
         }
         return clientSubjectId;
     }
+
+    /**
+     * When a verified {@link TrustedRequestContext} is present, enforces its {@code sessionId}
+     * and rejects any conflicting client-supplied session header/parameter (DEF-070).
+     */
+    public static long resolveSessionId(HttpServletRequest request, Long clientSessionId) {
+        Optional<TrustedRequestContext> trusted = current(request);
+        if (trusted.isPresent()) {
+            long trustedSessionId = trusted.get().sessionId();
+            if (clientSessionId != null && clientSessionId != trustedSessionId) {
+                throw new TrustedContextViolationException(
+                        "IAM_SESSION_CONTEXT_MISMATCH",
+                        "Client sessionId does not match verified delegation context");
+            }
+            return trustedSessionId;
+        }
+        if (clientSessionId == null || clientSessionId <= 0) {
+            throw new IllegalArgumentException("sessionId must be positive");
+        }
+        return clientSessionId;
+    }
 }

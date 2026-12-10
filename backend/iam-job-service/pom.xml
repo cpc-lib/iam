@@ -50,6 +50,16 @@
         </dependency>
         <dependency>
             <groupId>com.enterprise.iam</groupId>
+            <artifactId>iam-common-observability</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.enterprise.iam</groupId>
+            <artifactId>iam-common-lock</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.enterprise.iam</groupId>
             <artifactId>iam-common-core</artifactId>
             <version>${project.version}</version>
         </dependency>

@@ -8,6 +8,7 @@ import com.enterprise.iam.authorization.interfaces.http.dto.DataScopeBinding;
 import com.enterprise.iam.authorization.interfaces.http.dto.PermissionVersionResponse;
 import com.enterprise.iam.authorization.interfaces.http.dto.ReplaceDataScopesRequest;
 import com.enterprise.iam.authorization.interfaces.http.dto.ReplaceFieldPoliciesRequest;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
@@ -37,6 +38,7 @@ public class RolePermissionBindingController {
     }
 
     @PutMapping("/{rolePermissionId}/data-scopes")
+    @RequirePermission(resource = "role-permission-binding", operation = "replace-data-scopes")
     public ResponseEntity<ApiResponse<PermissionVersionResponse>> replaceDataScopes(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long rolePermissionId,
@@ -52,6 +54,7 @@ public class RolePermissionBindingController {
     }
 
     @PutMapping("/{rolePermissionId}/field-policies")
+    @RequirePermission(resource = "role-permission-binding", operation = "replace-field-policies")
     public ResponseEntity<ApiResponse<PermissionVersionResponse>> replaceFieldPolicies(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long rolePermissionId,

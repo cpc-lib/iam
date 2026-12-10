@@ -9,9 +9,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 
 import java.time.Duration;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,7 +25,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link S3CompatibleStorageAdapter} targeting RustFS / S3 (DEF-015).
+ * Unit tests for {@link S3CompatibleStorageAdapter} and {@link S3PresignerUrlAdapter}
+ * targeting RustFS / S3 (DEF-015 / DEF-025 / DEF-064).
  */
 class S3CompatibleStorageAdapterTest {
 
@@ -35,6 +41,41 @@ class S3CompatibleStorageAdapterTest {
         verify(client).deleteObject(captor.capture());
         assertThat(captor.getValue().bucket()).isEqualTo("iam-files");
         assertThat(captor.getValue().key()).isEqualTo("tenant-1/doc.pdf");
+    }
+
+    @Test
+    void supportsFullS3MultipartCreateCompleteAndAbortLifecycle() {
+        S3Client client = Mockito.mock(S3Client.class);
+        when(client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
+                .thenReturn(CreateMultipartUploadResponse.builder().uploadId("s3-remote-upload-99").build());
+        S3CompatibleStorageAdapter adapter = new S3CompatibleStorageAdapter(client);
+
+        assertThat(adapter.supportsRemoteMultipart()).isTrue();
+        String uploadId = adapter.createMultipartUpload("iam-files", "1001/2001/archive.zip", "application/zip");
+        assertThat(uploadId).isEqualTo("s3-remote-upload-99");
+
+        adapter.completeMultipartUpload(
+                "iam-files",
+                "1001/2001/archive.zip",
+                uploadId,
+                List.of(
+                        new FileObjectStoragePort.UploadedPart(2, "\"etag-2\""),
+                        new FileObjectStoragePort.UploadedPart(1, "\"etag-1\"")));
+
+        ArgumentCaptor<CompleteMultipartUploadRequest> completeCaptor =
+                ArgumentCaptor.forClass(CompleteMultipartUploadRequest.class);
+        verify(client).completeMultipartUpload(completeCaptor.capture());
+        assertThat(completeCaptor.getValue().key()).isEqualTo("1001/2001/archive.zip");
+        assertThat(completeCaptor.getValue().uploadId()).isEqualTo("s3-remote-upload-99");
+        assertThat(completeCaptor.getValue().multipartUpload().parts())
+                .extracting(p -> p.partNumber())
+                .containsExactly(1, 2);
+
+        adapter.abortMultipartUpload("iam-files", "1001/2001/archive.zip", uploadId);
+        ArgumentCaptor<AbortMultipartUploadRequest> abortCaptor =
+                ArgumentCaptor.forClass(AbortMultipartUploadRequest.class);
+        verify(client).abortMultipartUpload(abortCaptor.capture());
+        assertThat(abortCaptor.getValue().uploadId()).isEqualTo("s3-remote-upload-99");
     }
 
     @Test
@@ -68,7 +109,7 @@ class S3CompatibleStorageAdapterTest {
     }
 
     @Test
-    void presignerIssuesRealSigV4UrlsForRustfsUploadsAndDownloads() {
+    void presignerIssuesRealSigV4UrlsTargetingSameObjectKeyForUploadsAndDownloads() {
         FileConfiguration config = new FileConfiguration();
         FileWorkerProperties props = new FileWorkerProperties();
         props.getPurge().setStorage("rustfs");
@@ -81,18 +122,30 @@ class S3CompatibleStorageAdapterTest {
         ObjectUrlSignerPort signer = config.objectUrlSignerPort(props, "https://files.example.com");
         assertThat(signer).isInstanceOf(S3PresignerUrlAdapter.class);
         try (S3PresignerUrlAdapter presigner = (S3PresignerUrlAdapter) signer) {
-            String putUrl = presigner.signPartUploadUrl(
-                    "iam-files", "1001/2001/report.pdf", 2001L, 1, Duration.ofMinutes(15));
-            assertThat(putUrl)
-                    .startsWith("https://files.example.com/iam-files/1001/2001/report.pdf.part-1")
+            // Multipart part upload targets exact objectKey with S3 uploadId + partNumber
+            String partUrl = presigner.signPartUploadUrl(
+                    "iam-files", "1001/2001/report.pdf", "s3-remote-upload-99", 2001L, 1, Duration.ofMinutes(15));
+            assertThat(partUrl)
+                    .startsWith("https://files.example.com/iam-files/1001/2001/report.pdf?")
+                    .contains("partNumber=1")
+                    .contains("uploadId=s3-remote-upload-99")
                     .contains("X-Amz-Algorithm=AWS4-HMAC-SHA256")
                     .contains("X-Amz-Signature=")
                     .contains("X-Amz-Expires=900");
 
+            // Single-part small-file upload targets exact objectKey (matches GET download 1:1)
+            String singlePutUrl = presigner.signPartUploadUrl(
+                    "iam-files", "1001/2001/report.pdf", null, 2001L, 1, Duration.ofMinutes(15));
+            assertThat(singlePutUrl)
+                    .startsWith("https://files.example.com/iam-files/1001/2001/report.pdf?")
+                    .doesNotContain(".part-1")
+                    .contains("X-Amz-Algorithm=AWS4-HMAC-SHA256")
+                    .contains("X-Amz-Signature=");
+
             String getUrl = presigner.signObjectDownloadUrl(
                     "iam-files", "1001/2001/report.pdf", 3001L, 4001L, FileAccessMode.PROXY, Duration.ofMinutes(5));
             assertThat(getUrl)
-                    .startsWith("https://files.example.com/iam-files/1001/2001/report.pdf")
+                    .startsWith("https://files.example.com/iam-files/1001/2001/report.pdf?")
                     .contains("X-Amz-Algorithm=AWS4-HMAC-SHA256")
                     .contains("X-Amz-Signature=")
                     .contains("X-Amz-Expires=300");

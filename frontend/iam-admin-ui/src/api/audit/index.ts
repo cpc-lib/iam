@@ -27,11 +27,17 @@ export async function fetchAuditAnalyticsSummary(tenantId: string): Promise<Audi
 /**
  * V2.0 审计冷归档批量导出（POST /api/v1/audit/archive-export）
  */
-export async function exportAuditArchive(tenantId: string): Promise<AuditArchiveExportResult> {
+export async function exportAuditArchive(
+  tenantId: string,
+  options?: { from?: string; to?: string },
+): Promise<AuditArchiveExportResult> {
+  const params: Record<string, string> = { tenantId }
+  if (options?.from) params.from = options.from
+  if (options?.to) params.to = options.to
   const { data } = await http.post<AuditArchiveExportResult>(
     '/api/v1/audit/archive-export',
     null,
-    { params: { tenantId } },
+    { params },
   )
   return data
 }

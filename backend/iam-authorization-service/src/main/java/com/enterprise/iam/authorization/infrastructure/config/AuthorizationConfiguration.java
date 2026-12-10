@@ -9,6 +9,7 @@ import com.enterprise.iam.authorization.application.port.out.DataScopeRepository
 import com.enterprise.iam.authorization.application.port.out.FieldPolicyRepository;
 import com.enterprise.iam.authorization.application.port.out.FieldReadPlanArtifactRepository;
 import com.enterprise.iam.authorization.application.port.out.FieldWritePlanArtifactRepository;
+import com.enterprise.iam.authorization.application.port.out.PermissionCodeRepository;
 import com.enterprise.iam.authorization.application.port.out.PermissionVersionRepository;
 import com.enterprise.iam.authorization.application.port.out.PositiveIdGenerator;
 import com.enterprise.iam.authorization.application.port.out.ResolvedDataScopeRepository;
@@ -20,18 +21,24 @@ import com.enterprise.iam.authorization.application.port.out.RolePermissionField
 import com.enterprise.iam.authorization.application.port.out.RolePermissionRepository;
 import com.enterprise.iam.authorization.application.port.out.ShareAclProjectionRepository;
 import com.enterprise.iam.authorization.application.port.out.TeamRolePermissionRepository;
+import com.enterprise.iam.authorization.application.port.out.TenantPermissionBootstrapRepository;
 import com.enterprise.iam.authorization.application.service.AbacPolicyUseCase;
 import com.enterprise.iam.authorization.application.service.AuthorizationCheckUseCase;
+import com.enterprise.iam.authorization.application.service.BootstrapTenantPermissionsUseCase;
 import com.enterprise.iam.authorization.application.service.CreateDataScopeUseCase;
 import com.enterprise.iam.authorization.application.service.CreateFieldPolicyUseCase;
 import com.enterprise.iam.authorization.application.service.ExplainDecisionUseCase;
+import com.enterprise.iam.authorization.application.service.PermissionCodeCheckUseCase;
 import com.enterprise.iam.authorization.application.service.ReplaceResourceFieldsUseCase;
 import com.enterprise.iam.authorization.application.service.ReplaceRolePermissionDataScopesUseCase;
 import com.enterprise.iam.authorization.application.service.ReplaceRolePermissionFieldPoliciesUseCase;
 import com.enterprise.iam.authorization.application.service.ReplaceRolePermissionsUseCase;
 import com.enterprise.iam.authorization.application.service.ReplaceTeamRolePermissionsUseCase;
 import com.enterprise.iam.authorization.application.service.ResolveEffectivePoliciesUseCase;
+import com.enterprise.iam.authorization.domain.model.AuthorizationDecision;
+import com.enterprise.iam.authorization.domain.model.AuthorizationResult;
 import com.enterprise.iam.authorization.domain.service.DefaultAuthorizationEngine;
+import com.enterprise.iam.security.permission.PermissionDecisionClient;
 import com.enterprise.iam.authorization.infrastructure.persistence.InMemoryAuthorizationDecisionRecordRepository;
 import com.enterprise.iam.authorization.infrastructure.persistence.JdbcAbacPolicyRepository;
 import com.enterprise.iam.authorization.infrastructure.persistence.JdbcAuthorizationFactRepository;
@@ -40,6 +47,7 @@ import com.enterprise.iam.authorization.infrastructure.persistence.JdbcDataScope
 import com.enterprise.iam.authorization.infrastructure.persistence.JdbcFieldPolicyRepository;
 import com.enterprise.iam.authorization.infrastructure.persistence.JdbcFieldReadPlanArtifactRepository;
 import com.enterprise.iam.authorization.infrastructure.persistence.JdbcFieldWritePlanArtifactRepository;
+import com.enterprise.iam.authorization.infrastructure.persistence.JdbcPermissionCodeRepository;
 import com.enterprise.iam.authorization.infrastructure.persistence.JdbcPermissionVersionRepository;
 import com.enterprise.iam.authorization.infrastructure.persistence.JdbcResolvedDataScopeRepository;
 import com.enterprise.iam.authorization.infrastructure.persistence.JdbcResolvedFieldPolicyRepository;
@@ -49,19 +57,11 @@ import com.enterprise.iam.authorization.infrastructure.persistence.JdbcRolePermi
 import com.enterprise.iam.authorization.infrastructure.persistence.JdbcRolePermissionFieldPolicyRepository;
 import com.enterprise.iam.authorization.infrastructure.persistence.JdbcRolePermissionRepository;
 import com.enterprise.iam.authorization.infrastructure.persistence.JdbcTeamRolePermissionRepository;
+import com.enterprise.iam.authorization.infrastructure.persistence.JdbcTenantPermissionBootstrapRepository;
 import com.enterprise.iam.authorization.infrastructure.persistence.TimeOrderedPositiveIdGenerator;
 import com.enterprise.iam.authorization.infrastructure.persistence.mapper.AuthorizationArtifactMapper;
 import com.enterprise.iam.authorization.infrastructure.persistence.mapper.AuthorizationPersistenceMapper;
 import com.enterprise.iam.authorization.infrastructure.persistence.mapper.AuthorizationPolicyMapper;
-import com.enterprise.iam.authorization.interfaces.http.AbacPolicyController;
-import com.enterprise.iam.authorization.interfaces.http.AuthorizationCheckController;
-import com.enterprise.iam.authorization.interfaces.http.AuthorizationPolicyController;
-import com.enterprise.iam.authorization.interfaces.http.DataScopeController;
-import com.enterprise.iam.authorization.interfaces.http.FieldPolicyController;
-import com.enterprise.iam.authorization.interfaces.http.ResourceFieldController;
-import com.enterprise.iam.authorization.interfaces.http.RolePermissionBindingController;
-import com.enterprise.iam.authorization.interfaces.http.RolePermissionController;
-import com.enterprise.iam.authorization.interfaces.http.TeamRolePermissionController;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.ObjectProvider;
@@ -203,6 +203,28 @@ public class AuthorizationConfiguration {
     }
 
     @Bean
+    public PermissionCodeRepository permissionCodeRepository(AuthorizationPolicyMapper mapper) {
+        return new JdbcPermissionCodeRepository(mapper);
+    }
+
+    @Bean
+    public PermissionCodeCheckUseCase permissionCodeCheckUseCase(
+            PermissionCodeRepository permissionCodeRepository,
+            PermissionVersionRepository permissionVersionRepository,
+            AuthorizationCheckUseCase authorizationCheckUseCase,
+            AuthorizationDecisionRecordRepository decisionRecordRepository,
+            PositiveIdGenerator idGenerator,
+            Clock authorizationClock) {
+        return new PermissionCodeCheckUseCase(
+                permissionCodeRepository,
+                permissionVersionRepository,
+                authorizationCheckUseCase,
+                decisionRecordRepository,
+                idGenerator,
+                authorizationClock);
+    }
+
+    @Bean
     public ResolvedFieldPolicyRepository resolvedFieldPolicyRepository(AuthorizationPolicyMapper mapper) {
         return new JdbcResolvedFieldPolicyRepository(mapper);
     }
@@ -221,6 +243,21 @@ public class AuthorizationConfiguration {
     public ExplainDecisionUseCase explainDecisionUseCase(
             AuthorizationDecisionRecordRepository decisionRecordRepository) {
         return new ExplainDecisionUseCase(decisionRecordRepository);
+    }
+
+    @Bean
+    public TenantPermissionBootstrapRepository tenantPermissionBootstrapRepository(
+            AuthorizationPolicyMapper mapper,
+            PlatformTransactionManager transactionManager,
+            PositiveIdGenerator idGenerator,
+            Clock authorizationClock) {
+        return new JdbcTenantPermissionBootstrapRepository(mapper, transactionManager, idGenerator, authorizationClock);
+    }
+
+    @Bean
+    public BootstrapTenantPermissionsUseCase bootstrapTenantPermissionsUseCase(
+            TenantPermissionBootstrapRepository tenantPermissionBootstrapRepository) {
+        return new BootstrapTenantPermissionsUseCase(tenantPermissionBootstrapRepository);
     }
 
     @Bean
@@ -309,57 +346,27 @@ public class AuthorizationConfiguration {
         return new JdbcFieldWritePlanArtifactRepository(mapper, new ObjectMapper());
     }
 
+    /**
+     * In-process {@link PermissionDecisionClient} for iam-authorization-service itself so
+     * server-side PEP enforcement never makes a self-HTTP call back into the same Tomcat
+     * thread pool (DEF-076).
+     */
     @Bean
-    public AuthorizationCheckController authorizationCheckController(
-            AuthorizationCheckUseCase authorizationCheckUseCase,
-            ExplainDecisionUseCase explainDecisionUseCase) {
-        return new AuthorizationCheckController(authorizationCheckUseCase, explainDecisionUseCase);
-    }
-
-    @Bean
-    public AbacPolicyController abacPolicyController(AbacPolicyUseCase abacPolicyUseCase) {
-        return new AbacPolicyController(abacPolicyUseCase);
-    }
-
-    @Bean
-    public RolePermissionController rolePermissionController(
-            ReplaceRolePermissionsUseCase replaceRolePermissionsUseCase) {
-        return new RolePermissionController(replaceRolePermissionsUseCase);
-    }
-
-    @Bean
-    public TeamRolePermissionController teamRolePermissionController(
-            ReplaceTeamRolePermissionsUseCase replaceTeamRolePermissionsUseCase) {
-        return new TeamRolePermissionController(replaceTeamRolePermissionsUseCase);
-    }
-
-    @Bean
-    public DataScopeController dataScopeController(CreateDataScopeUseCase createDataScopeUseCase) {
-        return new DataScopeController(createDataScopeUseCase);
-    }
-
-    @Bean
-    public RolePermissionBindingController rolePermissionBindingController(
-            ReplaceRolePermissionDataScopesUseCase replaceRolePermissionDataScopesUseCase,
-            ReplaceRolePermissionFieldPoliciesUseCase replaceRolePermissionFieldPoliciesUseCase) {
-        return new RolePermissionBindingController(
-                replaceRolePermissionDataScopesUseCase, replaceRolePermissionFieldPoliciesUseCase);
-    }
-
-    @Bean
-    public ResourceFieldController resourceFieldController(
-            ReplaceResourceFieldsUseCase replaceResourceFieldsUseCase) {
-        return new ResourceFieldController(replaceResourceFieldsUseCase);
-    }
-
-    @Bean
-    public FieldPolicyController fieldPolicyController(CreateFieldPolicyUseCase createFieldPolicyUseCase) {
-        return new FieldPolicyController(createFieldPolicyUseCase);
-    }
-
-    @Bean
-    public AuthorizationPolicyController authorizationPolicyController(
-            ResolveEffectivePoliciesUseCase resolveEffectivePoliciesUseCase) {
-        return new AuthorizationPolicyController(resolveEffectivePoliciesUseCase);
+    public PermissionDecisionClient localPermissionDecisionClient(
+            PermissionCodeCheckUseCase permissionCodeCheckUseCase) {
+        return command -> {
+            AuthorizationResult result = permissionCodeCheckUseCase.check(
+                    command.tenantId(),
+                    command.subjectId(),
+                    command.sessionId(),
+                    command.resourceCode(),
+                    command.operationCode(),
+                    command.resourceInstanceId(),
+                    command.requestId(),
+                    command.context());
+            return result.decision() == AuthorizationDecision.ALLOW
+                    ? PermissionDecisionClient.Decision.ALLOW
+                    : PermissionDecisionClient.Decision.DENY;
+        };
     }
 }

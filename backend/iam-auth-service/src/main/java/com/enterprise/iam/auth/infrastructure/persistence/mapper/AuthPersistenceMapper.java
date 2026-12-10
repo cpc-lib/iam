@@ -271,6 +271,25 @@ public interface AuthPersistenceMapper {
             @Param("userId") long userId,
             @Param("now") Instant now);
 
+    int insertSecurityStateIfAbsent(
+            @Param("id") long id,
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("now") Instant now);
+
+    int recordLoginFailure(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("now") Instant now,
+            @Param("windowStart") Instant windowStart,
+            @Param("maxFailures") int maxFailures,
+            @Param("lockUntil") Instant lockUntil);
+
+    int resetLoginFailures(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("now") Instant now);
+
     record ActiveSessionRow(
             long id,
             long tenantId,

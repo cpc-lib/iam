@@ -1,0 +1,46 @@
+name: frontend-build
+
+"on":
+  pull_request:
+    paths:
+      - 'frontend/iam-admin-ui/**'
+      - '.github/workflows/frontend-build.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/iam-admin-ui/**'
+      - '.github/workflows/frontend-build.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: frontend/iam-admin-ui/pnpm-lock.yaml
+      - name: Install dependencies
+        working-directory: frontend/iam-admin-ui
+        run: pnpm install --frozen-lockfile
+      - name: Run frontend unit & contract tests
+        working-directory: frontend/iam-admin-ui
+        run: pnpm run test
+      - name: Run ESLint with zero warnings
+        working-directory: frontend/iam-admin-ui
+        run: pnpm run lint
+      - name: Type-check and build production bundle
+        working-directory: frontend/iam-admin-ui
+        run: pnpm run build

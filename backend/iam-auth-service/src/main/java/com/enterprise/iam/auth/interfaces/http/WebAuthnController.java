@@ -3,6 +3,9 @@ package com.enterprise.iam.auth.interfaces.http;
 import com.enterprise.iam.auth.application.service.WebAuthnPasskeyUseCase;
 import com.enterprise.iam.auth.domain.model.WebAuthnCredential;
 import com.enterprise.iam.auth.interfaces.http.dto.ApiResponse;
+import com.enterprise.iam.security.delegation.TrustedContextViolationException;
+import com.enterprise.iam.security.delegation.TrustedRequestContextResolver;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -10,6 +13,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,11 +39,14 @@ public class WebAuthnController {
 
     @PostMapping("/register/options")
     public ResponseEntity<ApiResponse<WebAuthnPasskeyUseCase.RegistrationOptions>> createRegistrationOptions(
-            @Valid @RequestBody RegistrationOptionsRequest request) {
+            @Valid @RequestBody RegistrationOptionsRequest request,
+            HttpServletRequest httpRequest) {
         String traceId = UUID.randomUUID().toString();
+        long tenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, request.tenantId());
+        long userId = TrustedRequestContextResolver.resolveSubjectId(httpRequest, request.userId());
         WebAuthnPasskeyUseCase.RegistrationOptions options = webAuthnPasskeyUseCase.createRegistrationOptions(
-                request.tenantId(),
-                request.userId(),
+                tenantId,
+                userId,
                 request.username(),
                 request.rpId());
         return ResponseEntity.ok(ApiResponse.ok(options, traceId));
@@ -47,12 +54,15 @@ public class WebAuthnController {
 
     @PostMapping("/register/verify")
     public ResponseEntity<ApiResponse<CredentialSummaryDto>> verifyRegistration(
-            @Valid @RequestBody RegistrationVerifyRequest request) {
+            @Valid @RequestBody RegistrationVerifyRequest request,
+            HttpServletRequest httpRequest) {
         String traceId = UUID.randomUUID().toString();
+        long tenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, request.tenantId());
+        long userId = TrustedRequestContextResolver.resolveSubjectId(httpRequest, request.userId());
         try {
             WebAuthnCredential credential = webAuthnPasskeyUseCase.verifyRegistration(
-                    request.tenantId(),
-                    request.userId(),
+                    tenantId,
+                    userId,
                     request.challengeId(),
                     request.credentialId(),
                     request.publicKeyCose(),
@@ -107,10 +117,14 @@ public class WebAuthnController {
 
     @GetMapping("/credentials")
     public ResponseEntity<ApiResponse<List<CredentialSummaryDto>>> listCredentials(
-            @RequestParam Long tenantId,
-            @RequestParam Long userId) {
+            @RequestParam(required = false) Long tenantId,
+            @RequestParam(required = false) Long userId,
+            HttpServletRequest httpRequest) {
         String traceId = UUID.randomUUID().toString();
-        List<CredentialSummaryDto> list = webAuthnPasskeyUseCase.listCredentials(tenantId, userId).stream()
+        long trustedTenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, tenantId);
+        long trustedUserId = TrustedRequestContextResolver.resolveSubjectId(httpRequest, userId);
+        List<CredentialSummaryDto> list = webAuthnPasskeyUseCase
+                .listCredentials(trustedTenantId, trustedUserId).stream()
                 .map(CredentialSummaryDto::from)
                 .toList();
         return ResponseEntity.ok(ApiResponse.ok(list, traceId));
@@ -119,11 +133,27 @@ public class WebAuthnController {
     @DeleteMapping("/credentials/{id}")
     public ResponseEntity<ApiResponse<Void>> revokeCredential(
             @PathVariable Long id,
-            @RequestParam Long tenantId,
-            @RequestParam Long userId) {
+            @RequestParam(required = false) Long tenantId,
+            @RequestParam(required = false) Long userId,
+            HttpServletRequest httpRequest) {
         String traceId = UUID.randomUUID().toString();
-        webAuthnPasskeyUseCase.revokeCredential(tenantId, userId, id);
+        long trustedTenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, tenantId);
+        long trustedUserId = TrustedRequestContextResolver.resolveSubjectId(httpRequest, userId);
+        webAuthnPasskeyUseCase.revokeCredential(trustedTenantId, trustedUserId, id);
         return ResponseEntity.ok(ApiResponse.ok(null, traceId));
+    }
+
+    @ExceptionHandler(TrustedContextViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTrustedContextViolation(
+            TrustedContextViolationException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error(exception.errorCode(), UUID.randomUUID().toString()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException exception) {
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.error("IAM_INVALID_REQUEST", UUID.randomUUID().toString()));
     }
 
     public record RegistrationOptionsRequest(

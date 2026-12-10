@@ -4,3 +4,5 @@ coverage/
 *.tsbuildinfo
 *.local
 .DS_Store
+# 本仓库统一使用 pnpm（packageManager: pnpm@9.15.0），禁止 npm 锁文件
+package-lock.json

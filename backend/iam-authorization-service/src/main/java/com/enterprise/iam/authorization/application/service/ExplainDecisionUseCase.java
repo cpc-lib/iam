@@ -21,6 +21,13 @@ public final class ExplainDecisionUseCase {
         return recordRepository.findById(decisionId).map(this::sanitize);
     }
 
+    public Optional<ExplainResponse> explainForTenant(long tenantId, long decisionId) {
+        if (tenantId <= 0) {
+            throw new IllegalArgumentException("tenantId must be positive");
+        }
+        return recordRepository.findByTenantAndId(tenantId, decisionId).map(this::sanitize);
+    }
+
     private ExplainResponse sanitize(AuthorizationResult result) {
         List<String> steps = new ArrayList<>();
         steps.add(result.reasonCode());

@@ -5,6 +5,7 @@ import com.enterprise.iam.authorization.application.service.ReplaceResourceField
 import com.enterprise.iam.authorization.interfaces.http.dto.ApiResponse;
 import com.enterprise.iam.authorization.interfaces.http.dto.EntityResponse;
 import com.enterprise.iam.authorization.interfaces.http.dto.ReplaceResourceFieldsRequest;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
@@ -29,6 +30,7 @@ public class ResourceFieldController {
     }
 
     @PutMapping("/{resourceId}/fields")
+    @RequirePermission(resource = "resource-field", operation = "replace")
     public ResponseEntity<ApiResponse<EntityResponse>> replaceFields(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long resourceId,

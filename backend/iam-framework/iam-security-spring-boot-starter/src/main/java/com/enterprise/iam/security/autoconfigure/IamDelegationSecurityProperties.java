@@ -23,6 +23,7 @@ public final class IamDelegationSecurityProperties {
     private Duration unknownKeyTtl = Duration.ofSeconds(30);
     private Duration unknownKeyRefreshMinimumInterval = Duration.ofSeconds(5);
     private List<String> protectedPaths = List.of("/internal/**");
+    private List<String> excludedPaths = List.of();
     private int filterOrder = Ordered.HIGHEST_PRECEDENCE + 20;
     private String jwksUri;
     private Set<String> jwksAllowedHosts = new LinkedHashSet<>();
@@ -142,6 +143,14 @@ public final class IamDelegationSecurityProperties {
 
     public void setProtectedPaths(List<String> protectedPaths) {
         this.protectedPaths = protectedPaths == null ? null : List.copyOf(protectedPaths);
+    }
+
+    public List<String> getExcludedPaths() {
+        return excludedPaths;
+    }
+
+    public void setExcludedPaths(List<String> excludedPaths) {
+        this.excludedPaths = excludedPaths == null ? List.of() : List.copyOf(excludedPaths);
     }
 
     public int getFilterOrder() {

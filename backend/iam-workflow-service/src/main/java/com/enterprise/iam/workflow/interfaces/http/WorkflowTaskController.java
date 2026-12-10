@@ -12,6 +12,7 @@ import com.enterprise.iam.workflow.domain.model.WorkflowInstanceExt;
 import com.enterprise.iam.workflow.domain.model.WorkflowTaskItem;
 import com.enterprise.iam.security.delegation.TrustedContextViolationException;
 import com.enterprise.iam.security.delegation.TrustedRequestContextResolver;
+import com.enterprise.iam.security.permission.RequirePermission;
 import com.enterprise.iam.workflow.interfaces.http.dto.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -94,6 +95,7 @@ public class WorkflowTaskController {
     }
 
     @GetMapping("/instances")
+    @RequirePermission(resource = "workflow-instance", operation = "read-all")
     public ResponseEntity<ApiResponse<List<WorkflowInstanceDto>>> listAllInstances(
             @RequestParam Long tenantId,
             @RequestParam(required = false) String status,
@@ -107,6 +109,7 @@ public class WorkflowTaskController {
     }
 
     @GetMapping("/instances/{businessKey}")
+    @RequirePermission(resource = "workflow-instance", operation = "read-all")
     public ResponseEntity<ApiResponse<InstanceDetailDto>> getInstanceDetail(
             @RequestParam Long tenantId,
             @PathVariable String businessKey,
@@ -138,6 +141,7 @@ public class WorkflowTaskController {
     }
 
     @PostMapping("/cc/{id}/read")
+    @RequirePermission(resource = "workflow-task", operation = "read")
     public ResponseEntity<ApiResponse<Boolean>> markCcRead(
             @PathVariable Long id,
             @RequestParam Long tenantId,
@@ -160,6 +164,7 @@ public class WorkflowTaskController {
     }
 
     @PostMapping("/tasks/{taskId}/approve")
+    @RequirePermission(resource = "workflow-task", operation = "approve")
     public ResponseEntity<ApiResponse<FlowableEnginePort.TaskOperationResult>> approveTask(
             @PathVariable String taskId,
             @Valid @RequestBody TaskDecisionRequest request,
@@ -179,6 +184,7 @@ public class WorkflowTaskController {
     }
 
     @PostMapping("/tasks/{taskId}/reject")
+    @RequirePermission(resource = "workflow-task", operation = "reject")
     public ResponseEntity<ApiResponse<FlowableEnginePort.TaskOperationResult>> rejectTask(
             @PathVariable String taskId,
             @Valid @RequestBody TaskDecisionRequest request,
@@ -198,6 +204,7 @@ public class WorkflowTaskController {
     }
 
     @PostMapping("/tasks/{taskId}/return")
+    @RequirePermission(resource = "workflow-task", operation = "return")
     public ResponseEntity<ApiResponse<FlowableEnginePort.TaskOperationResult>> returnTask(
             @PathVariable String taskId,
             @Valid @RequestBody TaskReturnRequest request,
@@ -223,6 +230,7 @@ public class WorkflowTaskController {
     }
 
     @PostMapping("/tasks/{taskId}/transfer")
+    @RequirePermission(resource = "workflow-task", operation = "transfer")
     public ResponseEntity<ApiResponse<Void>> transferTask(
             @PathVariable String taskId,
             @Valid @RequestBody TaskTransferRequest request,
@@ -240,6 +248,7 @@ public class WorkflowTaskController {
     }
 
     @PostMapping("/tasks/{taskId}/add-sign")
+    @RequirePermission(resource = "workflow-task", operation = "add-sign")
     public ResponseEntity<ApiResponse<Void>> addSignTask(
             @PathVariable String taskId,
             @Valid @RequestBody TaskAddSignRequest request,
@@ -262,6 +271,7 @@ public class WorkflowTaskController {
     }
 
     @PostMapping("/instances/{businessKey}/resubmit")
+    @RequirePermission(resource = "workflow-task", operation = "resubmit")
     public ResponseEntity<ApiResponse<Void>> resubmitInstance(
             @PathVariable String businessKey,
             @Valid @RequestBody ResubmitRequest request,
@@ -283,6 +293,7 @@ public class WorkflowTaskController {
     }
 
     @PostMapping("/instances/{businessKey}/cancel")
+    @RequirePermission(resource = "workflow-task", operation = "cancel")
     public ResponseEntity<ApiResponse<Void>> cancelInstance(
             @PathVariable String businessKey,
             @Valid @RequestBody CancelRequest request,

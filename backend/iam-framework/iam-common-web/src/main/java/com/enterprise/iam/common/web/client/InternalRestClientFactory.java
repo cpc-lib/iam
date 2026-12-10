@@ -18,6 +18,7 @@ public final class InternalRestClientFactory {
     public static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(2);
     public static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(5);
     public static final String TRACE_ID_HEADER = "X-Trace-Id";
+    public static final String TRACEPARENT_HEADER = "traceparent";
     public static final String INTERNAL_TOKEN_HEADER = "X-IAM-Internal-Token";
 
     private InternalRestClientFactory() {
@@ -59,6 +60,12 @@ public final class InternalRestClientFactory {
                             traceId = UUID.randomUUID().toString();
                         }
                         request.getHeaders().add(TRACE_ID_HEADER, traceId);
+                    }
+                    if (!request.getHeaders().containsKey(TRACEPARENT_HEADER)) {
+                        String traceparent = MDC.get("traceparent");
+                        if (traceparent != null && !traceparent.isBlank()) {
+                            request.getHeaders().add(TRACEPARENT_HEADER, traceparent);
+                        }
                     }
                     if (internalToken != null && !internalToken.isBlank()
                             && !request.getHeaders().containsKey(INTERNAL_TOKEN_HEADER)) {

@@ -15,12 +15,15 @@ import com.enterprise.iam.identity.interfaces.http.dto.ApiResponse;
 import com.enterprise.iam.identity.interfaces.http.dto.CreateMenuRequest;
 import com.enterprise.iam.identity.interfaces.http.dto.MenuDto;
 import com.enterprise.iam.identity.interfaces.http.dto.PageResponse;
+import com.enterprise.iam.identity.interfaces.http.dto.ReorderMenuRequest;
 import com.enterprise.iam.identity.interfaces.http.dto.UpdateMenuRequest;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,9 +35,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -81,10 +82,17 @@ public class MenuController {
         if (queryTenantId != null && queryTenantId > 0) {
             return queryTenantId;
         }
-        return 10001L;
+        throw new IllegalArgumentException("缺少租户上下文 (X-Tenant-Id)");
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException exception) {
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.error("IAM_INVALID_REQUEST", exception.getMessage(), UUID.randomUUID().toString()));
     }
 
     @PostMapping
+    @RequirePermission(resource = "menu", operation = "create")
     public ResponseEntity<ApiResponse<MenuDto>> create(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -108,6 +116,7 @@ public class MenuController {
     }
 
     @GetMapping({"", "/tree"})
+    @RequirePermission(resource = "menu", operation = "read")
     public ResponseEntity<ApiResponse<List<MenuDto>>> listTree(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -127,6 +136,7 @@ public class MenuController {
     }
 
     @GetMapping("/page")
+    @RequirePermission(resource = "menu", operation = "read")
     public ResponseEntity<ApiResponse<PageResponse<MenuDto>>> listPage(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -171,6 +181,7 @@ public class MenuController {
     }
 
     @GetMapping("/{id:\\d+}")
+    @RequirePermission(resource = "menu", operation = "read")
     public ResponseEntity<ApiResponse<MenuDto>> getDetail(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -183,6 +194,7 @@ public class MenuController {
     }
 
     @PutMapping("/{id:\\d+}")
+    @RequirePermission(resource = "menu", operation = "update")
     public ResponseEntity<ApiResponse<MenuDto>> update(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -210,6 +222,7 @@ public class MenuController {
     }
 
     @PostMapping("/{id:\\d+}/enable")
+    @RequirePermission(resource = "menu", operation = "enable")
     public ResponseEntity<ApiResponse<MenuDto>> enable(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -224,6 +237,7 @@ public class MenuController {
     }
 
     @PostMapping("/{id:\\d+}/disable")
+    @RequirePermission(resource = "menu", operation = "disable")
     public ResponseEntity<ApiResponse<MenuDto>> disable(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -238,6 +252,7 @@ public class MenuController {
     }
 
     @PostMapping("/{id:\\d+}/publish")
+    @RequirePermission(resource = "menu", operation = "publish")
     public ResponseEntity<ApiResponse<MenuDto>> publish(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -252,6 +267,7 @@ public class MenuController {
     }
 
     @PostMapping({"/publish-all", "/publish"})
+    @RequirePermission(resource = "menu", operation = "publish")
     public ResponseEntity<ApiResponse<Integer>> publishAll(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId) {
@@ -262,39 +278,19 @@ public class MenuController {
     }
 
     @PostMapping("/reorder")
+    @RequirePermission(resource = "menu", operation = "reorder")
     public ResponseEntity<ApiResponse<Void>> reorder(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
-            @RequestBody Object body) {
+            @Valid @RequestBody ReorderMenuRequest request) {
         long tenantId = resolveTenantId(headerTenantId, queryTenantId);
-        Map<Long, Integer> orderMap = new HashMap<>();
-        if (body instanceof List<?> list) {
-            for (Object item : list) {
-                if (item instanceof Map<?, ?> m) {
-                    Object idObj = m.get("id");
-                    Object orderObj = m.get("sortOrder");
-                    if (idObj != null && orderObj != null) {
-                        try {
-                            orderMap.put(Long.parseLong(idObj.toString()), ((Number) orderObj).intValue());
-                        } catch (Exception ignored) {}
-                    }
-                }
-            }
-        } else if (body instanceof Map<?, ?> map) {
-            Object inner = map.get("menuOrderMap");
-            Map<?, ?> target = (inner instanceof Map<?, ?> innerMap) ? innerMap : map;
-            for (var e : target.entrySet()) {
-                try {
-                    orderMap.put(Long.parseLong(e.getKey().toString()), Integer.parseInt(e.getValue().toString()));
-                } catch (Exception ignored) {}
-            }
-        }
-        reorderMenusUseCase.reorder(tenantId, orderMap);
+        reorderMenusUseCase.reorder(tenantId, request.menuOrderMap());
         String traceId = UUID.randomUUID().toString();
         return ResponseEntity.ok(ApiResponse.ok(null, traceId));
     }
 
     @DeleteMapping("/{id:\\d+}")
+    @RequirePermission(resource = "menu", operation = "delete")
     public ResponseEntity<ApiResponse<Void>> delete(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,

@@ -5,6 +5,7 @@ import type {
   MenuNode,
   MenuQueryParams,
   PageResult,
+  ReorderMenuItem,
   ReorderMenuRequest,
   UpdateMenuRequest,
 } from '@/types/identity'
@@ -101,7 +102,19 @@ export async function publishAllMenus(tenantId: string): Promise<void> {
   })
 }
 
-/** 批量重排序菜单（POST /admin/v1/menus/reorder） */
-export async function reorderMenus(items: ReorderMenuRequest[]): Promise<void> {
-  await http.post('/admin/v1/menus/reorder', items)
+/**
+ * 批量重排序菜单（POST /admin/v1/menus/reorder）。
+ * 对齐后端 ReorderMenuRequest({ menuOrderMap }) 强类型契约（DEF-026 / DEF-063）。
+ */
+export async function reorderMenus(
+  items: ReorderMenuItem[] | ReorderMenuRequest,
+): Promise<void> {
+  const payload: ReorderMenuRequest = Array.isArray(items)
+    ? {
+        menuOrderMap: Object.fromEntries(items.map((item) => [item.id, item.sortOrder])),
+      }
+    : items
+  await http.post('/admin/v1/menus/reorder', payload, {
+    headers: { 'Idempotency-Key': newIdempotencyKey() },
+  })
 }

@@ -29,9 +29,6 @@ importers:
       dayjs:
         specifier: ^1.11.13
         version: 1.11.23
-      immer:
-        specifier: ^10.1.1
-        version: 10.2.0
       js-cookie:
         specifier: ^3.0.5
         version: 3.0.8
@@ -55,7 +52,7 @@ importers:
         version: 3.7.0
       zustand:
         specifier: ^5.0.3
-        version: 5.0.15(@types/react@18.3.31)(immer@10.2.0)(react@18.3.1)
+        version: 5.0.15(@types/react@18.3.31)(react@18.3.1)
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.1.0
@@ -1380,9 +1377,6 @@ packages:
   ignore@7.0.10:
     resolution: {integrity: sha512-HpbUakT7xp5miBUywCHf36ZEuAJNklBJDDsGpUIjMzOSmM8ELSfA9Sa/QDPeNeqeoN31u+UTCkL4klCOVvRm4Q==}
     engines: {node: '>= 4'}
-
-  immer@10.2.0:
-    resolution: {integrity: sha512-d/+XTN3zfODyjr89gM3mPq1WNX2B8pYsu7eORitdwyA2sBubnTl3laYlBk4sXY5FUa5qTZGBDPJICVbvqzjlbw==}
 
   import-fresh@3.3.1:
     resolution: {integrity: sha512-TR3KfrTZTYLPB6jUjfx6MF9WcWrHL9su5TObK4ZkYgBdWKPOFoSoQIdEuTuR82pmtxH2spWG9h6etwfr1pLBqQ==}
@@ -3807,8 +3801,6 @@ snapshots:
 
   ignore@7.0.10: {}
 
-  immer@10.2.0: {}
-
   import-fresh@3.3.1:
     dependencies:
       parent-module: 1.0.1
@@ -4930,8 +4922,7 @@ snapshots:
 
   yocto-queue@0.1.0: {}
 
-  zustand@5.0.15(@types/react@18.3.31)(immer@10.2.0)(react@18.3.1):
+  zustand@5.0.15(@types/react@18.3.31)(react@18.3.1):
     optionalDependencies:
       '@types/react': 18.3.31
-      immer: 10.2.0
       react: 18.3.1

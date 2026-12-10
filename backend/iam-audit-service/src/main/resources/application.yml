@@ -34,7 +34,26 @@ iam:
       queue: ${IAM_AUDIT_AUTH_LOGIN_QUEUE:iam.audit.auth-login}
     olap:
       engine: ${IAM_AUDIT_OLAP_ENGINE:relational}
-      archive-target: ${IAM_AUDIT_OLAP_ARCHIVE_TARGET:s3://iam-audit-cold-archive/v2/parquet}
+    # Real Parquet -> RustFS cold-archive pipeline (DEF-052). Fail-Closed: disabled until
+    # an operator wires endpoint + credentials; the endpoint returns 503 while disabled.
+    archive:
+      enabled: ${IAM_AUDIT_ARCHIVE_ENABLED:false}
+      endpoint: ${IAM_AUDIT_ARCHIVE_ENDPOINT:}
+      region: ${IAM_AUDIT_ARCHIVE_REGION:us-east-1}
+      bucket: ${IAM_AUDIT_ARCHIVE_BUCKET:iam-audit-cold-archive}
+      access-key: ${IAM_AUDIT_ARCHIVE_ACCESS_KEY:}
+      secret-key: ${IAM_AUDIT_ARCHIVE_SECRET_KEY:}
+      path-style-access: ${IAM_AUDIT_ARCHIVE_PATH_STYLE_ACCESS:true}
+      key-prefix: ${IAM_AUDIT_ARCHIVE_KEY_PREFIX:parquet}
+      max-rows: ${IAM_AUDIT_ARCHIVE_MAX_ROWS:100000}
+      page-size: ${IAM_AUDIT_ARCHIVE_PAGE_SIZE:1000}
+      # 定时扫描：将超过保留期的审计数据自动导出为 Parquet 归档（日切窗口，含 1 天重叠以避免漏档）。
+      sweep:
+        enabled: ${IAM_AUDIT_ARCHIVE_SWEEP_ENABLED:false}
+        cron: ${IAM_AUDIT_ARCHIVE_SWEEP_CRON:0 0 3 * * ?}
+        retention-days: ${IAM_AUDIT_ARCHIVE_RETENTION_DAYS:90}
+        window-days: ${IAM_AUDIT_ARCHIVE_WINDOW_DAYS:2}
+        slice-days: ${IAM_AUDIT_ARCHIVE_SLICE_DAYS:1}
   mq:
     enabled: ${IAM_MQ_ENABLED:false}
     host: ${IAM_MQ_HOST:rabbitmq}
@@ -50,7 +69,7 @@ iam:
       audience: iam-audit-service
       protected-paths:
         - /admin/v1/**
-        - /api/v1/**
+        - /api/v1/audit/**
       maximum-ttl: 30s
       clock-skew: 5s
       jwks-cache-ttl: 5m
@@ -59,6 +78,12 @@ iam:
       jwks-uri: ${IAM_DELEGATION_JWKS_URI:}
       jwks-allowed-hosts: ${IAM_DELEGATION_JWKS_ALLOWED_HOSTS:}
       jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}
+    authorization:
+      enabled: ${IAM_AUTHORIZATION_ENFORCEMENT_ENABLED:false}
+      decision-url: ${IAM_AUTHORIZATION_DECISION_URL:}
+      internal-token-header: ${IAM_INTERNAL_TOKEN_HEADER:X-IAM-Internal-Token}
+      internal-token: ${IAM_INTERNAL_SERVICE_TOKEN:}
+      timeout: ${IAM_AUTHORIZATION_TIMEOUT:2s}
 
 server:
   port: ${SERVER_PORT:8087}
@@ -68,9 +93,17 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: ${IAM_ACTUATOR_EXPOSURE:health,info}
   endpoint:
     health:
       probes:
         enabled: true
       show-details: never
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},trace=%X{traceId:-},tenant=%X{tenantId:-}]"

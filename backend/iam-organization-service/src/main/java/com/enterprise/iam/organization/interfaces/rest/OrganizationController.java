@@ -18,6 +18,7 @@ import com.enterprise.iam.organization.interfaces.rest.dto.DepartmentNodeDto;
 import com.enterprise.iam.organization.interfaces.rest.dto.EntityResponse;
 import com.enterprise.iam.organization.interfaces.rest.dto.UpdateOrganizationRequest;
 import com.enterprise.iam.organization.interfaces.rest.dto.VersionCommand;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -66,6 +67,7 @@ public class OrganizationController {
     }
 
     @PostMapping
+    @RequirePermission(resource = "organization", operation = "create")
     public ResponseEntity<ApiResponse<EntityResponse>> create(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @Valid @RequestBody CreateOrganizationRequest request,
@@ -84,6 +86,7 @@ public class OrganizationController {
     }
 
     @GetMapping
+    @RequirePermission(resource = "organization", operation = "read")
     public ResponseEntity<ApiResponse<List<DepartmentNodeDto>>> listTree(
             @RequestHeader("X-Tenant-Id") long tenantId) {
         String traceId = UUID.randomUUID().toString();
@@ -93,12 +96,14 @@ public class OrganizationController {
     }
 
     @GetMapping("/tree")
+    @RequirePermission(resource = "organization", operation = "read")
     public ResponseEntity<ApiResponse<List<DepartmentNodeDto>>> getTree(
             @RequestHeader("X-Tenant-Id") long tenantId) {
         return listTree(tenantId);
     }
 
     @GetMapping("/{id}")
+    @RequirePermission(resource = "organization", operation = "read")
     public ResponseEntity<ApiResponse<DepartmentNodeDto>> getDetail(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id) {
@@ -109,6 +114,7 @@ public class OrganizationController {
     }
 
     @PutMapping("/{id}")
+    @RequirePermission(resource = "organization", operation = "update")
     public ResponseEntity<ApiResponse<EntityResponse>> update(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id,
@@ -128,6 +134,7 @@ public class OrganizationController {
     }
 
     @PostMapping("/{id}/disable")
+    @RequirePermission(resource = "organization", operation = "disable")
     public ResponseEntity<ApiResponse<EntityResponse>> disable(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id,
@@ -140,6 +147,7 @@ public class OrganizationController {
     }
 
     @PostMapping("/{id}/enable")
+    @RequirePermission(resource = "organization", operation = "enable")
     public ResponseEntity<ApiResponse<EntityResponse>> enable(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id,
@@ -152,6 +160,7 @@ public class OrganizationController {
     }
 
     @GetMapping("/{id}/members")
+    @RequirePermission(resource = "organization", operation = "read")
     public ResponseEntity<ApiResponse<List<DepartmentMemberDto>>> listMembers(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id) {

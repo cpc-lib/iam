@@ -10,6 +10,7 @@ import com.enterprise.iam.identity.application.port.out.ResourceShareExecutionPo
 import com.enterprise.iam.identity.application.port.out.RoleRepository;
 import com.enterprise.iam.identity.application.port.out.SodPolicyRepository;
 import com.enterprise.iam.identity.application.port.out.TeamRoleAssignmentPort;
+import com.enterprise.iam.identity.application.port.out.TenantPermissionProvisioningPort;
 import com.enterprise.iam.identity.application.port.out.TenantRepository;
 import com.enterprise.iam.identity.application.port.out.UiSchemaRepository;
 import com.enterprise.iam.identity.application.port.out.UserRepository;
@@ -59,6 +60,7 @@ import com.enterprise.iam.identity.infrastructure.client.HttpApprovalWorkflowCli
 import com.enterprise.iam.identity.infrastructure.client.HttpAuthSessionRevocationAdapter;
 import com.enterprise.iam.identity.infrastructure.client.HttpResourceShareExecutionAdapter;
 import com.enterprise.iam.identity.infrastructure.client.HttpTeamRoleAssignmentAdapter;
+import com.enterprise.iam.identity.infrastructure.client.HttpTenantPermissionProvisioningAdapter;
 import com.enterprise.iam.identity.infrastructure.persistence.JdbcDictDataRepository;
 import com.enterprise.iam.identity.infrastructure.persistence.JdbcDictTypeRepository;
 import com.enterprise.iam.identity.infrastructure.persistence.JdbcMenuRepository;
@@ -214,16 +216,30 @@ public class IdentityConfiguration {
     }
 
     @Bean
+    public TenantPermissionProvisioningPort tenantPermissionProvisioningPort(
+            @Value("${iam.authorization.base-url:http://localhost:8084}") String authorizationBaseUrl) {
+        return new HttpTenantPermissionProvisioningAdapter(authorizationBaseUrl);
+    }
+
+    @Bean
     public TenantBootstrapUseCase tenantBootstrapUseCase(
             TenantRepository tenantRepository,
             UserRepository userRepository,
             RoleRepository roleRepository,
             UserRoleRepository userRoleRepository,
             MenuRepository menuRepository,
+            TenantPermissionProvisioningPort tenantPermissionProvisioningPort,
             PositiveIdGenerator idGenerator,
             Clock identityClock) {
         return new TenantBootstrapUseCase(
-                tenantRepository, userRepository, roleRepository, userRoleRepository, menuRepository, idGenerator, identityClock);
+                tenantRepository,
+                userRepository,
+                roleRepository,
+                userRoleRepository,
+                menuRepository,
+                tenantPermissionProvisioningPort,
+                idGenerator,
+                identityClock);
     }
 
     @Bean
@@ -459,7 +475,8 @@ public class IdentityConfiguration {
             DisableRoleUseCase disableRoleUseCase,
             DeleteRoleUseCase deleteRoleUseCase,
             GetRoleUsersUseCase getRoleUsersUseCase,
-            UnbindUserRoleUseCase unbindUserRoleUseCase) {
+            UnbindUserRoleUseCase unbindUserRoleUseCase,
+            UserRepository userRepository) {
         return new RoleController(
                 createRoleUseCase,
                 bindUserRoleUseCase,
@@ -470,7 +487,8 @@ public class IdentityConfiguration {
                 disableRoleUseCase,
                 deleteRoleUseCase,
                 getRoleUsersUseCase,
-                unbindUserRoleUseCase);
+                unbindUserRoleUseCase,
+                userRepository);
     }
 
     @Bean

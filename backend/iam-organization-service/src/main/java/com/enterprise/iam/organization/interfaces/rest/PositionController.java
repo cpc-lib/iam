@@ -15,6 +15,7 @@ import com.enterprise.iam.organization.interfaces.rest.dto.EntityResponse;
 import com.enterprise.iam.organization.interfaces.rest.dto.PositionResponse;
 import com.enterprise.iam.organization.interfaces.rest.dto.UpdatePositionRequest;
 import com.enterprise.iam.organization.interfaces.rest.dto.VersionCommand;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -65,6 +66,7 @@ public class PositionController {
     }
 
     @PostMapping
+    @RequirePermission(resource = "position", operation = "create")
     public ResponseEntity<ApiResponse<PositionResponse>> create(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @Valid @RequestBody CreatePositionRequest request,
@@ -81,6 +83,7 @@ public class PositionController {
     }
 
     @GetMapping
+    @RequirePermission(resource = "position", operation = "read")
     public ResponseEntity<ApiResponse<List<PositionResponse>>> list(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @RequestParam(value = "organizationId", required = false) Long organizationId,
@@ -94,6 +97,7 @@ public class PositionController {
     }
 
     @GetMapping("/{id}")
+    @RequirePermission(resource = "position", operation = "read")
     public ResponseEntity<ApiResponse<PositionResponse>> getDetail(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id) {
@@ -104,6 +108,7 @@ public class PositionController {
     }
 
     @PutMapping("/{id}")
+    @RequirePermission(resource = "position", operation = "update")
     public ResponseEntity<ApiResponse<PositionResponse>> update(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id,
@@ -123,6 +128,7 @@ public class PositionController {
     }
 
     @PostMapping("/{id}/disable")
+    @RequirePermission(resource = "position", operation = "disable")
     public ResponseEntity<ApiResponse<PositionResponse>> disable(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id,
@@ -134,6 +140,7 @@ public class PositionController {
     }
 
     @PostMapping("/{id}/enable")
+    @RequirePermission(resource = "position", operation = "enable")
     public ResponseEntity<ApiResponse<PositionResponse>> enable(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id,
@@ -145,6 +152,7 @@ public class PositionController {
     }
 
     @DeleteMapping("/{id}")
+    @RequirePermission(resource = "position", operation = "delete")
     public ResponseEntity<ApiResponse<Void>> delete(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id,

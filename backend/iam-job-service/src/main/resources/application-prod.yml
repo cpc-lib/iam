@@ -1,6 +1,12 @@
-# Production Fail-Closed defaults (DEF-002)
+# Production Fail-Closed defaults (DEF-002 / DEF-079)
 iam:
+  job:
+    scheduler:
+      enabled: ${IAM_JOB_SCHEDULER_ENABLED:true}
   security:
     delegation:
       enabled: true
-      jwks-allow-http: false
+      jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}
+    authorization:
+      enabled: true
+      decision-url: ${IAM_AUTHORIZATION_DECISION_URL:http://iam-authorization-service:8084/internal/v1/authorization/check-by-code}

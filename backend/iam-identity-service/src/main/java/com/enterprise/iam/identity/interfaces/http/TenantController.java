@@ -13,7 +13,9 @@ import com.enterprise.iam.identity.interfaces.http.dto.TenantBootstrapRequest;
 import com.enterprise.iam.identity.interfaces.http.dto.TenantBootstrapResponse;
 import com.enterprise.iam.identity.interfaces.http.dto.TenantDto;
 import com.enterprise.iam.identity.interfaces.http.dto.UpdateTenantRequest;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,6 +43,12 @@ public class TenantController {
     private final DisableTenantUseCase disableTenantUseCase;
     private final UpdateTenantUseCase updateTenantUseCase;
     private final TenantRepository tenantRepository;
+    private String bootstrapToken = "";
+
+    @Value("${iam.identity.bootstrap-token:}")
+    void setBootstrapToken(String bootstrapToken) {
+        this.bootstrapToken = bootstrapToken == null ? "" : bootstrapToken;
+    }
 
     public TenantController(TenantBootstrapUseCase tenantBootstrapUseCase) {
         this(tenantBootstrapUseCase, null, null, null, null, null);
@@ -62,6 +70,7 @@ public class TenantController {
     }
 
     @GetMapping
+    @RequirePermission(resource = "tenant", operation = "read")
     public ResponseEntity<ApiResponse<List<TenantDto>>> list(
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "status", required = false) String status) {
@@ -77,6 +86,7 @@ public class TenantController {
     }
 
     @GetMapping("/{tenantId}")
+    @RequirePermission(resource = "tenant", operation = "read")
     public ResponseEntity<ApiResponse<TenantDto>> getById(
             @PathVariable("tenantId") long tenantId) {
         String traceId = UUID.randomUUID().toString();
@@ -89,6 +99,7 @@ public class TenantController {
     }
 
     @PutMapping("/{tenantId}")
+    @RequirePermission(resource = "tenant", operation = "update")
     public ResponseEntity<ApiResponse<Void>> update(
             @PathVariable("tenantId") long tenantId,
             @Valid @RequestBody UpdateTenantRequest request) {
@@ -100,6 +111,7 @@ public class TenantController {
     }
 
     @PostMapping("/{tenantId}/enable")
+    @RequirePermission(resource = "tenant", operation = "enable")
     public ResponseEntity<ApiResponse<Void>> enable(
             @PathVariable("tenantId") long tenantId) {
         String traceId = UUID.randomUUID().toString();
@@ -110,6 +122,7 @@ public class TenantController {
     }
 
     @PostMapping("/{tenantId}/disable")
+    @RequirePermission(resource = "tenant", operation = "disable")
     public ResponseEntity<ApiResponse<Void>> disable(
             @PathVariable("tenantId") long tenantId) {
         String traceId = UUID.randomUUID().toString();
@@ -122,8 +135,16 @@ public class TenantController {
     @PostMapping("/bootstrap")
     public ResponseEntity<ApiResponse<TenantBootstrapResponse>> bootstrap(
             @Valid @RequestBody TenantBootstrapRequest request,
+            @RequestHeader(value = "X-IAM-Bootstrap-Token", required = false) String presentedBootstrapToken,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         String traceId = UUID.randomUUID().toString();
+        if (!BootstrapTokenVerifier.matches(bootstrapToken, presentedBootstrapToken)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.error(
+                            "IAM_BOOTSTRAP_TOKEN_REQUIRED",
+                            "A valid X-IAM-Bootstrap-Token header is required",
+                            traceId));
+        }
         var command = new TenantBootstrapCommand(
                 request.tenantCode(),
                 request.tenantName(),

@@ -4,6 +4,7 @@ import com.enterprise.iam.authorization.application.service.ReplaceTeamRolePermi
 import com.enterprise.iam.authorization.interfaces.http.dto.ApiResponse;
 import com.enterprise.iam.authorization.interfaces.http.dto.PermissionVersionResponse;
 import com.enterprise.iam.authorization.interfaces.http.dto.ReplacePermissionSetRequest;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +29,7 @@ public class TeamRolePermissionController {
     }
 
     @PutMapping("/{teamRoleId}/permissions")
+    @RequirePermission(resource = "team-role-permission", operation = "replace")
     public ResponseEntity<ApiResponse<PermissionVersionResponse>> replacePermissions(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long teamRoleId,

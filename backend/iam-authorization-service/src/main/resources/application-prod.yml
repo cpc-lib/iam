@@ -1,11 +1,17 @@
-# Production Fail-Closed defaults for iam-authorization-service (DEF-002)
+# Production Fail-Closed defaults for iam-authorization-service (DEF-002 / DEF-076 / DEF-077)
 iam:
+  mq:
+    enabled: ${IAM_MQ_ENABLED:true}
   idempotency:
     enabled: true
+    store: ${IAM_IDEMPOTENCY_STORE:jdbc}
   security:
     internal-token:
       enabled: true
       secret: ${IAM_INTERNAL_SERVICE_TOKEN:}
     delegation:
       enabled: true
-      jwks-allow-http: false
+      jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}
+    authorization:
+      enabled: true
+      decision-url: ${IAM_AUTHORIZATION_DECISION_URL:http://iam-authorization-service:8084/internal/v1/authorization/check-by-code}

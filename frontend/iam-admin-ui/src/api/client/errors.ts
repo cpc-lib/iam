@@ -25,6 +25,14 @@ const ERROR_MESSAGES: Record<string, string> = {
   IAM_SOD_CONFLICT_VIOLATION: '触发职责分离（SoD）互斥策略冲突，已拒绝申请',
   IAM_TENANT_CONTEXT_MISMATCH: '请求租户与当前认证上下文不一致，已被安全拦截',
   IAM_SUBJECT_CONTEXT_MISMATCH: '操作人身份与当前认证上下文不一致，已被安全拦截',
+  IAM_AUTHENTICATION_REQUIRED: '登录状态已失效或缺少可信认证上下文，请重新登录',
+  IAM_AUTHORIZATION_DENIED: '当前账号缺少执行该操作的授权权限',
+  IAM_AUTHORIZATION_UNAVAILABLE: '授权判定服务暂不可用，按安全策略拒绝请求，请稍后重试',
+  IAM_BOOTSTRAP_TOKEN_REQUIRED: '缺少或无效的租户冷启动引导令牌（X-IAM-Bootstrap-Token）',
+  IAM_SHARE_ACCESS_DENIED: '无权访问该分享记录',
+  IAM_FILE_LOCKED: '文件已被锁定、状态不满足或引用关系不匹配，无法访问',
+  IAM_AUDIT_ARCHIVE_NOT_CONFIGURED: '审计冷归档存储尚未启用或未配置，请联系运维启用 RustFS 归档',
+  IAM_AUDIT_ARCHIVE_WINDOW_EXCEEDED: '归档时间范围超过允许上限，请缩小起止时间窗口后重试',
 }
 
 /** 统一的业务/网络错误：携带 code / traceId / status，UI 层用 resolveErrorMessage 转成文案 */
@@ -56,18 +64,30 @@ export class ApiError extends Error {
 
   static fromAxiosError(error: AxiosError): ApiError {
     const status = error.response?.status
+    const headerTraceId =
+      typeof error.response?.headers?.['x-trace-id'] === 'string'
+        ? error.response.headers['x-trace-id']
+        : undefined
     const body = error.response?.data
     if (body && typeof body === 'object' && 'code' in body) {
-      return ApiError.fromEnvelope(body as Partial<ApiResponse<unknown>>, status)
+      const envelope = body as Partial<ApiResponse<unknown>>
+      return ApiError.fromEnvelope(
+        { ...envelope, traceId: envelope.traceId ?? headerTraceId },
+        status,
+      )
     }
     if (error.code === 'ECONNABORTED') {
-      return new ApiError('REQUEST_TIMEOUT', '请求超时，请稍后重试', { status })
+      return new ApiError('REQUEST_TIMEOUT', '请求超时，请稍后重试', {
+        status,
+        traceId: headerTraceId,
+      })
     }
     if (!error.response) {
       return new ApiError('NETWORK_ERROR', '网络异常，请检查网络后重试')
     }
     return new ApiError(`HTTP_${status ?? 'UNKNOWN'}`, `请求失败（${status ?? '未知错误'}）`, {
       status,
+      traceId: headerTraceId,
     })
   }
 }

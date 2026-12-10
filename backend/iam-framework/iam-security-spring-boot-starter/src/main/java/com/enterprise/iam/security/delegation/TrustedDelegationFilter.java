@@ -87,6 +87,15 @@ public final class TrustedDelegationFilter extends OncePerRequestFilter {
                     "Client user identity header does not match verified delegation context");
             return;
         }
+        if (hasConflictingLong(request.getHeader("X-Session-Id"), trusted.sessionId())) {
+            reject(
+                    request,
+                    response,
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "IAM_SESSION_CONTEXT_MISMATCH",
+                    "Client session header does not match verified delegation context");
+            return;
+        }
         request.setAttribute(TRUSTED_CONTEXT_ATTRIBUTE, trusted);
         filterChain.doFilter(request, response);
     }

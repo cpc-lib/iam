@@ -120,6 +120,16 @@
         WHERE tenant_id = #{tenantId} AND id = #{fileId}
     </select>
 
+    <select id="findFilesByTenant" resultType="com.enterprise.iam.file.application.model.FileAggregate">
+        SELECT id, tenant_id, object_id, file_name, declared_content_type, file_size,
+            LOWER(HEX(sha256)) AS sha256Hex, owner_user_id, status, scan_status,
+            legal_hold, delete_marker, version
+        FROM iam_file
+        WHERE tenant_id = #{tenantId} AND delete_marker = 0
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
     <update id="deleteFileLogical">
         UPDATE iam_file
         SET status = 'DELETED', delete_marker = #{deleteMarker}, version = version + 1, updated_at = #{now}

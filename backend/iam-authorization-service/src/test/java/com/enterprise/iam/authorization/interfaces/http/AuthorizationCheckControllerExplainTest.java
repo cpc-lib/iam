@@ -1,100 +1,93 @@
 package com.enterprise.iam.authorization.interfaces.http;
 
-import com.enterprise.iam.authorization.application.port.out.AuthorizationDecisionRecordRepository;
-import com.enterprise.iam.authorization.application.port.out.AuthorizationFactRepository;
 import com.enterprise.iam.authorization.application.service.AuthorizationCheckUseCase;
+import com.enterprise.iam.authorization.application.service.BootstrapTenantPermissionsUseCase;
 import com.enterprise.iam.authorization.application.service.ExplainDecisionUseCase;
+import com.enterprise.iam.authorization.application.service.PermissionCodeCheckUseCase;
 import com.enterprise.iam.authorization.domain.model.AuthorizationDecision;
-import com.enterprise.iam.authorization.domain.model.AuthorizationFacts;
 import com.enterprise.iam.authorization.domain.model.AuthorizationReason;
-import com.enterprise.iam.authorization.domain.model.AuthorizationRequest;
 import com.enterprise.iam.authorization.domain.model.AuthorizationResult;
-import com.enterprise.iam.authorization.domain.service.DefaultAuthorizationEngine;
 import com.enterprise.iam.authorization.infrastructure.persistence.InMemoryAuthorizationDecisionRecordRepository;
-import com.enterprise.iam.common.web.json.IamWebJacksonAutoConfiguration;
+import com.enterprise.iam.common.security.delegation.TrustedRequestContext;
+import com.enterprise.iam.security.delegation.TrustedDelegationFilter;
+import com.enterprise.iam.security.permission.RequirePermission;
+import jakarta.servlet.http.HttpServletRequest;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.mockito.Mockito;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import java.time.Clock;
+import java.lang.reflect.Method;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicLong;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * Verifies tenant isolation and PEP protection on admin decision explanation (DEF-062).
+ */
 class AuthorizationCheckControllerExplainTest {
 
-    private static final Instant NOW = Instant.parse("2026-09-23T12:00:00Z");
+    private InMemoryAuthorizationDecisionRecordRepository recordRepository;
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        recordRepository = new InMemoryAuthorizationDecisionRecordRepository();
+        AuthorizationCheckController controller = new AuthorizationCheckController(
+                Mockito.mock(AuthorizationCheckUseCase.class),
+                new ExplainDecisionUseCase(recordRepository),
+                Mockito.mock(PermissionCodeCheckUseCase.class),
+                Mockito.mock(BootstrapTenantPermissionsUseCase.class));
+        mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+    }
 
     @Test
-    void explainReturnsDecisionWithSanitizedSteps() throws Exception {
-        AuthorizationDecisionRecordRepository recordRepo = new InMemoryAuthorizationDecisionRecordRepository();
-        recordRepo.record(new AuthorizationResult(
-                AuthorizationDecision.ALLOW, AuthorizationReason.GRANT_ALLOW,
-                42L, 5L, List.of(10L), Map.of(), NOW));
+    void adminExplainDeclaresRequirePermission() throws Exception {
+        Method method = AuthorizationCheckController.class.getMethod(
+                "explainAdmin", long.class, Long.class, HttpServletRequest.class);
+        RequirePermission perm = method.getAnnotation(RequirePermission.class);
+        assertThat(perm).isNotNull();
+        assertThat(perm.resource()).isEqualTo("authorization");
+        assertThat(perm.operation()).isEqualTo("explain");
+    }
 
-        AtomicLong ids = new AtomicLong(1000);
-        DefaultAuthorizationEngine engine =
-                new DefaultAuthorizationEngine(Clock.fixed(NOW, ZoneOffset.UTC), ids::incrementAndGet);
-        AuthorizationFactRepository factRepo = new UnavailableFactsRepository();
-        AuthorizationCheckUseCase checkUseCase = new AuthorizationCheckUseCase(factRepo, engine, recordRepo);
-        ExplainDecisionUseCase explainUseCase = new ExplainDecisionUseCase(recordRepo);
-        AuthorizationCheckController controller =
-                new AuthorizationCheckController(checkUseCase, explainUseCase);
+    @Test
+    void adminExplainAllowsSameTenantAndBlocksCrossTenantIdor() throws Exception {
+        AuthorizationResult decision = new AuthorizationResult(
+                AuthorizationDecision.ALLOW,
+                AuthorizationReason.GRANT_ALLOW,
+                5001L,
+                1L,
+                List.of(9001L),
+                Map.of(),
+                Instant.parse("2026-12-10T00:00:00Z"));
+        recordRepository.record(1001L, decision);
 
-        MockMvc mockMvc = standaloneMockMvcWithIamJson(controller);
-
-        mockMvc.perform(get("/internal/v1/authorization/decisions/42/explain"))
+        TrustedRequestContext ownerCtx = new TrustedRequestContext(
+                1001L, 2001L, 3001L, "tok-1", "req-1", Instant.now().plusSeconds(30));
+        mockMvc.perform(get("/admin/v1/authorization/decisions/5001/explain")
+                        .requestAttr(TrustedDelegationFilter.TRUSTED_CONTEXT_ATTRIBUTE, ownerCtx))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.code").value("OK"))
-                .andExpect(jsonPath("$.data.decisionId").value("42"))
-                .andExpect(jsonPath("$.data.decision").value("ALLOW"))
-                .andExpect(jsonPath("$.data.reasonCode").value("IAM_AUTHZ_GRANT_ALLOW"))
-                .andExpect(jsonPath("$.data.sanitizedSteps[0]").value("IAM_AUTHZ_GRANT_ALLOW"))
-                .andExpect(jsonPath("$.data.sanitizedSteps[1]").value("matched_grant_ids=[10]"));
-    }
+                .andExpect(jsonPath("$.data.decision").value("ALLOW"));
 
-    private static MockMvc standaloneMockMvcWithIamJson(AuthorizationCheckController controller) {
-        Jackson2ObjectMapperBuilder builder = new Jackson2ObjectMapperBuilder();
-        new IamWebJacksonAutoConfiguration().iamIdAsStringCustomizer().customize(builder);
-        return MockMvcBuilders.standaloneSetup(controller)
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(builder.build()))
-                .build();
-    }
-
-    @Test
-    void explainReturns404ForUnknownDecision() throws Exception {
-        AuthorizationDecisionRecordRepository recordRepo = new InMemoryAuthorizationDecisionRecordRepository();
-        AtomicLong ids = new AtomicLong(1000);
-        DefaultAuthorizationEngine engine =
-                new DefaultAuthorizationEngine(Clock.fixed(NOW, ZoneOffset.UTC), ids::incrementAndGet);
-        AuthorizationFactRepository factRepo = new UnavailableFactsRepository();
-        AuthorizationCheckUseCase checkUseCase = new AuthorizationCheckUseCase(factRepo, engine, recordRepo);
-        ExplainDecisionUseCase explainUseCase = new ExplainDecisionUseCase(recordRepo);
-        AuthorizationCheckController controller =
-                new AuthorizationCheckController(checkUseCase, explainUseCase);
-
-        MockMvc mockMvc = standaloneMockMvcWithIamJson(controller);
-
-        mockMvc.perform(get("/internal/v1/authorization/decisions/999/explain"))
+        TrustedRequestContext otherTenantCtx = new TrustedRequestContext(
+                2002L, 2009L, 3009L, "tok-2", "req-2", Instant.now().plusSeconds(30));
+        mockMvc.perform(get("/admin/v1/authorization/decisions/5001/explain")
+                        .requestAttr(TrustedDelegationFilter.TRUSTED_CONTEXT_ATTRIBUTE, otherTenantCtx))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.code").value("IAM_AUTHZ_DECISION_NOT_FOUND"))
-                .andExpect(jsonPath("$.data").isEmpty());
-    }
+                .andExpect(jsonPath("$.code").value("IAM_AUTHZ_DECISION_NOT_FOUND"));
 
-    static class UnavailableFactsRepository implements AuthorizationFactRepository {
-        @Override
-        public AuthorizationFacts loadFacts(AuthorizationRequest request) {
-            return AuthorizationFacts.unavailable(request);
-        }
+        mockMvc.perform(get("/admin/v1/authorization/decisions/5001/explain")
+                        .param("tenantId", "1001")
+                        .requestAttr(TrustedDelegationFilter.TRUSTED_CONTEXT_ATTRIBUTE, otherTenantCtx))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("IAM_TENANT_CONTEXT_MISMATCH"));
     }
 }

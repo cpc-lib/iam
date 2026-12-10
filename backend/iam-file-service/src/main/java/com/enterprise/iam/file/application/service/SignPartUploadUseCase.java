@@ -2,6 +2,7 @@ package com.enterprise.iam.file.application.service;
 
 import com.enterprise.iam.file.application.command.SignPartCommand;
 import com.enterprise.iam.file.application.exception.ResourceNotFoundException;
+import com.enterprise.iam.file.application.exception.UploadSessionAccessDeniedException;
 import com.enterprise.iam.file.application.exception.VersionConflictException;
 import com.enterprise.iam.file.application.model.SignPartResult;
 import com.enterprise.iam.file.application.port.out.FileUploadSessionRepository;
@@ -46,9 +47,16 @@ public final class SignPartUploadUseCase {
     }
 
     public SignPartResult execute(SignPartCommand command) {
+        return execute(command, null);
+    }
+
+    public SignPartResult execute(SignPartCommand command, Long callerUserId) {
         Objects.requireNonNull(command, "command must not be null");
         var session = sessionRepository.findById(command.tenantId(), command.uploadId())
                 .orElseThrow(() -> new ResourceNotFoundException("upload session not found"));
+        if (callerUserId != null && callerUserId != session.userId()) {
+            throw new UploadSessionAccessDeniedException("upload session belongs to another user");
+        }
         if (session.version() != command.version()) {
             throw new VersionConflictException("session version mismatch");
         }
@@ -61,6 +69,7 @@ public final class SignPartUploadUseCase {
         String uploadUrl = urlSigner.signPartUploadUrl(
                 session.bucketName(),
                 session.objectKey(),
+                session.storageUploadId(),
                 command.uploadId(),
                 command.partNumber(),
                 SIGN_TTL);

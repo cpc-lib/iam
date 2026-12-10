@@ -280,6 +280,9 @@ export default function FileLibraryPage() {
           fileName: demo.fileName,
           contentType: demo.contentType,
           size: demo.size,
+          status: demo.status,
+          scanStatus: demo.scanStatus,
+          version: demo.version,
           source: 'demo',
         })
       }

@@ -18,6 +18,7 @@ import com.enterprise.iam.organization.interfaces.rest.dto.CreateTeamRoleRequest
 import com.enterprise.iam.organization.interfaces.rest.dto.EntityResponse;
 import com.enterprise.iam.organization.interfaces.rest.dto.MoveTeamRequest;
 import com.enterprise.iam.organization.interfaces.rest.dto.VersionCommand;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -61,6 +62,7 @@ public class TeamController {
     }
 
     @PostMapping
+    @RequirePermission(resource = "team", operation = "create")
     public ResponseEntity<ApiResponse<EntityResponse>> create(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @Valid @RequestBody CreateTeamRequest request,
@@ -79,6 +81,7 @@ public class TeamController {
     }
 
     @PostMapping("/{teamId}/move")
+    @RequirePermission(resource = "team", operation = "move")
     public ResponseEntity<ApiResponse<EntityResponse>> move(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long teamId,
@@ -97,6 +100,7 @@ public class TeamController {
     }
 
     @PutMapping("/{teamId}/members/{userId}")
+    @RequirePermission(resource = "team", operation = "add-member")
     public ResponseEntity<Void> addMember(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long teamId,
@@ -110,6 +114,7 @@ public class TeamController {
     }
 
     @DeleteMapping("/{teamId}/members/{userId}")
+    @RequirePermission(resource = "team", operation = "remove-member")
     public ResponseEntity<Void> removeMember(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long teamId,
@@ -123,6 +128,7 @@ public class TeamController {
     }
 
     @PostMapping("/{teamId}/roles")
+    @RequirePermission(resource = "team", operation = "create-role")
     public ResponseEntity<ApiResponse<EntityResponse>> createRole(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long teamId,
@@ -137,6 +143,7 @@ public class TeamController {
     }
 
     @PutMapping("/{teamId}/members/{userId}/roles/{roleId}")
+    @RequirePermission(resource = "team", operation = "assign-role")
     public ResponseEntity<Void> assignRole(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long teamId,

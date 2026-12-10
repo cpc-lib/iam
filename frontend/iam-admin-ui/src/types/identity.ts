@@ -301,8 +301,11 @@ export interface UpdateMenuRequest {
   sortOrder?: number
 }
 
-export interface ReorderMenuRequest {
-  tenantId?: string
+export interface ReorderMenuItem {
   id: string
   sortOrder: number
+}
+
+export interface ReorderMenuRequest {
+  menuOrderMap: Record<string, number>
 }

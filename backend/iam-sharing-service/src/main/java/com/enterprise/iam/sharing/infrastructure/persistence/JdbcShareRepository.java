@@ -99,6 +99,12 @@ public class JdbcShareRepository implements ShareRepository {
         }
     }
 
+    @Override
+    public int expireDueShares(Instant now, int batchSize) {
+        int safeBatch = Math.max(1, Math.min(batchSize, 1000));
+        return mapper.expireDueShares(now, safeBatch);
+    }
+
     private static String serializeCollectionIds(List<String> ids) {
         if (ids == null || ids.isEmpty()) {
             return null;

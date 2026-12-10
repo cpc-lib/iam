@@ -15,6 +15,8 @@ import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import javax.sql.DataSource;
@@ -27,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AuthorizationBeanAssemblyTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(AuthorizationConfiguration.class)
+            .withUserConfiguration(AuthorizationConfiguration.class, ControllerScanConfiguration.class)
             .withBean(SqlSessionFactory.class, () -> {
                 MybatisConfiguration cfg = new MybatisConfiguration();
                 cfg.setEnvironment(new Environment("test", new JdbcTransactionFactory(), Mockito.mock(DataSource.class)));
@@ -47,5 +49,11 @@ class AuthorizationBeanAssemblyTest {
             assertThat(ctx).hasSingleBean(AuthorizationCheckController.class);
             assertThat(ctx).hasSingleBean(AbacPolicyController.class);
         });
+    }
+
+    /** 生产运行由 {@code @SpringBootApplication} 扫描 interfaces 包自动注册 Controller（DEF-028）。 */
+    @Configuration(proxyBeanMethods = false)
+    @ComponentScan(basePackages = "com.enterprise.iam.authorization.interfaces.http")
+    static class ControllerScanConfiguration {
     }
 }

@@ -34,17 +34,28 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: ${IAM_ACTUATOR_EXPOSURE:health,info}
   endpoint:
     health:
       probes:
         enabled: true
       show-details: never
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},trace=%X{traceId:-},tenant=%X{tenantId:-}]"
 
 iam:
   auth:
     http:
       enabled: ${IAM_AUTH_HTTP_ENABLED:true}
+    cookie:
+      secure: ${IAM_AUTH_COOKIE_SECURE:true}
+      same-site: ${IAM_AUTH_COOKIE_SAME_SITE:Strict}
     session-issuance:
       enabled: ${IAM_AUTH_SESSION_ISSUANCE_ENABLED:true}
       node-id: ${IAM_AUTH_SESSION_NODE_ID:1}
@@ -103,6 +114,10 @@ iam:
         - /api/v1/auth/password/change
         - /api/v1/auth/logout
         - /api/v1/auth/login-deliveries/**
+        - /api/v1/auth/webauthn/register/options
+        - /api/v1/auth/webauthn/register/verify
+        - /api/v1/auth/webauthn/credentials
+        - /api/v1/auth/webauthn/credentials/{id}
         - /admin/v1/sessions
         - /admin/v1/sessions/**
       maximum-ttl: 30s
@@ -113,3 +128,9 @@ iam:
       jwks-uri: ${IAM_DELEGATION_JWKS_URI:}
       jwks-allowed-hosts: ${IAM_DELEGATION_JWKS_ALLOWED_HOSTS:}
       jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}
+    authorization:
+      enabled: ${IAM_AUTHORIZATION_ENFORCEMENT_ENABLED:false}
+      decision-url: ${IAM_AUTHORIZATION_DECISION_URL:}
+      internal-token-header: ${IAM_INTERNAL_TOKEN_HEADER:X-IAM-Internal-Token}
+      internal-token: ${IAM_INTERNAL_SERVICE_TOKEN:}
+      timeout: ${IAM_AUTHORIZATION_TIMEOUT:2s}

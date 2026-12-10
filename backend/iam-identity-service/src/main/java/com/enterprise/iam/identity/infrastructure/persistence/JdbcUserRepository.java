@@ -156,6 +156,13 @@ public class JdbcUserRepository implements UserRepository {
     }
 
     @Override
+    public boolean hasRoleCode(long tenantId, long userId, String roleCode) {
+        return roleCode != null
+                && !roleCode.isBlank()
+                && mapper.countUserRolesByCode(tenantId, userId, roleCode.trim()) > 0;
+    }
+
+    @Override
     public void resetPassword(long tenantId, long userId, String passwordPhc) {
         if (authCredentialPort != null) {
             authCredentialPort.resetPasswordCredential(tenantId, userId, passwordPhc);

@@ -35,6 +35,16 @@ public class ResetUserPasswordUseCase {
             long targetUserId,
             String proposedPassword,
             String reason) {
+        return resetPassword(callerTenantId, null, targetTenantId, targetUserId, proposedPassword, reason);
+    }
+
+    public ResetPasswordResult resetPassword(
+            long callerTenantId,
+            Long callerUserId,
+            Long targetTenantId,
+            long targetUserId,
+            String proposedPassword,
+            String reason) {
         long effectiveTenantId = (targetTenantId != null && targetTenantId > 0)
                 ? targetTenantId
                 : callerTenantId;
@@ -42,12 +52,12 @@ public class ResetUserPasswordUseCase {
         User targetUser = userRepository.findById(effectiveTenantId, targetUserId)
                 .orElseThrow(() -> new IllegalArgumentException("目标用户不存在 (ID: " + targetUserId + ")"));
 
-        boolean isSuperAdmin = (callerTenantId == 10001L);
-        boolean isTargetAdmin = userRepository.isTenantAdmin(effectiveTenantId, targetUserId)
+        boolean isSuperAdmin = callerUserId != null && callerUserId > 0
+                && userRepository.isPlatformAdmin(callerTenantId, callerUserId);
+        boolean isTargetAdmin = userRepository.isTenantAdministrator(effectiveTenantId, targetUserId)
                 || "tenant_admin".equalsIgnoreCase(targetUser.username());
-        boolean isTargetSuperAdmin = (targetUserId == 100001L)
-                || "superadmin".equalsIgnoreCase(targetUser.username())
-                || effectiveTenantId == 10001L;
+        boolean isTargetSuperAdmin = userRepository.isPlatformAdmin(effectiveTenantId, targetUserId)
+                || "superadmin".equalsIgnoreCase(targetUser.username());
 
         if (isTargetSuperAdmin) {
             // 系统超级管理员账号：仅允许系统管理员重置

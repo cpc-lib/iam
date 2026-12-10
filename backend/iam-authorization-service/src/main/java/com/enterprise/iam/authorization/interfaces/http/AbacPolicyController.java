@@ -6,6 +6,11 @@ import com.enterprise.iam.authorization.domain.model.GrantEffect;
 import com.enterprise.iam.authorization.domain.service.ConditionDslEvaluator;
 import com.enterprise.iam.authorization.interfaces.http.dto.ApiResponse;
 import com.enterprise.iam.common.web.json.NumericLong;
+import com.enterprise.iam.observability.trace.TraceContextConstants;
+import com.enterprise.iam.security.delegation.TrustedContextViolationException;
+import com.enterprise.iam.security.delegation.TrustedRequestContextResolver;
+import com.enterprise.iam.security.permission.RequirePermission;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -13,6 +18,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,7 +32,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/abac-policies")
@@ -40,11 +45,13 @@ public class AbacPolicyController {
     }
 
     @GetMapping
+    @RequirePermission(resource = "abac-policy", operation = "read")
     public ResponseEntity<ApiResponse<List<AbacPolicyResponse>>> list(
             @RequestParam(value = "tenantId", required = false) Long tenantId,
-            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId) {
-        String traceId = UUID.randomUUID().toString();
-        long resolvedTenantId = resolveTenantId(tenantId, headerTenantId);
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            HttpServletRequest httpRequest) {
+        String traceId = TraceContextConstants.currentTraceId();
+        long resolvedTenantId = resolveTenantId(httpRequest, null, tenantId, headerTenantId);
         List<AbacPolicyResponse> responses = abacPolicyUseCase.listByTenant(resolvedTenantId).stream()
                 .map(AbacPolicyController::toResponse)
                 .toList();
@@ -52,14 +59,14 @@ public class AbacPolicyController {
     }
 
     @PostMapping
+    @RequirePermission(resource = "abac-policy", operation = "create")
     public ResponseEntity<ApiResponse<AbacPolicyResponse>> create(
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
-            @Valid @RequestBody CreateAbacPolicyRequest request) {
-        String traceId = UUID.randomUUID().toString();
-        long resolvedTenantId = resolveTenantId(
-                request.tenantId() != null ? request.tenantId() : queryTenantId,
-                headerTenantId);
+            @Valid @RequestBody CreateAbacPolicyRequest request,
+            HttpServletRequest httpRequest) {
+        String traceId = TraceContextConstants.currentTraceId();
+        long resolvedTenantId = resolveTenantId(httpRequest, request.tenantId(), queryTenantId, headerTenantId);
         AbacPolicy saved = abacPolicyUseCase.create(
                 resolvedTenantId,
                 request.policyCode(),
@@ -75,34 +82,37 @@ public class AbacPolicyController {
     }
 
     @PostMapping("/{id}/status")
+    @RequirePermission(resource = "abac-policy", operation = "update-status")
     public ResponseEntity<ApiResponse<AbacPolicyResponse>> updateStatus(
             @PathVariable("id") long id,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
-            @Valid @RequestBody UpdateAbacPolicyStatusRequest request) {
-        String traceId = UUID.randomUUID().toString();
-        long resolvedTenantId = resolveTenantId(
-                request.tenantId() != null ? request.tenantId() : queryTenantId,
-                headerTenantId);
+            @Valid @RequestBody UpdateAbacPolicyStatusRequest request,
+            HttpServletRequest httpRequest) {
+        String traceId = TraceContextConstants.currentTraceId();
+        long resolvedTenantId = resolveTenantId(httpRequest, request.tenantId(), queryTenantId, headerTenantId);
         AbacPolicy updated = abacPolicyUseCase.updateStatus(resolvedTenantId, id, request.status());
         return ResponseEntity.ok(ApiResponse.ok(toResponse(updated), traceId));
     }
 
     @DeleteMapping("/{id}")
+    @RequirePermission(resource = "abac-policy", operation = "delete")
     public ResponseEntity<ApiResponse<Map<String, Object>>> delete(
             @PathVariable("id") long id,
             @RequestParam(value = "tenantId", required = false) Long tenantId,
-            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId) {
-        String traceId = UUID.randomUUID().toString();
-        long resolvedTenantId = resolveTenantId(tenantId, headerTenantId);
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            HttpServletRequest httpRequest) {
+        String traceId = TraceContextConstants.currentTraceId();
+        long resolvedTenantId = resolveTenantId(httpRequest, null, tenantId, headerTenantId);
         abacPolicyUseCase.delete(resolvedTenantId, id);
         return ResponseEntity.ok(ApiResponse.ok(Map.of("id", String.valueOf(id), "deleted", true), traceId));
     }
 
     @PostMapping("/evaluate")
+    @RequirePermission(resource = "abac-policy", operation = "evaluate")
     public ResponseEntity<ApiResponse<EvaluateConditionResponse>> evaluate(
             @Valid @RequestBody EvaluateConditionRequest request) {
-        String traceId = UUID.randomUUID().toString();
+        String traceId = TraceContextConstants.currentTraceId();
         ConditionDslEvaluator.EvaluationResult result = abacPolicyUseCase.evaluateDryRun(
                 request.conditionExpr(), request.attributes());
         EvaluateConditionResponse response = new EvaluateConditionResponse(
@@ -114,14 +124,38 @@ public class AbacPolicyController {
         return ResponseEntity.ok(ApiResponse.ok(response, traceId));
     }
 
-    private static long resolveTenantId(Long primary, Long fallback) {
-        if (primary != null && primary > 0) {
-            return primary;
+    @ExceptionHandler(TrustedContextViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTrustedContextViolation(
+            TrustedContextViolationException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ApiResponse<>(false, exception.errorCode(), null, TraceContextConstants.currentTraceId()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException exception) {
+        return ResponseEntity.badRequest()
+                .body(new ApiResponse<>(false, "IAM_INVALID_REQUEST", null, TraceContextConstants.currentTraceId()));
+    }
+
+    private static long resolveTenantId(
+            HttpServletRequest request,
+            Long bodyTenantId,
+            Long queryTenantId,
+            Long headerTenantId) {
+        long resolved = TrustedRequestContextResolver.resolveTenantId(
+                request,
+                bodyTenantId != null ? bodyTenantId : (headerTenantId != null ? headerTenantId : queryTenantId));
+        if (queryTenantId != null && queryTenantId != resolved) {
+            throw new TrustedContextViolationException(
+                    "IAM_TENANT_CONTEXT_MISMATCH",
+                    "Query tenantId does not match resolved tenant context");
         }
-        if (fallback != null && fallback > 0) {
-            return fallback;
+        if (headerTenantId != null && headerTenantId != resolved) {
+            throw new TrustedContextViolationException(
+                    "IAM_TENANT_CONTEXT_MISMATCH",
+                    "Header tenantId does not match resolved tenant context");
         }
-        throw new IllegalArgumentException("tenantId must be provided and positive");
+        return resolved;
     }
 
     private static AbacPolicyResponse toResponse(AbacPolicy policy) {

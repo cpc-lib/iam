@@ -4,6 +4,10 @@ import com.enterprise.iam.identity.application.service.SodPolicyUseCase;
 import com.enterprise.iam.identity.domain.model.SodConflictCheckResult;
 import com.enterprise.iam.identity.domain.model.SodPolicy;
 import com.enterprise.iam.identity.interfaces.http.dto.ApiResponse;
+import com.enterprise.iam.security.delegation.TrustedContextViolationException;
+import com.enterprise.iam.security.delegation.TrustedRequestContextResolver;
+import com.enterprise.iam.security.permission.RequirePermission;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -11,6 +15,7 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,21 +39,34 @@ public class SodPolicyController {
         this.sodPolicyUseCase = sodPolicyUseCase;
     }
 
+    @ExceptionHandler(TrustedContextViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTrustedContextViolation(TrustedContextViolationException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error(ex.errorCode(), UUID.randomUUID().toString()));
+    }
+
     @GetMapping
-    public ResponseEntity<ApiResponse<List<SodPolicyDto>>> listPolicies(@RequestParam Long tenantId) {
+    @RequirePermission(resource = "sod-policy", operation = "read")
+    public ResponseEntity<ApiResponse<List<SodPolicyDto>>> listPolicies(
+            @RequestParam(required = false) Long tenantId,
+            HttpServletRequest servletRequest) {
         String traceId = UUID.randomUUID().toString();
-        List<SodPolicyDto> dtos = sodPolicyUseCase.listPolicies(tenantId).stream()
+        long resolvedTenantId = TrustedRequestContextResolver.resolveTenantId(servletRequest, tenantId);
+        List<SodPolicyDto> dtos = sodPolicyUseCase.listPolicies(resolvedTenantId).stream()
                 .map(SodPolicyDto::from)
                 .toList();
         return ResponseEntity.ok(ApiResponse.ok(dtos, traceId));
     }
 
     @PostMapping
+    @RequirePermission(resource = "sod-policy", operation = "create")
     public ResponseEntity<ApiResponse<SodPolicyDto>> createPolicy(
-            @Valid @RequestBody CreateSodPolicyRequest request) {
+            @Valid @RequestBody CreateSodPolicyRequest request,
+            HttpServletRequest servletRequest) {
         String traceId = UUID.randomUUID().toString();
+        long resolvedTenantId = TrustedRequestContextResolver.resolveTenantId(servletRequest, request.tenantId());
         SodPolicy created = sodPolicyUseCase.createPolicy(
-                request.tenantId(),
+                resolvedTenantId,
                 request.policyCode(),
                 request.policyName(),
                 request.description(),
@@ -61,20 +79,26 @@ public class SodPolicyController {
     }
 
     @PostMapping("/{id}/status")
+    @RequirePermission(resource = "sod-policy", operation = "update")
     public ResponseEntity<ApiResponse<SodPolicyDto>> toggleStatus(
             @PathVariable Long id,
-            @Valid @RequestBody ToggleSodStatusRequest request) {
+            @Valid @RequestBody ToggleSodStatusRequest request,
+            HttpServletRequest servletRequest) {
         String traceId = UUID.randomUUID().toString();
-        SodPolicy updated = sodPolicyUseCase.toggleStatus(request.tenantId(), id, request.status());
+        long resolvedTenantId = TrustedRequestContextResolver.resolveTenantId(servletRequest, request.tenantId());
+        SodPolicy updated = sodPolicyUseCase.toggleStatus(resolvedTenantId, id, request.status());
         return ResponseEntity.ok(ApiResponse.ok(SodPolicyDto.from(updated), traceId));
     }
 
     @PostMapping("/evaluate")
+    @RequirePermission(resource = "sod-policy", operation = "evaluate")
     public ResponseEntity<ApiResponse<SodConflictEvaluationDto>> evaluateConflict(
-            @Valid @RequestBody EvaluateSodConflictRequest request) {
+            @Valid @RequestBody EvaluateSodConflictRequest request,
+            HttpServletRequest servletRequest) {
         String traceId = UUID.randomUUID().toString();
+        long resolvedTenantId = TrustedRequestContextResolver.resolveTenantId(servletRequest, request.tenantId());
         SodConflictCheckResult result = sodPolicyUseCase.checkRoleConflict(
-                request.tenantId(),
+                resolvedTenantId,
                 request.roleIds());
         return ResponseEntity.ok(ApiResponse.ok(SodConflictEvaluationDto.from(result), traceId));
     }

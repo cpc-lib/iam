@@ -116,7 +116,11 @@ export default function AuditLogsPage() {
     if (!tenantId || !ID_PATTERN.test(tenantId)) return
     setExporting(true)
     try {
-      const res = await exportAuditArchive(tenantId)
+      const range = form.getFieldValue('range') as [Dayjs, Dayjs] | null | undefined
+      const res = await exportAuditArchive(tenantId, {
+        from: range?.[0]?.toISOString(),
+        to: range?.[1]?.toISOString(),
+      })
       message.success(
         `审计冷归档导出完成：共归档 ${res.exportedCount} 条事件至 ${res.storageTarget}`,
       )

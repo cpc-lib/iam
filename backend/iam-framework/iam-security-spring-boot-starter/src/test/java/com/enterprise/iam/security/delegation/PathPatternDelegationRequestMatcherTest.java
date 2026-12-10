@@ -49,11 +49,35 @@ class PathPatternDelegationRequestMatcherTest {
     }
 
     @Test
+    void acceptsExactApiPathWithPathVariable() {
+        var matcher = new PathPatternDelegationRequestMatcher(
+                List.of("/api/v1/auth/webauthn/credentials/{id}"));
+
+        assertThat(matcher.matches(new MockHttpServletRequest(
+                "DELETE", "/api/v1/auth/webauthn/credentials/42"))).isTrue();
+        assertThat(matcher.matches(new MockHttpServletRequest(
+                "DELETE", "/api/v1/auth/webauthn/credentials/42/extra"))).isFalse();
+    }
+
+    @Test
     void doesNotStripAnUnrelatedContextPathPrefix() {
         var matcher = new PathPatternDelegationRequestMatcher(List.of("/internal/**"));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/internal/users");
         request.setContextPath("/iam");
 
         assertThat(matcher.matches(request)).isFalse();
+    }
+
+    @Test
+    void acceptsAdminAndResourceScopedApiPatternsAndHonorsExcludedPaths() {
+        var matcher = new PathPatternDelegationRequestMatcher(
+                List.of("/admin/v1/**", "/api/v1/files/**"),
+                List.of("/admin/v1/tenants/bootstrap"));
+
+        assertThat(matcher.matches(new MockHttpServletRequest("GET", "/admin/v1/users"))).isTrue();
+        assertThat(matcher.matches(new MockHttpServletRequest("POST", "/api/v1/files/123/download"))).isTrue();
+        assertThat(matcher.matches(new MockHttpServletRequest("POST", "/admin/v1/tenants/bootstrap"))).isFalse();
+        assertThatThrownBy(() -> new PathPatternDelegationRequestMatcher(List.of("/api/v1/**")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

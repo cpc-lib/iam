@@ -26,6 +26,6 @@ class CryptoKeyFailClosedConfigTest {
     void prodProfileEnforcesDelegationAndIdempotency() throws Exception {
         String prodYaml = new ClassPathResource("application-prod.yml").getContentAsString(StandardCharsets.UTF_8);
         assertThat(prodYaml).contains("enabled: true");
-        assertThat(prodYaml).contains("jwks-allow-http: false");
+        assertThat(prodYaml).contains("jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}");
     }
 }

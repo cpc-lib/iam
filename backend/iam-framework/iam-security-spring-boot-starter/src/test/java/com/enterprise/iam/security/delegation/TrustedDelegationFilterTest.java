@@ -141,6 +141,26 @@ class TrustedDelegationFilterTest {
         assertThat(validReq.getAttribute(TrustedDelegationFilter.TRUSTED_CONTEXT_ATTRIBUTE)).isEqualTo(context);
     }
 
+    @Test
+    void rejectsConflictingSessionIdHeaderWith403() throws Exception {
+        TrustedRequestContext context = new TrustedRequestContext(
+                10, 20, 30, "token-0001", "request-0001", Instant.parse("2026-08-12T12:00:30Z"));
+        TrustedDelegationFilter filter = filter(token -> DelegationValidationResult.valid(context));
+
+        MockHttpServletRequest spoofSessionReq = new MockHttpServletRequest("POST", "/internal/v1/resource");
+        spoofSessionReq.addHeader(TrustedDelegationFilter.DELEGATION_HEADER, "signed-token");
+        spoofSessionReq.addHeader("X-Tenant-Id", "10");
+        spoofSessionReq.addHeader("X-User-Id", "20");
+        spoofSessionReq.addHeader("X-Session-Id", "99999");
+        MockHttpServletResponse spoofResp = new MockHttpServletResponse();
+        MockFilterChain spoofChain = new MockFilterChain();
+        filter.doFilter(spoofSessionReq, spoofResp, spoofChain);
+
+        assertThat(spoofResp.getStatus()).isEqualTo(403);
+        assertThat(spoofResp.getContentAsString()).contains("IAM_SESSION_CONTEXT_MISMATCH");
+        assertThat(spoofChain.getRequest()).isNull();
+    }
+
     private TrustedDelegationFilter filter(DelegationTokenDecoder decoder) {
         return new TrustedDelegationFilter(
                 decoder,

@@ -8,15 +8,19 @@ import com.enterprise.iam.audit.domain.model.AuditLog;
 import com.enterprise.iam.audit.interfaces.rest.dto.ApiResponse;
 import com.enterprise.iam.audit.interfaces.rest.dto.AuditLogResponse;
 import com.enterprise.iam.audit.interfaces.rest.dto.RecordAuditLogRequest;
+import com.enterprise.iam.security.delegation.TrustedContextViolationException;
+import com.enterprise.iam.security.delegation.TrustedRequestContextResolver;
+import com.enterprise.iam.security.permission.RequirePermission;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -60,17 +64,18 @@ public class AuditLogController {
     }
 
     @GetMapping("/admin/v1/audit/logs")
+    @RequirePermission(resource = "audit", operation = "read")
     public ResponseEntity<ApiResponse<List<AuditLogResponse>>> query(
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
-            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "actorId", required = false) Long actorId,
             @RequestParam(value = "action", required = false) String action,
             @RequestParam(value = "from", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(value = "to", required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
-            @RequestParam(value = "limit", required = false, defaultValue = "" + DEFAULT_LIMIT) int limit) {
-        long tenantId = queryTenantId != null ? queryTenantId : (headerTenantId != null ? headerTenantId : 10001L);
+            @RequestParam(value = "limit", required = false, defaultValue = "" + DEFAULT_LIMIT) int limit,
+            HttpServletRequest httpRequest) {
+        long tenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, queryTenantId);
         String traceId = UUID.randomUUID().toString();
         var query = new AuditLogQuery(tenantId, actorId, action, from, to, limit);
         List<AuditLog> logs = queryAuditLogUseCase.query(query);
@@ -86,5 +91,18 @@ public class AuditLogController {
                         log.createdAt()))
                 .toList();
         return ResponseEntity.ok(ApiResponse.ok(data, traceId));
+    }
+
+    @ExceptionHandler(TrustedContextViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTrustedContextViolation(
+            TrustedContextViolationException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error(exception.errorCode(), UUID.randomUUID().toString()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException exception) {
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.error("IAM_INVALID_REQUEST", UUID.randomUUID().toString()));
     }
 }

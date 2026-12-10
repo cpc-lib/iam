@@ -8,6 +8,7 @@ import com.enterprise.iam.workflow.domain.model.WorkflowRouteBinding;
 import com.enterprise.iam.workflow.domain.service.BpmnSecurityValidator;
 import com.enterprise.iam.security.delegation.TrustedContextViolationException;
 import com.enterprise.iam.security.delegation.TrustedRequestContextResolver;
+import com.enterprise.iam.security.permission.RequirePermission;
 import com.enterprise.iam.workflow.interfaces.http.dto.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -71,6 +72,7 @@ public class WorkflowModelAdminController {
     }
 
     @GetMapping("/models")
+    @RequirePermission(resource = "workflow-model", operation = "read")
     public ResponseEntity<ApiResponse<List<WorkflowModelDto>>> listModels(
             @RequestParam Long tenantId,
             @RequestParam(required = false) String status,
@@ -84,6 +86,7 @@ public class WorkflowModelAdminController {
     }
 
     @GetMapping("/models/{id}")
+    @RequirePermission(resource = "workflow-model", operation = "read")
     public ResponseEntity<ApiResponse<WorkflowModelDto>> getModel(
             @RequestParam Long tenantId,
             @PathVariable Long id,
@@ -99,6 +102,7 @@ public class WorkflowModelAdminController {
     }
 
     @PostMapping("/models/validate")
+    @RequirePermission(resource = "workflow-model", operation = "validate")
     public ResponseEntity<ApiResponse<BpmnSecurityValidator.ValidationResult>> validateBpmn(
             @Valid @RequestBody ValidateBpmnRequest request) {
         String traceId = UUID.randomUUID().toString();
@@ -106,6 +110,7 @@ public class WorkflowModelAdminController {
     }
 
     @PostMapping("/models")
+    @RequirePermission(resource = "workflow-model", operation = "create")
     public ResponseEntity<ApiResponse<WorkflowModelDto>> createModel(
             @Valid @RequestBody CreateModelRequest request,
             HttpServletRequest servletRequest) {
@@ -133,6 +138,7 @@ public class WorkflowModelAdminController {
     }
 
     @PutMapping("/models/{id}")
+    @RequirePermission(resource = "workflow-model", operation = "update")
     public ResponseEntity<ApiResponse<WorkflowModelDto>> updateModel(
             @PathVariable Long id,
             @Valid @RequestBody UpdateModelRequest request,
@@ -156,6 +162,7 @@ public class WorkflowModelAdminController {
     }
 
     @PostMapping("/models/{id}/publish")
+    @RequirePermission(resource = "workflow-model", operation = "publish")
     public ResponseEntity<ApiResponse<WorkflowModelDto>> publishModel(
             @PathVariable Long id,
             @RequestParam Long tenantId,
@@ -173,6 +180,7 @@ public class WorkflowModelAdminController {
     }
 
     @PostMapping("/models/{id}/disable")
+    @RequirePermission(resource = "workflow-model", operation = "disable")
     public ResponseEntity<ApiResponse<WorkflowModelDto>> disableModel(
             @PathVariable Long id,
             @RequestParam Long tenantId,
@@ -184,6 +192,7 @@ public class WorkflowModelAdminController {
     }
 
     @GetMapping("/routes")
+    @RequirePermission(resource = "workflow-model", operation = "read")
     public ResponseEntity<ApiResponse<List<WorkflowRouteDto>>> listRoutes(
             @RequestParam Long tenantId,
             @RequestParam(required = false) String requestType,
@@ -198,6 +207,7 @@ public class WorkflowModelAdminController {
     }
 
     @PostMapping("/routes")
+    @RequirePermission(resource = "workflow-model", operation = "create-route")
     public ResponseEntity<ApiResponse<WorkflowRouteDto>> createRoute(
             @Valid @RequestBody SaveRouteRequest request,
             HttpServletRequest servletRequest) {
@@ -224,6 +234,7 @@ public class WorkflowModelAdminController {
     }
 
     @PutMapping("/routes/{id}")
+    @RequirePermission(resource = "workflow-model", operation = "update-route")
     public ResponseEntity<ApiResponse<WorkflowRouteDto>> updateRoute(
             @PathVariable Long id,
             @Valid @RequestBody SaveRouteRequest request,
@@ -249,6 +260,7 @@ public class WorkflowModelAdminController {
     }
 
     @DeleteMapping("/routes/{id}")
+    @RequirePermission(resource = "workflow-model", operation = "delete-route")
     public ResponseEntity<ApiResponse<Void>> deleteRoute(
             @PathVariable Long id,
             @RequestParam Long tenantId,
@@ -260,6 +272,7 @@ public class WorkflowModelAdminController {
     }
 
     @PostMapping("/routes/preview")
+    @RequirePermission(resource = "workflow-model", operation = "preview-route")
     public ResponseEntity<ApiResponse<RoutePreviewDto>> previewRoute(
             @Valid @RequestBody PreviewRouteRequest request,
             HttpServletRequest servletRequest) {

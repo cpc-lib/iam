@@ -36,6 +36,6 @@ CREATE DATABASE IF NOT EXISTS `nacos_config` CHARACTER SET utf8mb4 COLLATE utf8m
 -- 11. Seata 分布式事务协调库 (可选插件)
 CREATE DATABASE IF NOT EXISTS `seata` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 
--- 授权 root 用户远程连接与全量库权限
-GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION;
+-- root 账户仅保留本地访问（MYSQL_ROOT_HOST=127.0.0.1）；
+-- 业务服务使用 03-create-app-user.sh 创建的最小权限账户 iam_app。
 FLUSH PRIVILEGES;

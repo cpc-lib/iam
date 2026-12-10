@@ -27,6 +27,7 @@ const IDENTITY_TYPE_OPTIONS = [
 ]
 
 interface BootstrapFormValues {
+  bootstrapToken: string
   tenantCode: string
   tenantName: string
   identityType: IdentityType
@@ -58,16 +59,19 @@ export default function TenantBootstrapPage() {
     const values = form.getFieldsValue()
     setSubmitting(true)
     try {
-      const data = await bootstrapTenant({
-        tenantCode: values.tenantCode,
-        tenantName: values.tenantName,
-        initialAdmin: {
-          identityType: values.identityType,
-          identity: values.identity,
-          displayName: values.displayName,
-          initialPassword: values.initialPassword,
+      const data = await bootstrapTenant(
+        {
+          tenantCode: values.tenantCode,
+          tenantName: values.tenantName,
+          initialAdmin: {
+            identityType: values.identityType,
+            identity: values.identity,
+            displayName: values.displayName,
+            initialPassword: values.initialPassword,
+          },
         },
-      })
+        { bootstrapToken: values.bootstrapToken.trim() },
+      )
       setResult(data)
       message.success('租户引导请求已受理（202）')
       form.resetFields()
@@ -102,6 +106,17 @@ export default function TenantBootstrapPage() {
 
       <Card className="rounded-2xl">
         <Form form={form} layout="vertical" requiredMark={false} onFinish={handleFinish}>
+          <Form.Item
+            name="bootstrapToken"
+            label="引导令牌 (X-IAM-Bootstrap-Token)"
+            extra="与服务端 IAM_BOOTSTRAP_TOKEN 一致，至少 32 位，仅随请求头提交"
+            rules={[
+              { required: true, message: '请输入引导令牌' },
+              { min: 32, message: '引导令牌至少 32 位' },
+            ]}
+          >
+            <Input.Password placeholder="请输入管理员引导令牌（≥32位）" autoComplete="off" maxLength={256} />
+          </Form.Item>
           <Form.Item
             name="tenantCode"
             label="租户编码"

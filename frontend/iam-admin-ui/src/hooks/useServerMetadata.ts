@@ -2,20 +2,50 @@ import { useEffect, useState } from 'react'
 import { fetchFieldSchema, fetchPageSchema } from '@/api/client/navigation'
 import type { FieldDefinition, FieldSchema, PageSchema } from '@/api/client/navigation'
 
-const pageSchemaCache = new Map<string, PageSchema | null>()
-const fieldSchemaCache = new Map<string, FieldSchema | null>()
+interface CacheEntry<T> {
+  value: T | null
+  expiresAt: number
+}
+
+const SUCCESS_CACHE_TTL_MS = 5 * 60_000
+const FAILURE_RETRY_TTL_MS = 15_000
+
+const pageSchemaCache = new Map<string, CacheEntry<PageSchema>>()
+const fieldSchemaCache = new Map<string, CacheEntry<FieldSchema>>()
+
+function getFreshCached<T>(cache: Map<string, CacheEntry<T>>, key: string, now = Date.now()): CacheEntry<T> | undefined {
+  const entry = cache.get(key)
+  if (!entry) return undefined
+  if (entry.expiresAt <= now) {
+    cache.delete(key)
+    return undefined
+  }
+  return entry
+}
 
 /**
- * 服务端驱动页面元数据 Hook（SPEC 20 & SPEC 47 §7）
- * 动态加载操作按钮集合与列配置，离线或非关键场景安全平滑降级（默认放行）。
+ * 纯函数判定页面操作是否允许显示（DEF-046 Fail-Closed）。
+ * 元数据尚未加载或拉取失败时默认返回 false（隐藏写操作按钮，保留只读视图），
+ * 避免降级期间误导用户并配合短 TTL 自动重试。
+ */
+export function evaluatePageOperation(schema: PageSchema | null, operationId: string): boolean {
+  if (!schema) return false
+  return schema.operations.some((op) => op.operationId === operationId)
+}
+
+/**
+ * 服务端驱动页面元数据 Hook（SPEC 20 & SPEC 47 §7 / DEF-046）
+ * 动态加载操作按钮集合与列配置，离线/异常时按 Fail-Closed 默认隐藏写操作并在短 TTL 后允许重试。
  */
 export function usePageSchema(pageKey: string) {
-  const [schema, setSchema] = useState<PageSchema | null>(() => pageSchemaCache.get(pageKey) ?? null)
-  const [loading, setLoading] = useState<boolean>(!pageSchemaCache.has(pageKey))
+  const cached = getFreshCached(pageSchemaCache, pageKey)
+  const [schema, setSchema] = useState<PageSchema | null>(() => cached?.value ?? null)
+  const [loading, setLoading] = useState<boolean>(!cached)
 
   useEffect(() => {
-    if (pageSchemaCache.has(pageKey)) {
-      setSchema(pageSchemaCache.get(pageKey) ?? null)
+    const fresh = getFreshCached(pageSchemaCache, pageKey)
+    if (fresh) {
+      setSchema(fresh.value)
       setLoading(false)
       return
     }
@@ -25,14 +55,14 @@ export function usePageSchema(pageKey: string) {
 
     fetchPageSchema(pageKey)
       .then((res) => {
-        pageSchemaCache.set(pageKey, res)
+        pageSchemaCache.set(pageKey, { value: res, expiresAt: Date.now() + SUCCESS_CACHE_TTL_MS })
         if (isMounted) {
           setSchema(res)
           setLoading(false)
         }
       })
       .catch(() => {
-        pageSchemaCache.set(pageKey, null)
+        pageSchemaCache.set(pageKey, { value: null, expiresAt: Date.now() + FAILURE_RETRY_TTL_MS })
         if (isMounted) {
           setSchema(null)
           setLoading(false)
@@ -44,14 +74,7 @@ export function usePageSchema(pageKey: string) {
     }
   }, [pageKey])
 
-  /**
-   * 检查指定 operationId 是否在服务端下发的页面操作集内。
-   * 如果服务端元数据加载失败（降级模式），默认返回 true 以保证前端界面可用。
-   */
-  const hasOperation = (operationId: string): boolean => {
-    if (!schema) return true
-    return schema.operations.some((op) => op.operationId === operationId)
-  }
+  const hasOperation = (operationId: string): boolean => evaluatePageOperation(schema, operationId)
 
   return {
     schema,
@@ -63,16 +86,18 @@ export function usePageSchema(pageKey: string) {
 }
 
 /**
- * 服务端驱动字段元数据 Hook（SPEC 20 & SPEC 47 §7）
- * 动态加载实体字段的 sensitive、maskable 等安全元数据。
+ * 服务端驱动字段元数据 Hook（SPEC 20 & SPEC 47 §7 / DEF-046）
+ * 动态加载实体字段的 sensitive、maskable 等安全元数据，失败结果仅短 TTL 缓存以支持自动恢复。
  */
 export function useFieldSchema(resourceType: string) {
-  const [schema, setSchema] = useState<FieldSchema | null>(() => fieldSchemaCache.get(resourceType) ?? null)
-  const [loading, setLoading] = useState<boolean>(!fieldSchemaCache.has(resourceType))
+  const cached = getFreshCached(fieldSchemaCache, resourceType)
+  const [schema, setSchema] = useState<FieldSchema | null>(() => cached?.value ?? null)
+  const [loading, setLoading] = useState<boolean>(!cached)
 
   useEffect(() => {
-    if (fieldSchemaCache.has(resourceType)) {
-      setSchema(fieldSchemaCache.get(resourceType) ?? null)
+    const fresh = getFreshCached(fieldSchemaCache, resourceType)
+    if (fresh) {
+      setSchema(fresh.value)
       setLoading(false)
       return
     }
@@ -82,14 +107,14 @@ export function useFieldSchema(resourceType: string) {
 
     fetchFieldSchema(resourceType)
       .then((res) => {
-        fieldSchemaCache.set(resourceType, res)
+        fieldSchemaCache.set(resourceType, { value: res, expiresAt: Date.now() + SUCCESS_CACHE_TTL_MS })
         if (isMounted) {
           setSchema(res)
           setLoading(false)
         }
       })
       .catch(() => {
-        fieldSchemaCache.set(resourceType, null)
+        fieldSchemaCache.set(resourceType, { value: null, expiresAt: Date.now() + FAILURE_RETRY_TTL_MS })
         if (isMounted) {
           setSchema(null)
           setLoading(false)

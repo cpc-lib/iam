@@ -10,6 +10,7 @@ import com.enterprise.iam.job.domain.model.JobExecutionLog;
 import com.enterprise.iam.job.interfaces.http.dto.ApiResponse;
 import com.enterprise.iam.job.interfaces.http.dto.JobDefinitionDto;
 import com.enterprise.iam.job.interfaces.http.dto.JobExecutionLogDto;
+import com.enterprise.iam.security.permission.RequirePermission;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,6 +48,7 @@ public class JobManagementController {
     }
 
     @GetMapping
+    @RequirePermission(resource = "job", operation = "read")
     public ResponseEntity<ApiResponse<List<JobDefinitionDto>>> listJobs() {
         String traceId = UUID.randomUUID().toString();
         List<JobDefinitionDto> dtos = listJobsUseCase.listJobs().stream()
@@ -56,6 +58,7 @@ public class JobManagementController {
     }
 
     @PostMapping("/{jobCode}/trigger")
+    @RequirePermission(resource = "job", operation = "execute")
     public ResponseEntity<ApiResponse<JobExecutionLogDto>> triggerJob(@PathVariable String jobCode) {
         String traceId = UUID.randomUUID().toString();
         JobExecutionLog executionLog = triggerJobUseCase.trigger(jobCode);
@@ -63,6 +66,7 @@ public class JobManagementController {
     }
 
     @PostMapping("/{jobCode}/pause")
+    @RequirePermission(resource = "job", operation = "pause")
     public ResponseEntity<ApiResponse<JobDefinitionDto>> pauseJob(@PathVariable String jobCode) {
         String traceId = UUID.randomUUID().toString();
         JobDefinition job = pauseJobUseCase.pause(jobCode);
@@ -70,6 +74,7 @@ public class JobManagementController {
     }
 
     @PostMapping("/{jobCode}/resume")
+    @RequirePermission(resource = "job", operation = "resume")
     public ResponseEntity<ApiResponse<JobDefinitionDto>> resumeJob(@PathVariable String jobCode) {
         String traceId = UUID.randomUUID().toString();
         JobDefinition job = resumeJobUseCase.resume(jobCode);
@@ -77,6 +82,7 @@ public class JobManagementController {
     }
 
     @GetMapping("/{jobCode}/executions")
+    @RequirePermission(resource = "job", operation = "read")
     public ResponseEntity<ApiResponse<List<JobExecutionLogDto>>> listExecutions(
             @PathVariable String jobCode,
             @RequestParam(defaultValue = "50") int limit) {
@@ -109,7 +115,15 @@ public class JobManagementController {
                 log.getEndTime(),
                 log.getItemsProcessed(),
                 log.getItemsConverged(),
-                log.getErrorMessage(),
+                sanitizeErrorMessage(log.getErrorMessage()),
                 log.getCreatedAt());
+    }
+
+    private static String sanitizeErrorMessage(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return raw;
+        }
+        String singleLine = raw.replace('\r', ' ').replace('\n', ' ').trim();
+        return singleLine.length() > 256 ? singleLine.substring(0, 256) + "..." : singleLine;
     }
 }

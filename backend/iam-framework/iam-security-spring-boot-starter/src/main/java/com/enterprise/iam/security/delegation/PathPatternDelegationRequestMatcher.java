@@ -13,8 +13,13 @@ import java.util.Objects;
 public final class PathPatternDelegationRequestMatcher implements RequestMatcher {
 
     private final List<PathPattern> patterns;
+    private final List<PathPattern> excludedPatterns;
 
     public PathPatternDelegationRequestMatcher(List<String> patterns) {
+        this(patterns, List.of());
+    }
+
+    public PathPatternDelegationRequestMatcher(List<String> patterns, List<String> excludedPaths) {
         Objects.requireNonNull(patterns, "patterns must not be null");
         if (patterns.isEmpty()) {
             throw new IllegalArgumentException("at least one protected path is required");
@@ -24,6 +29,13 @@ public final class PathPatternDelegationRequestMatcher implements RequestMatcher
                 .map(PathPatternDelegationRequestMatcher::requireServicePattern)
                 .map(parser::parse)
                 .toList();
+        this.excludedPatterns = excludedPaths == null
+                ? List.of()
+                : excludedPaths.stream()
+                        .filter(p -> p != null && !p.isBlank())
+                        .map(PathPatternDelegationRequestMatcher::requireExactExcludedPath)
+                        .map(parser::parse)
+                        .toList();
     }
 
     @Override
@@ -37,6 +49,9 @@ public final class PathPatternDelegationRequestMatcher implements RequestMatcher
                 ? requestUri
                 : requestUri.substring(contextPath.length());
         PathContainer path = PathContainer.parsePath(applicationPath);
+        if (excludedPatterns.stream().anyMatch(pattern -> pattern.matches(path))) {
+            return false;
+        }
         return patterns.stream().anyMatch(pattern -> pattern.matches(path));
     }
 
@@ -47,13 +62,35 @@ public final class PathPatternDelegationRequestMatcher implements RequestMatcher
         String pattern = value.trim();
         boolean internalPattern = pattern.equals("/internal")
                 || pattern.startsWith("/internal/");
+        boolean adminPattern = pattern.equals("/admin/v1")
+                || pattern.startsWith("/admin/v1/");
         boolean exactApiPath = pattern.startsWith("/api/")
-                && !pattern.contains("*")
-                && !pattern.contains("{")
-                && !pattern.contains("}");
-        if (!internalPattern && !exactApiPath) {
+                && !pattern.contains("*");
+        boolean resourceScopedApiPattern = isResourceScopedApiPattern(pattern);
+        if (!internalPattern && !adminPattern && !exactApiPath && !resourceScopedApiPattern) {
             throw new IllegalArgumentException(
-                    "delegation protected paths must remain below /internal or be exact /api paths");
+                    "delegation protected paths must remain below /internal, /admin/v1, resource-scoped /api/v1/<resource>, or be exact /api paths: " + pattern);
+        }
+        return pattern;
+    }
+
+    private static boolean isResourceScopedApiPattern(String pattern) {
+        if (!pattern.startsWith("/api/v1/")) {
+            return false;
+        }
+        String remainder = pattern.substring("/api/v1/".length());
+        int slash = remainder.indexOf('/');
+        if (slash <= 0) {
+            return false;
+        }
+        String resourceSegment = remainder.substring(0, slash);
+        return !resourceSegment.contains("*");
+    }
+
+    private static String requireExactExcludedPath(String value) {
+        String pattern = value.trim();
+        if (!pattern.startsWith("/") || pattern.contains("*")) {
+            throw new IllegalArgumentException("delegation excluded path must be an exact path without wildcards: " + pattern);
         }
         return pattern;
     }

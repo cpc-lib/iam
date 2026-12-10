@@ -26,6 +26,13 @@ public final class UnbindUserRoleUseCase {
     }
 
     public void unbind(long callerTenantId, long userId, long roleId) {
+        unbind(callerTenantId, null, userId, roleId);
+    }
+
+    public void unbind(long callerTenantId, Long callerUserId, long userId, long roleId) {
+        boolean isPlatformAdmin = callerUserId != null && callerUserId > 0
+                && userRepository != null
+                && userRepository.isPlatformAdmin(callerTenantId, callerUserId);
         if (roleRepository != null) {
             Long roleTenant = roleRepository.findTenantIdByRoleId(roleId);
             if (roleTenant != null && roleTenant > 0 && roleTenant != callerTenantId) {
@@ -39,8 +46,8 @@ public final class UnbindUserRoleUseCase {
                 resolvedTenantId = uTenant;
             }
         }
-        if (callerTenantId == 10001L && resolvedTenantId != 10001L) {
-            boolean isTenantAdmin = userRepository != null && userRepository.isTenantAdmin(resolvedTenantId, userId);
+        if (isPlatformAdmin && resolvedTenantId != callerTenantId) {
+            boolean isTenantAdmin = userRepository.isTenantAdministrator(resolvedTenantId, userId);
             if (!isTenantAdmin) {
                 throw new SecurityException("超级系统管理员只能管理租户管理员，不能移除租户下其他普通用户的角色");
             }

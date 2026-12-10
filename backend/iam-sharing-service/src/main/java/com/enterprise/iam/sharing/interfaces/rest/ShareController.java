@@ -1,8 +1,11 @@
 package com.enterprise.iam.sharing.interfaces.rest;
 
+import com.enterprise.iam.security.delegation.TrustedContextViolationException;
+import com.enterprise.iam.security.delegation.TrustedRequestContextResolver;
+import com.enterprise.iam.security.permission.RequirePermission;
 import com.enterprise.iam.sharing.application.command.CreateShareCommand;
-import com.enterprise.iam.sharing.application.command.RevokeShareCommand;
 import com.enterprise.iam.sharing.application.command.ReshareCommand;
+import com.enterprise.iam.sharing.application.command.RevokeShareCommand;
 import com.enterprise.iam.sharing.application.service.CreateShareUseCase;
 import com.enterprise.iam.sharing.application.service.GetShareUseCase;
 import com.enterprise.iam.sharing.application.service.ReshareUseCase;
@@ -10,14 +13,16 @@ import com.enterprise.iam.sharing.application.service.RevokeShareUseCase;
 import com.enterprise.iam.sharing.domain.model.Share;
 import com.enterprise.iam.sharing.interfaces.rest.dto.ApiResponse;
 import com.enterprise.iam.sharing.interfaces.rest.dto.CreateShareRequest;
-import com.enterprise.iam.sharing.interfaces.rest.dto.RevokeShareRequest;
 import com.enterprise.iam.sharing.interfaces.rest.dto.ReshareRequest;
+import com.enterprise.iam.sharing.interfaces.rest.dto.RevokeShareRequest;
 import com.enterprise.iam.sharing.interfaces.rest.dto.ShareResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -51,6 +56,7 @@ public class ShareController {
     }
 
     @PostMapping
+    @RequirePermission(resource = "share", operation = "create")
     @Transactional
     public ResponseEntity<ApiResponse<ShareResponse>> create(
             @RequestHeader("X-Tenant-Id") long tenantId,
@@ -87,6 +93,7 @@ public class ShareController {
     }
 
     @PostMapping("/{shareId}/revoke")
+    @RequirePermission(resource = "share", operation = "revoke")
     @Transactional
     public ResponseEntity<ApiResponse<ShareResponse>> revoke(
             @RequestHeader("X-Tenant-Id") long tenantId,
@@ -109,6 +116,7 @@ public class ShareController {
     }
 
     @PostMapping("/{shareId}/reshare")
+    @RequirePermission(resource = "share", operation = "reshare")
     @Transactional
     public ResponseEntity<ApiResponse<ShareResponse>> reshare(
             @RequestHeader("X-Tenant-Id") long tenantId,
@@ -146,11 +154,21 @@ public class ShareController {
     }
 
     @GetMapping("/{shareId}")
+    @RequirePermission(resource = "share", operation = "read")
     public ResponseEntity<ApiResponse<ShareResponse>> get(
-            @RequestHeader("X-Tenant-Id") long tenantId,
-            @PathVariable long shareId) {
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
+            @PathVariable long shareId,
+            HttpServletRequest httpRequest) {
+        long tenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, headerTenantId);
         String traceId = UUID.randomUUID().toString();
-        Share share = getShareUseCase.getShare(tenantId, shareId);
+        Share share;
+        if (TrustedRequestContextResolver.current(httpRequest).isPresent() || headerUserId != null) {
+            long subjectId = TrustedRequestContextResolver.resolveSubjectId(httpRequest, headerUserId);
+            share = getShareUseCase.getShareForSubject(tenantId, shareId, subjectId);
+        } else {
+            share = getShareUseCase.getShare(tenantId, shareId);
+        }
         var response = new ShareResponse(
                 share.id(),
                 share.status(),
@@ -160,6 +178,28 @@ public class ShareController {
                 share.folderPath(),
                 share.collectionResourceIds());
         return ResponseEntity.ok(ApiResponse.ok(response, traceId));
+    }
+
+    @ExceptionHandler(TrustedContextViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTrustedContextViolation(
+            TrustedContextViolationException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ApiResponse<>(false, exception.errorCode(), null, UUID.randomUUID().toString()));
+    }
+
+    @ExceptionHandler(SecurityException.class)
+    public ResponseEntity<ApiResponse<Void>> handleSecurityException(SecurityException exception) {
+        String code = exception.getMessage() != null && !exception.getMessage().isBlank()
+                ? exception.getMessage()
+                : "IAM_SHARE_ACCESS_DENIED";
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ApiResponse<>(false, code, null, UUID.randomUUID().toString()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException exception) {
+        return ResponseEntity.badRequest()
+                .body(new ApiResponse<>(false, "IAM_INVALID_REQUEST", null, UUID.randomUUID().toString()));
     }
 
     private static List<CreateShareCommand.FieldGrant> toCommandFields(

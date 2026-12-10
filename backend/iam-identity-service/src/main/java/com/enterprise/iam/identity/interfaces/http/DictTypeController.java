@@ -8,6 +8,7 @@ import com.enterprise.iam.identity.interfaces.http.dto.CreateDictTypeRequest;
 import com.enterprise.iam.identity.interfaces.http.dto.DictTypeDto;
 import com.enterprise.iam.identity.interfaces.http.dto.PageResponse;
 import com.enterprise.iam.identity.interfaces.http.dto.UpdateDictTypeRequest;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -39,8 +40,9 @@ public class DictTypeController {
     }
 
     @GetMapping
+    @RequirePermission(resource = "dict", operation = "read")
     public ResponseEntity<ApiResponse<PageResponse<DictTypeDto>>> list(
-            @RequestHeader(value = "X-Tenant-Id", required = false, defaultValue = "1") long tenantId,
+            @RequestHeader("X-Tenant-Id") long tenantId,
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "page", defaultValue = "1") int page,
@@ -53,8 +55,9 @@ public class DictTypeController {
     }
 
     @GetMapping("/{id}")
+    @RequirePermission(resource = "dict", operation = "read")
     public ResponseEntity<ApiResponse<DictTypeDto>> get(
-            @RequestHeader(value = "X-Tenant-Id", required = false, defaultValue = "1") long tenantId,
+            @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id) {
         String traceId = UUID.randomUUID().toString();
         return dictTypeUseCase.getById(tenantId, id)
@@ -63,8 +66,9 @@ public class DictTypeController {
     }
 
     @PostMapping
+    @RequirePermission(resource = "dict", operation = "create")
     public ResponseEntity<ApiResponse<DictTypeDto>> create(
-            @RequestHeader(value = "X-Tenant-Id", required = false, defaultValue = "1") long tenantId,
+            @RequestHeader("X-Tenant-Id") long tenantId,
             @Valid @RequestBody CreateDictTypeRequest request) {
         String traceId = UUID.randomUUID().toString();
         DictStatus status = request.status() != null && !request.status().isBlank()
@@ -81,8 +85,9 @@ public class DictTypeController {
     }
 
     @PutMapping("/{id}")
+    @RequirePermission(resource = "dict", operation = "update")
     public ResponseEntity<ApiResponse<DictTypeDto>> update(
-            @RequestHeader(value = "X-Tenant-Id", required = false, defaultValue = "1") long tenantId,
+            @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id,
             @Valid @RequestBody UpdateDictTypeRequest request) {
         String traceId = UUID.randomUUID().toString();
@@ -101,8 +106,9 @@ public class DictTypeController {
     }
 
     @DeleteMapping("/{id}")
+    @RequirePermission(resource = "dict", operation = "delete")
     public ResponseEntity<ApiResponse<Void>> delete(
-            @RequestHeader(value = "X-Tenant-Id", required = false, defaultValue = "1") long tenantId,
+            @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long id) {
         String traceId = UUID.randomUUID().toString();
         dictTypeUseCase.delete(tenantId, id);

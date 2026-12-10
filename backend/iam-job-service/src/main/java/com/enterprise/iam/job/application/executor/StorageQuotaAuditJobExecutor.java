@@ -1,11 +1,22 @@
 package com.enterprise.iam.job.application.executor;
 
+import com.enterprise.iam.job.application.port.out.DownstreamReconciliationClient;
 import com.enterprise.iam.job.application.port.out.JobExecutor;
 import com.enterprise.iam.job.domain.model.JobExecutionResult;
 
 public class StorageQuotaAuditJobExecutor implements JobExecutor {
 
     public static final String JOB_CODE = "STORAGE_QUOTA_AUDIT";
+
+    private final DownstreamReconciliationClient reconciliationClient;
+
+    public StorageQuotaAuditJobExecutor() {
+        this(null);
+    }
+
+    public StorageQuotaAuditJobExecutor(DownstreamReconciliationClient reconciliationClient) {
+        this.reconciliationClient = reconciliationClient;
+    }
 
     @Override
     public String jobCode() {
@@ -14,9 +25,9 @@ public class StorageQuotaAuditJobExecutor implements JobExecutor {
 
     @Override
     public JobExecutionResult execute() {
-        // Audits tenant logical vs physical storage quotas across object storage
-        int processed = 10;
-        int converged = 0;
-        return JobExecutionResult.success(processed, converged);
+        if (reconciliationClient == null) {
+            return JobExecutionResult.failure("IAM_JOB_DOWNSTREAM_NOT_CONFIGURED: iam-file-service");
+        }
+        return reconciliationClient.reconcileStorageQuotas();
     }
 }

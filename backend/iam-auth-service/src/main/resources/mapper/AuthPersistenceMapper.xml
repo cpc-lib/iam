@@ -465,4 +465,46 @@
             version = version + 1,
             updated_at = #{now}
     </insert>
+
+    <insert id="insertSecurityStateIfAbsent">
+        INSERT IGNORE INTO iam_user_security_state
+            (id, tenant_id, user_id, token_version, password_version, login_failure_count, version, created_at, updated_at)
+        VALUES
+            (#{id}, #{tenantId}, #{userId}, 1, 1, 0, 0, #{now}, #{now})
+    </insert>
+
+    <!--
+      Column assignment order matters in MySQL: SET expressions are evaluated
+      left to right, so lock_until and login_failure_count must read the old
+      failure_window_start_at before it is overwritten below.
+    -->
+    <update id="recordLoginFailure">
+        UPDATE iam_user_security_state
+        SET lock_until =
+                CASE WHEN (CASE WHEN failure_window_start_at IS NULL
+                                      OR failure_window_start_at &lt; #{windowStart}
+                                 THEN 1 ELSE login_failure_count + 1 END) &gt;= #{maxFailures}
+                     THEN #{lockUntil} ELSE lock_until END,
+            login_failure_count =
+                CASE WHEN failure_window_start_at IS NULL
+                          OR failure_window_start_at &lt; #{windowStart}
+                     THEN 1 ELSE login_failure_count + 1 END,
+            failure_window_start_at =
+                CASE WHEN failure_window_start_at IS NULL
+                          OR failure_window_start_at &lt; #{windowStart}
+                     THEN #{now} ELSE failure_window_start_at END,
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND user_id = #{userId}
+    </update>
+
+    <update id="resetLoginFailures">
+        UPDATE iam_user_security_state
+        SET login_failure_count = 0,
+            failure_window_start_at = NULL,
+            lock_until = NULL,
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND user_id = #{userId}
+    </update>
 </mapper>

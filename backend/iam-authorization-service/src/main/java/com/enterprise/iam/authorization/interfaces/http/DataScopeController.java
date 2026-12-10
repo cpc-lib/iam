@@ -4,6 +4,7 @@ import com.enterprise.iam.authorization.application.service.CreateDataScopeUseCa
 import com.enterprise.iam.authorization.interfaces.http.dto.ApiResponse;
 import com.enterprise.iam.authorization.interfaces.http.dto.CreateDataScopeRequest;
 import com.enterprise.iam.authorization.interfaces.http.dto.EntityResponse;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -28,6 +29,7 @@ public class DataScopeController {
     }
 
     @PostMapping
+    @RequirePermission(resource = "data-scope", operation = "create")
     public ResponseEntity<ApiResponse<EntityResponse>> create(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @Valid @RequestBody CreateDataScopeRequest request) {

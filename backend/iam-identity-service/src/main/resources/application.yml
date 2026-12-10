@@ -30,6 +30,7 @@ iam:
   identity:
     enabled: ${IAM_IDENTITY_ENABLED:true}
     node-id: ${IAM_IDENTITY_NODE_ID:1}
+    bootstrap-token: ${IAM_BOOTSTRAP_TOKEN:}
   workflow:
     base-url: ${IAM_WORKFLOW_URI:http://localhost:8089}
     strict-required: ${IAM_APPROVAL_WORKFLOW_STRICT_REQUIRED:true}
@@ -53,7 +54,12 @@ iam:
       audience: iam-identity-service
       protected-paths:
         - /admin/v1/**
-        - /api/v1/**
+        - /api/v1/approvals
+        - /api/v1/approvals/**
+        - /api/v1/sod-policies
+        - /api/v1/sod-policies/**
+      excluded-paths:
+        - /admin/v1/tenants/bootstrap
       maximum-ttl: 30s
       clock-skew: 5s
       jwks-cache-ttl: 5m
@@ -62,6 +68,12 @@ iam:
       jwks-uri: ${IAM_DELEGATION_JWKS_URI:}
       jwks-allowed-hosts: ${IAM_DELEGATION_JWKS_ALLOWED_HOSTS:}
       jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}
+    authorization:
+      enabled: ${IAM_AUTHORIZATION_ENFORCEMENT_ENABLED:false}
+      decision-url: ${IAM_AUTHORIZATION_DECISION_URL:}
+      internal-token-header: ${IAM_INTERNAL_TOKEN_HEADER:X-IAM-Internal-Token}
+      internal-token: ${IAM_INTERNAL_SERVICE_TOKEN:}
+      timeout: ${IAM_AUTHORIZATION_TIMEOUT:2s}
 
 server:
   port: ${SERVER_PORT:8082}
@@ -71,9 +83,17 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: ${IAM_ACTUATOR_EXPOSURE:health,info}
   endpoint:
     health:
       probes:
         enabled: true
       show-details: never
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},trace=%X{traceId:-},tenant=%X{tenantId:-}]"

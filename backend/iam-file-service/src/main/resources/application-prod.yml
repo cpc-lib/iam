@@ -1,11 +1,27 @@
-# Production Fail-Closed defaults for iam-file-service (DEF-002 / DEF-015)
+# Production Fail-Closed defaults for iam-file-service (DEF-002 / DEF-015 / DEF-075 / DEF-077)
 iam:
   file:
+    storage:
+      bucket-name: ${IAM_FILE_S3_BUCKET:iam-files}
+    scan:
+      enabled: ${IAM_FILE_SCAN_ENABLED:true}
+    reaper:
+      enabled: ${IAM_FILE_REAPER_ENABLED:true}
+    quota-reconcile:
+      enabled: ${IAM_FILE_QUOTA_RECONCILE_ENABLED:true}
     purge:
+      enabled: ${IAM_FILE_PURGE_ENABLED:true}
       storage: ${IAM_FILE_PURGE_STORAGE:rustfs}
   idempotency:
     enabled: true
+    store: ${IAM_IDEMPOTENCY_STORE:jdbc}
   security:
+    internal-token:
+      enabled: true
+      secret: ${IAM_INTERNAL_SERVICE_TOKEN:}
     delegation:
       enabled: true
-      jwks-allow-http: false
+      jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}
+    authorization:
+      enabled: true
+      decision-url: ${IAM_AUTHORIZATION_DECISION_URL:http://iam-authorization-service:8084/internal/v1/authorization/check-by-code}

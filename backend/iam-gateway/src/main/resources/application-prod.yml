@@ -4,6 +4,6 @@ iam:
   gateway:
     access-authentication:
       enabled: true
-      jwks-allow-http: false
+      jwks-allow-http: ${IAM_GATEWAY_ACCESS_AUTHENTICATION_JWKS_ALLOW_HTTP:false}
     delegation:
       enabled: true

@@ -3,6 +3,19 @@ iam:
   mq:
     enabled: true
   security:
+    internal-token:
+      enabled: true
+      secret: ${IAM_INTERNAL_SERVICE_TOKEN:}
     delegation:
       enabled: true
-      jwks-allow-http: false
+      jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}
+    authorization:
+      enabled: true
+      decision-url: ${IAM_AUTHORIZATION_DECISION_URL:http://iam-authorization-service:8084/internal/v1/authorization/check-by-code}
+  audit:
+    archive:
+      # Prod defaults to enabled; operators can opt out (Fail-Closed) via env.
+      enabled: ${IAM_AUDIT_ARCHIVE_ENABLED:true}
+      sweep:
+        # 自动归档扫描默认开启；可用 IAM_AUDIT_ARCHIVE_SWEEP_ENABLED=false 关闭。
+        enabled: ${IAM_AUDIT_ARCHIVE_SWEEP_ENABLED:true}

@@ -35,6 +35,13 @@
         WHERE tenant_id = #{tenantId} AND id = #{shareId} AND version = #{expectedVersion}
     </update>
 
+    <update id="expireDueShares">
+        UPDATE iam_resource_share
+        SET status = 'EXPIRED', active_slot = NULL, version = version + 1, updated_at = #{now}
+        WHERE status = 'ACTIVE' AND expire_time IS NOT NULL AND expire_time &lt;= #{now}
+        LIMIT #{batchSize}
+    </update>
+
     <insert id="insertShareOperation">
         INSERT INTO iam_resource_share_operation (
             id, tenant_id, share_id, operation_id, version, created_at)

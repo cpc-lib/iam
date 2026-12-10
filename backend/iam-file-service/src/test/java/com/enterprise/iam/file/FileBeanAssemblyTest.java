@@ -10,6 +10,8 @@ import com.enterprise.iam.file.interfaces.rest.FileUploadController;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FileBeanAssemblyTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(FileConfiguration.class)
+            .withUserConfiguration(FileConfiguration.class, ControllerScanConfiguration.class)
             .withBean(FilePersistenceMapper.class, () -> Mockito.mock(FilePersistenceMapper.class))
             .withPropertyValues(
                     "iam.file.enabled=true",
@@ -35,5 +37,11 @@ class FileBeanAssemblyTest {
             assertThat(ctx).hasSingleBean(FileUploadController.class);
             assertThat(ctx).hasSingleBean(FileReferenceController.class);
         });
+    }
+
+    /** 生产运行由 {@code @SpringBootApplication} 扫描 interfaces 包自动注册 Controller（DEF-028）。 */
+    @Configuration(proxyBeanMethods = false)
+    @ComponentScan(basePackages = "com.enterprise.iam.file.interfaces.rest")
+    static class ControllerScanConfiguration {
     }
 }

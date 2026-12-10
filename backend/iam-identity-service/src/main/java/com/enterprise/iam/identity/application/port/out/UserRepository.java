@@ -52,6 +52,19 @@ public interface UserRepository {
 
     boolean isTenantAdmin(long tenantId, long userId);
 
+    default boolean hasRoleCode(long tenantId, long userId, String roleCode) {
+        return false;
+    }
+
+    default boolean isPlatformAdmin(long tenantId, long userId) {
+        return hasRoleCode(tenantId, userId, "SUPER_ADMIN");
+    }
+
+    default boolean isTenantAdministrator(long tenantId, long userId) {
+        return isPlatformAdmin(tenantId, userId)
+                || hasRoleCode(tenantId, userId, "TENANT_ADMIN");
+    }
+
     void resetPassword(long tenantId, long userId, String passwordPhc);
 
     void saveUserIdentity(

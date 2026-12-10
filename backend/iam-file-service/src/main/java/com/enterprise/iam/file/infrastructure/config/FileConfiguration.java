@@ -24,6 +24,7 @@ import com.enterprise.iam.file.application.service.DeleteLogicalFileUseCase;
 import com.enterprise.iam.file.application.service.FileScanningUseCase;
 import com.enterprise.iam.file.application.service.FileWatermarkAndDlpUseCase;
 import com.enterprise.iam.file.application.service.GetFileUploadSessionUseCase;
+import com.enterprise.iam.file.application.service.ListLogicalFilesUseCase;
 import com.enterprise.iam.file.application.service.PurgeReconcileUseCase;
 import com.enterprise.iam.file.application.service.QuotaReconcileUseCase;
 import com.enterprise.iam.file.application.service.ReportFileUploadPartUseCase;
@@ -48,11 +49,6 @@ import com.enterprise.iam.file.infrastructure.storage.LoggingNoopStorageAdapter;
 import com.enterprise.iam.file.infrastructure.storage.S3CompatibleStorageAdapter;
 import com.enterprise.iam.file.infrastructure.storage.S3PresignerUrlAdapter;
 import com.enterprise.iam.file.infrastructure.storage.StaticObjectUrlSignerAdapter;
-import com.enterprise.iam.file.interfaces.rest.FileExceptionHandler;
-import com.enterprise.iam.file.interfaces.rest.FileReferenceController;
-import com.enterprise.iam.file.interfaces.rest.FileUploadController;
-import com.enterprise.iam.file.interfaces.rest.FileV2GovernanceController;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -112,9 +108,16 @@ public class FileConfiguration {
             FileRepository fileRepository,
             PositiveIdGenerator idGenerator,
             Clock fileClock,
-            @Value("${iam.file.storage.bucket-name:iam-file-local}") String bucketName) {
+            @Value("${iam.file.storage.bucket-name:iam-file-local}") String bucketName,
+            FileObjectStoragePort fileObjectStoragePort) {
         return new CreateFileUploadSessionUseCase(
-                sessionRepository, fileObjectRepository, fileRepository, idGenerator, fileClock, bucketName);
+                sessionRepository,
+                fileObjectRepository,
+                fileRepository,
+                idGenerator,
+                fileClock,
+                bucketName,
+                fileObjectStoragePort);
     }
 
     @Bean
@@ -166,8 +169,10 @@ public class FileConfiguration {
             FileUploadSessionRepository sessionRepository,
             FileObjectRepository fileObjectRepository,
             FileRepository fileRepository,
-            PositiveIdGenerator idGenerator) {
-        return new CompleteFileUploadUseCase(sessionRepository, fileObjectRepository, fileRepository, idGenerator);
+            PositiveIdGenerator idGenerator,
+            FileObjectStoragePort fileObjectStoragePort) {
+        return new CompleteFileUploadUseCase(
+                sessionRepository, fileObjectRepository, fileRepository, idGenerator, fileObjectStoragePort);
     }
 
     @Bean
@@ -179,8 +184,9 @@ public class FileConfiguration {
 
     @Bean
     public AbortFileUploadSessionUseCase abortFileUploadSessionUseCase(
-            FileUploadSessionRepository sessionRepository) {
-        return new AbortFileUploadSessionUseCase(sessionRepository);
+            FileUploadSessionRepository sessionRepository,
+            FileObjectStoragePort fileObjectStoragePort) {
+        return new AbortFileUploadSessionUseCase(sessionRepository, fileObjectStoragePort);
     }
 
     @Bean
@@ -196,22 +202,29 @@ public class FileConfiguration {
     public AuthorizeFileDownloadUseCase authorizeFileDownloadUseCase(
             FileRepository fileRepository,
             FileObjectRepository fileObjectRepository,
+            FileReferenceRepository fileReferenceRepository,
             PositiveIdGenerator idGenerator,
             Clock fileClock,
             ObjectUrlSignerPort objectUrlSignerPort) {
         return new AuthorizeFileDownloadUseCase(
-                fileRepository, fileObjectRepository, idGenerator, fileClock, objectUrlSignerPort);
+                fileRepository, fileObjectRepository, fileReferenceRepository, idGenerator, fileClock, objectUrlSignerPort);
     }
 
     @Bean
     public AuthorizeFilePreviewUseCase authorizeFilePreviewUseCase(
             FileRepository fileRepository,
             FileObjectRepository fileObjectRepository,
+            FileReferenceRepository fileReferenceRepository,
             PositiveIdGenerator idGenerator,
             Clock fileClock,
             ObjectUrlSignerPort objectUrlSignerPort) {
         return new AuthorizeFilePreviewUseCase(
-                fileRepository, fileObjectRepository, idGenerator, fileClock, objectUrlSignerPort);
+                fileRepository, fileObjectRepository, fileReferenceRepository, idGenerator, fileClock, objectUrlSignerPort);
+    }
+
+    @Bean
+    public ListLogicalFilesUseCase listLogicalFilesUseCase(FileRepository fileRepository) {
+        return new ListLogicalFilesUseCase(fileRepository);
     }
 
     @Bean
@@ -331,33 +344,6 @@ public class FileConfiguration {
     }
 
     @Bean
-    public FileUploadController fileUploadController(
-            CreateFileUploadSessionUseCase createUseCase,
-            SignPartUploadUseCase signUseCase,
-            ReportFileUploadPartUseCase reportUseCase,
-            CompleteFileUploadUseCase completeUseCase,
-            GetFileUploadSessionUseCase getUseCase,
-            AbortFileUploadSessionUseCase abortUseCase) {
-        return new FileUploadController(
-                createUseCase, signUseCase, reportUseCase, completeUseCase, getUseCase, abortUseCase);
-    }
-
-    @Bean
-    public FileReferenceController fileReferenceController(
-            CreateFileReferenceUseCase createReferenceUseCase,
-            @Qualifier("authorizeFileDownloadUseCase") AuthorizeFileDownloadUseCase downloadUseCase,
-            AuthorizeFilePreviewUseCase previewUseCase,
-            DeleteLogicalFileUseCase deleteUseCase) {
-        return new FileReferenceController(
-                createReferenceUseCase, downloadUseCase, previewUseCase, deleteUseCase);
-    }
-
-    @Bean
-    public FileExceptionHandler fileExceptionHandler() {
-        return new FileExceptionHandler();
-    }
-
-    @Bean
     public FileGovernanceRepository fileGovernanceRepository(FilePersistenceMapper mapper) {
         return new JdbcFileGovernanceRepository(mapper);
     }
@@ -369,11 +355,5 @@ public class FileConfiguration {
             PositiveIdGenerator idGenerator,
             Clock fileClock) {
         return new FileWatermarkAndDlpUseCase(fileRepository, governanceRepository, idGenerator, fileClock);
-    }
-
-    @Bean
-    public FileV2GovernanceController fileV2GovernanceController(
-            FileWatermarkAndDlpUseCase fileWatermarkAndDlpUseCase) {
-        return new FileV2GovernanceController(fileWatermarkAndDlpUseCase);
     }
 }

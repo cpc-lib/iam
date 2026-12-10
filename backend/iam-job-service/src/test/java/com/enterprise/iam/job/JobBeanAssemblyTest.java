@@ -14,6 +14,8 @@ import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
 
 import javax.sql.DataSource;
 
@@ -25,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class JobBeanAssemblyTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(JobConfiguration.class)
+            .withUserConfiguration(JobConfiguration.class, ControllerScanConfiguration.class)
             .withBean(SqlSessionFactory.class, () -> {
                 MybatisConfiguration cfg = new MybatisConfiguration();
                 cfg.setEnvironment(new Environment("test", new JdbcTransactionFactory(), Mockito.mock(DataSource.class)));
@@ -43,5 +45,11 @@ class JobBeanAssemblyTest {
             assertThat(ctx).hasSingleBean(ResumeJobUseCase.class);
             assertThat(ctx).hasSingleBean(JobManagementController.class);
         });
+    }
+
+    /** 生产运行由 {@code @SpringBootApplication} 扫描 interfaces 包自动注册 Controller（DEF-028）。 */
+    @Configuration(proxyBeanMethods = false)
+    @ComponentScan(basePackages = "com.enterprise.iam.job.interfaces.http")
+    static class ControllerScanConfiguration {
     }
 }

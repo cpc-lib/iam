@@ -141,7 +141,7 @@ public final class AuthorizationCheckUseCase {
         facts = enrichWithMaskStrategies(facts);
         facts = enrichWithAbacPolicies(request, facts);
         AuthorizationResult result = engine.evaluate(request, facts);
-        decisionRecordRepository.record(result);
+        decisionRecordRepository.record(request.tenantId(), result);
         // Only ALLOW outcomes are cached: a fail-closed deny must never be
         // prolonged by a short-lived local cache entry.
         if (planCache != null && result.decision() == AuthorizationDecision.ALLOW) {

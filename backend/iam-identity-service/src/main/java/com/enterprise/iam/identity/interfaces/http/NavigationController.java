@@ -13,6 +13,7 @@ import com.enterprise.iam.identity.interfaces.http.dto.PageOperationDto;
 import com.enterprise.iam.identity.interfaces.http.dto.PageSchemaDto;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -41,14 +42,20 @@ public class NavigationController {
         this.getFieldSchemaUseCase = getFieldSchemaUseCase;
     }
 
-    private long resolveTenantId(Long headerTenantId, Long queryTenantId) {
+    private long requireTenantId(Long headerTenantId, Long queryTenantId) {
         if (headerTenantId != null && headerTenantId > 0) {
             return headerTenantId;
         }
         if (queryTenantId != null && queryTenantId > 0) {
             return queryTenantId;
         }
-        return 10001L;
+        throw new IllegalArgumentException("缺少租户上下文 (X-Tenant-Id)");
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException exception) {
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.error("IAM_INVALID_REQUEST", exception.getMessage(), UUID.randomUUID().toString()));
     }
 
     @GetMapping("/schema")
@@ -57,7 +64,7 @@ public class NavigationController {
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "userId", required = false) Long queryUserId) {
-        long tenantId = resolveTenantId(headerTenantId, queryTenantId);
+        long tenantId = requireTenantId(headerTenantId, queryTenantId);
         Long userId = headerUserId != null ? headerUserId : queryUserId;
         String traceId = UUID.randomUUID().toString();
         var nodes = getNavigationSchemaUseCase.getSchema(tenantId, userId);

@@ -12,6 +12,7 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
 
 import static org.springframework.cloud.gateway.support.ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR;
@@ -26,6 +27,12 @@ public final class GatewayDelegationFilter implements GlobalFilter, Ordered {
             GatewayDelegationFilter.class.getName() + ".authenticatedPrincipal";
     public static final String DELEGATION_HEADER = "X-IAM-Delegation";
     public static final int ORDER = Ordered.HIGHEST_PRECEDENCE + 2_000;
+    private static final List<String> UNTRUSTED_CLIENT_HEADERS = List.of(
+            "X-IAM-Internal-Token",
+            "X-Team-Ids",
+            "X-Session-Id",
+            "X-Operator-User-Id",
+            "X-Actor-User-Id");
 
     private final DownstreamRouteAudienceRegistry audienceRegistry;
     private final GatewayDelegationTokenIssuer tokenIssuer;
@@ -87,9 +94,11 @@ public final class GatewayDelegationFilter implements GlobalFilter, Ordered {
                 .headers(headers -> {
                     headers.remove(HttpHeaders.AUTHORIZATION);
                     headers.remove(DELEGATION_HEADER);
+                    UNTRUSTED_CLIENT_HEADERS.forEach(headers::remove);
                     headers.set(DELEGATION_HEADER, compactToken);
                     headers.set("X-Tenant-Id", String.valueOf(principal.tenantId()));
                     headers.set("X-User-Id", String.valueOf(principal.subjectId()));
+                    headers.set("X-Session-Id", String.valueOf(principal.sessionId()));
                 })
                 .build();
         return chain.filter(exchange.mutate().request(request).build());
@@ -105,6 +114,9 @@ public final class GatewayDelegationFilter implements GlobalFilter, Ordered {
                 .headers(headers -> {
                     headers.remove(HttpHeaders.AUTHORIZATION);
                     headers.remove(DELEGATION_HEADER);
+                    headers.remove("X-Tenant-Id");
+                    headers.remove("X-User-Id");
+                    UNTRUSTED_CLIENT_HEADERS.forEach(headers::remove);
                 })
                 .build();
         return exchange.mutate().request(request).build();

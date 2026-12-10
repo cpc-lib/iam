@@ -17,6 +17,8 @@ class GatewayRoutesSecurityTest {
         String yaml = new ClassPathResource("application.yml").getContentAsString(StandardCharsets.UTF_8);
 
         assertThat(yaml).doesNotContain("/internal/v1/");
+        assertThat(yaml).doesNotContain("/api/v1/auth/bootstrap");
+        assertThat(yaml).contains("id: iam-identity-bootstrap");
         assertThat(yaml).doesNotContain("allowedOriginPatterns: \"*\"");
         assertThat(yaml).contains("iam-auth: iam-auth-service");
         assertThat(yaml).contains("iam-identity: iam-identity-service");
@@ -33,6 +35,6 @@ class GatewayRoutesSecurityTest {
     void prodProfileEnforcesFailClosedAuthenticationAndDelegation() throws Exception {
         String prodYaml = new ClassPathResource("application-prod.yml").getContentAsString(StandardCharsets.UTF_8);
         assertThat(prodYaml).contains("enabled: true");
-        assertThat(prodYaml).contains("jwks-allow-http: false");
+        assertThat(prodYaml).contains("jwks-allow-http: ${IAM_GATEWAY_ACCESS_AUTHENTICATION_JWKS_ALLOW_HTTP:false}");
     }
 }

@@ -9,15 +9,21 @@
 name: enterprise-iam-app
 
 x-java-service-env: &java-common-env
-  SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
-  DB_USERNAME: ${DB_USERNAME:-root}
-  DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-  IAM_REDIS_HOST: redis
-  IAM_REDIS_PORT: 6379
+  SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+  IAM_ACTUATOR_EXPOSURE: ${IAM_ACTUATOR_EXPOSURE:-health,info,prometheus}
+  DB_USERNAME: ${DB_USERNAME:-iam_app}
+  DB_PASSWORD: ${IAM_DB_PASSWORD:?IAM_DB_PASSWORD must be set}
+  SPRING_DATA_REDIS_HOST: redis
+  SPRING_DATA_REDIS_PORT: 6379
+  SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+  IAM_AUTHORIZATION_DECISION_URL: ${IAM_AUTHORIZATION_DECISION_URL:-http://iam-authorization:8084/internal/v1/authorization/check-by-code}
+  IAM_DELEGATION_JWKS_URI: ${IAM_DELEGATION_JWKS_URI:-http://iam-gateway:8080/internal/v1/gateway/delegation-jwks.json}
+  IAM_DELEGATION_JWKS_ALLOWED_HOSTS: ${IAM_DELEGATION_JWKS_ALLOWED_HOSTS:-iam-gateway}
+  IAM_DELEGATION_JWKS_ALLOW_HTTP: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:-true}
   IAM_MQ_HOST: rabbitmq
   IAM_MQ_PORT: 5672
-  IAM_MQ_USERNAME: ${RABBITMQ_USER:-guest}
-  IAM_MQ_PASSWORD: ${RABBITMQ_PASS:-guest}
+  IAM_MQ_USERNAME: ${RABBITMQ_USER:?RABBITMQ_USER must be set}
+  IAM_MQ_PASSWORD: ${RABBITMQ_PASS:?RABBITMQ_PASS must be set}
   IAM_AUTH_BASE_URL: http://iam-auth:8081
   IAM_IDENTITY_BASE_URL: http://iam-identity:8082
   IAM_ORGANIZATION_BASE_URL: http://iam-organization:8083
@@ -27,10 +33,15 @@ x-java-service-env: &java-common-env
   IAM_AUDIT_BASE_URL: http://iam-audit:8087
   IAM_JOB_BASE_URL: http://iam-job:8088
   IAM_WORKFLOW_BASE_URL: http://iam-workflow:8089
-  IAM_INTERNAL_SERVICE_TOKEN: ${IAM_INTERNAL_SERVICE_TOKEN:-dev-internal-service-token-change-in-prod}
+  IAM_INTERNAL_SERVICE_TOKEN: ${IAM_INTERNAL_SERVICE_TOKEN:?IAM_INTERNAL_SERVICE_TOKEN must be set}
 
 services:
   iam-gateway:
+    build:
+      context: ..
+      dockerfile: deploy/docker/backend.Dockerfile
+      args:
+        SERVICE_MODULE: iam-gateway
     image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-gateway:${IAM_IMAGE_TAG:-latest}
     container_name: iam-gateway
     restart: unless-stopped
@@ -47,49 +58,86 @@ services:
       IAM_AUDIT_URI: http://iam-audit:8087
       IAM_JOB_URI: http://iam-job:8088
       IAM_WORKFLOW_URI: http://iam-workflow:8089
+      IAM_GATEWAY_ACCESS_AUTHENTICATION_JWKS_URI: ${IAM_GATEWAY_ACCESS_AUTHENTICATION_JWKS_URI:-http://iam-auth:8081/.well-known/jwks.json}
+      IAM_GATEWAY_ACCESS_AUTHENTICATION_JWKS_ALLOWED_HOSTS: ${IAM_GATEWAY_ACCESS_AUTHENTICATION_JWKS_ALLOWED_HOSTS:-iam-auth}
+      IAM_GATEWAY_ACCESS_AUTHENTICATION_JWKS_ALLOW_HTTP: ${IAM_GATEWAY_ACCESS_AUTHENTICATION_JWKS_ALLOW_HTTP:-true}
+      IAM_GATEWAY_DELEGATION_PRIVATE_KEY_PEM: ${IAM_GATEWAY_DELEGATION_PRIVATE_KEY_PEM:?IAM_GATEWAY_DELEGATION_PRIVATE_KEY_PEM must be set}
+      IAM_GATEWAY_DELEGATION_KEY_ID: ${IAM_GATEWAY_DELEGATION_KEY_ID:-gateway-delegation-key-1}
       IAM_GATEWAY_CORS_ALLOWED_ORIGIN_PATTERNS: ${IAM_GATEWAY_CORS_ALLOWED_ORIGIN_PATTERNS:-http://localhost:*,http://127.0.0.1:*}
+      IAM_GATEWAY_LOGIN_RATE_LIMIT_TRUSTED_PROXIES: ${IAM_GATEWAY_LOGIN_RATE_LIMIT_TRUSTED_PROXIES:-}
     depends_on:
-      - iam-auth
-      - iam-identity
-      - iam-organization
-      - iam-authorization
-      - iam-sharing
-      - iam-file
-      - iam-audit
-      - iam-job
-      - iam-workflow
+      redis:
+        condition: service_healthy
+      iam-auth:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - iam-network
 
   iam-auth:
+    build:
+      context: ..
+      dockerfile: deploy/docker/backend.Dockerfile
+      args:
+        SERVICE_MODULE: iam-auth-service
     image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-auth-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-auth
     restart: unless-stopped
     environment:
       <<: *java-common-env
       DB_URL: jdbc:mysql://mysql:3306/iam_auth?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PEM: ${IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PEM:?IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PEM must be set}
+      IAM_AUTH_CRYPTO_REFRESH_TOKEN_HMAC_SECRET: ${IAM_AUTH_CRYPTO_REFRESH_TOKEN_HMAC_SECRET:?IAM_AUTH_CRYPTO_REFRESH_TOKEN_HMAC_SECRET must be set}
     depends_on:
       mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - iam-network
 
   iam-identity:
+    build:
+      context: ..
+      dockerfile: deploy/docker/backend.Dockerfile
+      args:
+        SERVICE_MODULE: iam-identity-service
     image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-identity-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-identity
     restart: unless-stopped
     environment:
       <<: *java-common-env
+      IAM_BOOTSTRAP_TOKEN: ${IAM_BOOTSTRAP_TOKEN:?IAM_BOOTSTRAP_TOKEN must be set}
       DB_URL: jdbc:mysql://mysql:3306/iam_identity?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
     depends_on:
       mysql:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8082/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - iam-network
 
   iam-organization:
+    build:
+      context: ..
+      dockerfile: deploy/docker/backend.Dockerfile
+      args:
+        SERVICE_MODULE: iam-organization-service
     image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-organization-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-organization
     restart: unless-stopped
@@ -99,10 +147,21 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8083/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - iam-network
 
   iam-authorization:
+    build:
+      context: ..
+      dockerfile: deploy/docker/backend.Dockerfile
+      args:
+        SERVICE_MODULE: iam-authorization-service
     image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-authorization-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-authorization
     restart: unless-stopped
@@ -114,10 +173,23 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8084/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - iam-network
 
   iam-sharing:
+    build:
+      context: ..
+      dockerfile: deploy/docker/backend.Dockerfile
+      args:
+        SERVICE_MODULE: iam-sharing-service
     image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-sharing-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-sharing
     restart: unless-stopped
@@ -129,10 +201,21 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8085/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - iam-network
 
   iam-file:
+    build:
+      context: ..
+      dockerfile: deploy/docker/backend.Dockerfile
+      args:
+        SERVICE_MODULE: iam-file-service
     image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-file-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-file
     restart: unless-stopped
@@ -140,35 +223,67 @@ services:
       <<: *java-common-env
       DB_URL: jdbc:mysql://mysql:3306/iam_file?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       IAM_FILE_PURGE_STORAGE: ${IAM_FILE_PURGE_STORAGE:-rustfs}
+      IAM_FILE_S3_BUCKET: ${IAM_FILE_S3_BUCKET:-iam-files}
       IAM_FILE_S3_ENDPOINT: http://rustfs:9000
+      IAM_FILE_S3_PUBLIC_ENDPOINT: ${IAM_FILE_S3_PUBLIC_ENDPOINT:-http://127.0.0.1:9000}
       IAM_FILE_S3_REGION: ${RUSTFS_REGION:-us-east-1}
-      IAM_FILE_S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
-      IAM_FILE_S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
+      IAM_FILE_S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY must be set}
+      IAM_FILE_S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY must be set}
       IAM_FILE_S3_PATH_STYLE_ACCESS: "true"
     depends_on:
       mysql:
         condition: service_healthy
       rustfs:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8086/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - iam-network
 
   iam-audit:
+    build:
+      context: ..
+      dockerfile: deploy/docker/backend.Dockerfile
+      args:
+        SERVICE_MODULE: iam-audit-service
     image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-audit-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-audit
     restart: unless-stopped
     environment:
       <<: *java-common-env
       DB_URL: jdbc:mysql://mysql:3306/iam_audit?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      IAM_AUDIT_ARCHIVE_ENDPOINT: http://rustfs:9000
+      IAM_AUDIT_ARCHIVE_REGION: ${RUSTFS_REGION:-us-east-1}
+      IAM_AUDIT_ARCHIVE_BUCKET: iam-audit-cold-archive
+      IAM_AUDIT_ARCHIVE_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY must be set}
+      IAM_AUDIT_ARCHIVE_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY must be set}
+      IAM_AUDIT_ARCHIVE_PATH_STYLE_ACCESS: "true"
     depends_on:
       mysql:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8087/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - iam-network
 
   iam-job:
+    build:
+      context: ..
+      dockerfile: deploy/docker/backend.Dockerfile
+      args:
+        SERVICE_MODULE: iam-job-service
     image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-job-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-job
     restart: unless-stopped
@@ -178,10 +293,21 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8088/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - iam-network
 
   iam-workflow:
+    build:
+      context: ..
+      dockerfile: deploy/docker/backend.Dockerfile
+      args:
+        SERVICE_MODULE: iam-workflow-service
     image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-workflow-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-workflow
     restart: unless-stopped
@@ -194,17 +320,33 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8089/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
     networks:
       - iam-network
 
   iam-admin-ui:
+    build:
+      context: ..
+      dockerfile: deploy/docker/frontend.Dockerfile
     image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-admin-ui:${IAM_IMAGE_TAG:-latest}
     container_name: iam-admin-ui
     restart: unless-stopped
     ports:
       - "${IAM_UI_PORT:-3000}:80"
     depends_on:
-      - iam-gateway
+      iam-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     networks:
       - iam-network
 

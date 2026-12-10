@@ -2,12 +2,10 @@ package com.enterprise.iam.audit.infrastructure.persistence;
 
 import com.enterprise.iam.audit.application.port.out.AuditAnalyticsPort;
 import com.enterprise.iam.audit.domain.model.AuditAnalyticsSummary;
-import com.enterprise.iam.audit.domain.model.AuditArchiveExportSummary;
 import com.enterprise.iam.audit.domain.model.AuditBucketCount;
 import com.enterprise.iam.audit.infrastructure.persistence.mapper.AuditLogPersistenceMapper;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -18,19 +16,14 @@ public final class ConfigurableAuditAnalyticsAdapter implements AuditAnalyticsPo
 
     private final AuditLogPersistenceMapper mapper;
     private final String configuredEngine;
-    private final String archiveStorageTarget;
     private final Clock clock;
 
     public ConfigurableAuditAnalyticsAdapter(
             AuditLogPersistenceMapper mapper,
             String configuredEngine,
-            String archiveStorageTarget,
             Clock clock) {
         this.mapper = Objects.requireNonNull(mapper);
         this.configuredEngine = configuredEngine == null ? "relational" : configuredEngine;
-        this.archiveStorageTarget = (archiveStorageTarget == null || archiveStorageTarget.isBlank())
-                ? "s3://iam-audit-cold-archive/v2/parquet"
-                : archiveStorageTarget;
         this.clock = Objects.requireNonNull(clock);
     }
 
@@ -73,17 +66,6 @@ public final class ConfigurableAuditAnalyticsAdapter implements AuditAnalyticsPo
                 actionBuckets,
                 resourceBuckets,
                 resolveOlapEngineLabel());
-    }
-
-    @Override
-    public AuditArchiveExportSummary exportToColdArchive(long tenantId) {
-        long totalEvents = mapper.countTotalByTenant(tenantId);
-        return new AuditArchiveExportSummary(
-                tenantId,
-                totalEvents,
-                archiveStorageTarget,
-                resolveOlapEngineLabel(),
-                Instant.now(clock));
     }
 
     private String resolveOlapEngineLabel() {

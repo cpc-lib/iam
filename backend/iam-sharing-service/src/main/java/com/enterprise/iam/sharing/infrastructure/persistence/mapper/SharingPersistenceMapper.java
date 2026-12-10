@@ -74,6 +74,10 @@ public interface SharingPersistenceMapper {
             @Param("expectedVersion") long expectedVersion,
             @Param("now") Instant now);
 
+    int expireDueShares(
+            @Param("now") Instant now,
+            @Param("batchSize") int batchSize);
+
     int insertShareOperation(
             @Param("id") long id,
             @Param("tenantId") long tenantId,

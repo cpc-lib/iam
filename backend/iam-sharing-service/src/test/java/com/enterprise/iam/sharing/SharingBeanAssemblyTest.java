@@ -13,6 +13,8 @@ import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
 
 import javax.sql.DataSource;
 
@@ -24,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SharingBeanAssemblyTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(SharingConfiguration.class)
+            .withUserConfiguration(SharingConfiguration.class, ControllerScanConfiguration.class)
             .withBean(SqlSessionFactory.class, () -> {
                 MybatisConfiguration cfg = new MybatisConfiguration();
                 cfg.setEnvironment(new Environment("test", new JdbcTransactionFactory(), Mockito.mock(DataSource.class)));
@@ -41,5 +43,11 @@ class SharingBeanAssemblyTest {
             assertThat(ctx).hasSingleBean(ShareController.class);
             assertThat(ctx).hasSingleBean(InternalShareController.class);
         });
+    }
+
+    /** 生产运行由 {@code @SpringBootApplication} 扫描 interfaces 包自动注册 Controller（DEF-028）。 */
+    @Configuration(proxyBeanMethods = false)
+    @ComponentScan(basePackages = "com.enterprise.iam.sharing.interfaces.rest")
+    static class ControllerScanConfiguration {
     }
 }

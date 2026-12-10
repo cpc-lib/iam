@@ -51,7 +51,7 @@ class BatchAuthorizationCheckControllerTest {
         AuthorizationCheckUseCase checkUseCase =
                 new AuthorizationCheckUseCase(factRepository, engine, recordRepository);
         AuthorizationCheckController controller =
-                new AuthorizationCheckController(checkUseCase, new ExplainDecisionUseCase(recordRepository));
+                new AuthorizationCheckController(checkUseCase, new ExplainDecisionUseCase(recordRepository), null);
 
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();

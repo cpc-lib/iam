@@ -2,6 +2,7 @@ package com.enterprise.iam.identity.interfaces.http;
 
 import com.enterprise.iam.identity.application.command.BindUserRoleCommand;
 import com.enterprise.iam.identity.application.command.CreateRoleCommand;
+import com.enterprise.iam.identity.application.port.out.UserRepository;
 import com.enterprise.iam.identity.application.service.BindUserRoleUseCase;
 import com.enterprise.iam.identity.application.service.CreateRoleUseCase;
 import com.enterprise.iam.identity.application.service.DeleteRoleUseCase;
@@ -20,6 +21,7 @@ import com.enterprise.iam.identity.interfaces.http.dto.RoleDto;
 import com.enterprise.iam.identity.interfaces.http.dto.RoleResponse;
 import com.enterprise.iam.identity.interfaces.http.dto.UpdateRoleMenusRequest;
 import com.enterprise.iam.identity.interfaces.http.dto.UserDetailDto;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,18 +57,19 @@ public class RoleController {
     private final DeleteRoleUseCase deleteRoleUseCase;
     private final GetRoleUsersUseCase getRoleUsersUseCase;
     private final UnbindUserRoleUseCase unbindUserRoleUseCase;
+    private final UserRepository userRepository;
 
     public RoleController(
             CreateRoleUseCase createRoleUseCase,
             BindUserRoleUseCase bindUserRoleUseCase) {
-        this(createRoleUseCase, bindUserRoleUseCase, null, null, null, null, null, null, null, null);
+        this(createRoleUseCase, bindUserRoleUseCase, null, null, null, null, null, null, null, null, null);
     }
 
     public RoleController(
             CreateRoleUseCase createRoleUseCase,
             BindUserRoleUseCase bindUserRoleUseCase,
             ListRolesUseCase listRolesUseCase) {
-        this(createRoleUseCase, bindUserRoleUseCase, listRolesUseCase, null, null, null, null, null, null, null);
+        this(createRoleUseCase, bindUserRoleUseCase, listRolesUseCase, null, null, null, null, null, null, null, null);
     }
 
     public RoleController(
@@ -75,7 +78,7 @@ public class RoleController {
             ListRolesUseCase listRolesUseCase,
             GetRoleMenusUseCase getRoleMenusUseCase,
             UpdateRoleMenusUseCase updateRoleMenusUseCase) {
-        this(createRoleUseCase, bindUserRoleUseCase, listRolesUseCase, getRoleMenusUseCase, updateRoleMenusUseCase, null, null, null, null, null);
+        this(createRoleUseCase, bindUserRoleUseCase, listRolesUseCase, getRoleMenusUseCase, updateRoleMenusUseCase, null, null, null, null, null, null);
     }
 
     public RoleController(
@@ -87,7 +90,7 @@ public class RoleController {
             EnableRoleUseCase enableRoleUseCase,
             DisableRoleUseCase disableRoleUseCase,
             DeleteRoleUseCase deleteRoleUseCase) {
-        this(createRoleUseCase, bindUserRoleUseCase, listRolesUseCase, getRoleMenusUseCase, updateRoleMenusUseCase, enableRoleUseCase, disableRoleUseCase, deleteRoleUseCase, null, null);
+        this(createRoleUseCase, bindUserRoleUseCase, listRolesUseCase, getRoleMenusUseCase, updateRoleMenusUseCase, enableRoleUseCase, disableRoleUseCase, deleteRoleUseCase, null, null, null);
     }
 
     @Autowired
@@ -101,7 +104,8 @@ public class RoleController {
             DisableRoleUseCase disableRoleUseCase,
             DeleteRoleUseCase deleteRoleUseCase,
             GetRoleUsersUseCase getRoleUsersUseCase,
-            UnbindUserRoleUseCase unbindUserRoleUseCase) {
+            UnbindUserRoleUseCase unbindUserRoleUseCase,
+            UserRepository userRepository) {
         this.createRoleUseCase = createRoleUseCase;
         this.bindUserRoleUseCase = bindUserRoleUseCase;
         this.listRolesUseCase = listRolesUseCase;
@@ -112,40 +116,47 @@ public class RoleController {
         this.deleteRoleUseCase = deleteRoleUseCase;
         this.getRoleUsersUseCase = getRoleUsersUseCase;
         this.unbindUserRoleUseCase = unbindUserRoleUseCase;
+        this.userRepository = userRepository;
+    }
+
+    private boolean isPlatformAdmin(Long tenantId, Long userId) {
+        return tenantId != null && tenantId > 0
+                && userId != null && userId > 0
+                && userRepository != null
+                && userRepository.isPlatformAdmin(tenantId, userId);
+    }
+
+    private long requireTenantId(Long headerTenantId, Long queryTenantId) {
+        if (headerTenantId != null && headerTenantId > 0) {
+            return headerTenantId;
+        }
+        if (queryTenantId != null && queryTenantId > 0) {
+            return queryTenantId;
+        }
+        throw new IllegalArgumentException("缺少租户上下文 (X-Tenant-Id)");
     }
 
     private long resolveTenantId(Long headerTenantId, Long queryTenantId) {
-        return resolveTenantIdForWrite(headerTenantId, queryTenantId);
+        return requireTenantId(headerTenantId, queryTenantId);
     }
 
-    private Long resolveTenantIdForList(Long headerTenantId, Long queryTenantId) {
-        if (headerTenantId != null && headerTenantId == 10001L) {
+    private Long resolveTenantIdForList(Long headerTenantId, Long callerUserId, Long queryTenantId) {
+        if (isPlatformAdmin(headerTenantId, callerUserId)) {
             return (queryTenantId != null && queryTenantId > 0) ? queryTenantId : null;
         }
-        if (headerTenantId != null && headerTenantId > 0) {
-            return headerTenantId;
-        }
-        return (queryTenantId != null && queryTenantId > 0) ? queryTenantId : 20001L;
+        return requireTenantId(headerTenantId, queryTenantId);
     }
 
     private long resolveTenantIdForWrite(Long headerTenantId, Long queryTenantId) {
-        if (headerTenantId != null && headerTenantId == 10001L) {
-            return (queryTenantId != null && queryTenantId > 0) ? queryTenantId : 10001L;
-        }
-        if (headerTenantId != null && headerTenantId > 0) {
-            return headerTenantId;
-        }
-        return (queryTenantId != null && queryTenantId > 0) ? queryTenantId : 20001L;
+        return requireTenantId(headerTenantId, queryTenantId);
     }
 
     private long resolveCallerTenantId(Long headerTenantId, Long queryTenantId) {
-        if (headerTenantId != null && headerTenantId > 0) {
-            return headerTenantId;
-        }
-        return (queryTenantId != null && queryTenantId > 0) ? queryTenantId : 10001L;
+        return requireTenantId(headerTenantId, queryTenantId);
     }
 
     @GetMapping("/roles")
+    @RequirePermission(resource = "role", operation = "read")
     public ResponseEntity<ApiResponse<List<RoleDto>>> list(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
@@ -154,7 +165,7 @@ public class RoleController {
         if (listRolesUseCase == null) {
             return ResponseEntity.ok(ApiResponse.ok(List.of(), traceId));
         }
-        boolean isSuperAdmin = (headerTenantId != null && headerTenantId == 10001L);
+        boolean isSuperAdmin = isPlatformAdmin(headerTenantId, headerUserId);
         List<Role> roles;
         if (isSuperAdmin) {
             Long targetTenantId = (queryTenantId != null && queryTenantId > 0) ? queryTenantId : null;
@@ -170,6 +181,7 @@ public class RoleController {
     }
 
     @PostMapping("/roles")
+    @RequirePermission(resource = "role", operation = "create")
     public ResponseEntity<ApiResponse<RoleResponse>> create(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -189,6 +201,7 @@ public class RoleController {
     }
 
     @PutMapping("/users/{userId}/roles/{roleId}")
+    @RequirePermission(resource = "role", operation = "bind")
     public ResponseEntity<Void> bindUserRole(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -204,11 +217,13 @@ public class RoleController {
     }
 
     @GetMapping("/users/{userId}/roles")
+    @RequirePermission(resource = "role", operation = "read")
     public ResponseEntity<ApiResponse<List<RoleDto>>> getUserRoles(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @PathVariable long userId) {
-        Long tenantId = resolveTenantIdForList(headerTenantId, queryTenantId);
+        Long tenantId = resolveTenantIdForList(headerTenantId, headerUserId, queryTenantId);
         String traceId = UUID.randomUUID().toString();
         if (listRolesUseCase == null) {
             return ResponseEntity.ok(ApiResponse.ok(List.of(), traceId));
@@ -219,6 +234,7 @@ public class RoleController {
     }
 
     @GetMapping("/roles/{roleId}/menus")
+    @RequirePermission(resource = "role", operation = "read")
     public ResponseEntity<ApiResponse<List<String>>> getRoleMenus(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -234,11 +250,12 @@ public class RoleController {
     }
 
     @PutMapping("/roles/{roleId}/menus")
+    @RequirePermission(resource = "role", operation = "update-menus")
     public ResponseEntity<ApiResponse<Void>> updateRoleMenus(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @PathVariable long roleId,
-            @RequestBody UpdateRoleMenusRequest request) {
+            @Valid @RequestBody UpdateRoleMenusRequest request) {
         long tenantId = resolveCallerTenantId(headerTenantId, queryTenantId);
         String traceId = UUID.randomUUID().toString();
         if (updateRoleMenusUseCase != null) {
@@ -249,6 +266,7 @@ public class RoleController {
     }
 
     @PostMapping("/roles/{roleId}/enable")
+    @RequirePermission(resource = "role", operation = "enable")
     public ResponseEntity<ApiResponse<RoleDto>> enable(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -265,6 +283,7 @@ public class RoleController {
     }
 
     @PostMapping("/roles/{roleId}/disable")
+    @RequirePermission(resource = "role", operation = "disable")
     public ResponseEntity<ApiResponse<RoleDto>> disable(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -281,6 +300,7 @@ public class RoleController {
     }
 
     @DeleteMapping("/roles/{roleId}")
+    @RequirePermission(resource = "role", operation = "delete")
     public ResponseEntity<ApiResponse<Void>> delete(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
@@ -296,16 +316,13 @@ public class RoleController {
     }
 
     @GetMapping("/roles/{roleId}/users")
+    @RequirePermission(resource = "role", operation = "read")
     public ResponseEntity<ApiResponse<List<UserDetailDto>>> getRoleUsers(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @PathVariable long roleId) {
-        Long tenantId;
-        if (headerTenantId != null && headerTenantId == 10001L) {
-            tenantId = (queryTenantId == null || queryTenantId == 10001L) ? null : queryTenantId;
-        } else {
-            tenantId = (headerTenantId != null && headerTenantId > 0) ? headerTenantId : queryTenantId;
-        }
+        Long tenantId = resolveTenantIdForList(headerTenantId, headerUserId, queryTenantId);
         String traceId = UUID.randomUUID().toString();
         if (getRoleUsersUseCase == null) {
             return ResponseEntity.ok(ApiResponse.ok(List.of(), traceId));
@@ -316,26 +333,30 @@ public class RoleController {
     }
 
     @DeleteMapping("/roles/{roleId}/users/{userId}")
+    @RequirePermission(resource = "role", operation = "unbind")
     public ResponseEntity<ApiResponse<Void>> unbindUserRole(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @PathVariable long roleId,
             @PathVariable long userId) {
         long callerTenantId = resolveCallerTenantId(headerTenantId, queryTenantId);
         String traceId = UUID.randomUUID().toString();
         if (unbindUserRoleUseCase != null) {
-            unbindUserRoleUseCase.unbind(callerTenantId, userId, roleId);
+            unbindUserRoleUseCase.unbind(callerTenantId, headerUserId, userId, roleId);
         }
         return ResponseEntity.ok(ApiResponse.ok(null, traceId));
     }
 
     @DeleteMapping("/users/{userId}/roles/{roleId}")
+    @RequirePermission(resource = "role", operation = "unbind")
     public ResponseEntity<ApiResponse<Void>> unbindUserRoleAlias(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @PathVariable long userId,
             @PathVariable long roleId) {
-        return unbindUserRole(headerTenantId, queryTenantId, roleId, userId);
+        return unbindUserRole(headerTenantId, headerUserId, queryTenantId, roleId, userId);
     }
 
     private UserDetailDto toUserDetailDto(User user) {

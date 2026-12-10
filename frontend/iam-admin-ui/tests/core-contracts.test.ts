@@ -53,3 +53,56 @@ test('Organization code pattern accepts both uppercase underscore and lowercase 
   assert.equal(orgCodePattern.test('123_INVALID'), false)
   assert.equal(orgCodePattern.test('BAD CODE!'), false)
 })
+
+test('Frontend bootstrap and menu reorder APIs match backend DTO & security header contracts (DEF-061 / DEF-063)', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const tenantApi = fs.readFileSync(path.resolve('src/api/identity/tenant.ts'), 'utf8')
+  const menusApi = fs.readFileSync(path.resolve('src/api/identity/menus.ts'), 'utf8')
+  const metadataHook = fs.readFileSync(path.resolve('src/hooks/useServerMetadata.ts'), 'utf8')
+
+  assert.match(tenantApi, /X-IAM-Bootstrap-Token/)
+  assert.match(menusApi, /menuOrderMap/)
+  // DEF-046: Fail-Closed when schema is null & short TTL retry on failure
+  assert.match(metadataHook, /if \(!schema\) return false/)
+  assert.match(metadataHook, /FAILURE_RETRY_TTL_MS/)
+})
+
+test('Frontend client injects W3C traceparent/X-Trace-Id and maps PEP & archive error codes', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const httpClient = fs.readFileSync(path.resolve('src/api/client/http.ts'), 'utf8')
+  const auditApi = fs.readFileSync(path.resolve('src/api/audit/index.ts'), 'utf8')
+
+  assert.match(httpClient, /X-Trace-Id/)
+  assert.match(httpClient, /traceparent/)
+  assert.match(auditApi, /options\?\.from/)
+  assert.match(auditApi, /options\?\.to/)
+
+  const denied = ApiError.fromEnvelope({ success: false, code: 'IAM_AUTHORIZATION_DENIED', traceId: 't-1' }, 403)
+  assert.match(resolveErrorMessage(denied), /缺少执行该操作的授权权限/)
+
+  const archiveOff = ApiError.fromEnvelope({ success: false, code: 'IAM_AUDIT_ARCHIVE_NOT_CONFIGURED', traceId: 't-2' }, 503)
+  assert.match(resolveErrorMessage(archiveOff), /冷归档存储尚未启用/)
+
+  const archiveWindow = ApiError.fromEnvelope({ success: false, code: 'IAM_AUDIT_ARCHIVE_WINDOW_EXCEEDED', traceId: 't-3' }, 400)
+  assert.match(resolveErrorMessage(archiveWindow), /时间范围超过允许上限/)
+})
+
+test('Frontend auto-injects Idempotency-Key on write requests and sends logout headers (DEF-070 / DEF-072)', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const httpClient = fs.readFileSync(path.resolve('src/api/client/http.ts'), 'utf8')
+  const authApi = fs.readFileSync(path.resolve('src/api/client/auth.ts'), 'utf8')
+
+  assert.match(httpClient, /WRITE_HTTP_METHODS/)
+  assert.match(httpClient, /config\.headers\['Idempotency-Key'\] = requestId/)
+  assert.match(authApi, /'X-Session-Id'/)
+  assert.match(authApi, /'Idempotency-Key': newIdempotencyKey\(\)/)
+
+  // DEF-074: listDemoFiles maps backend FileSummaryResponse (fileId/declaredContentType/fileSize)
+  const fileApi = fs.readFileSync(path.resolve('src/features/file-management/api/index.ts'), 'utf8')
+  assert.match(fileApi, /item\.fileId \?\? item\.id/)
+  assert.match(fileApi, /item\.declaredContentType \?\? item\.contentType/)
+  assert.match(fileApi, /item\.fileSize \?\? item\.size/)
+})

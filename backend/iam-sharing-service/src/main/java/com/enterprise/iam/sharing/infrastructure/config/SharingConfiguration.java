@@ -19,8 +19,6 @@ import com.enterprise.iam.sharing.infrastructure.seata.AuthorizationSecurityEpoc
 import com.enterprise.iam.sharing.infrastructure.seata.JdbcAuthorizationSecurityEpochSynchronizer;
 import com.enterprise.iam.sharing.infrastructure.seata.NoopShareRevocationSecurityCoordinator;
 import com.enterprise.iam.sharing.infrastructure.seata.SeataShareRevocationSecurityCoordinator;
-import com.enterprise.iam.sharing.interfaces.rest.InternalShareController;
-import com.enterprise.iam.sharing.interfaces.rest.ShareController;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -139,21 +137,5 @@ public class SharingConfiguration {
             ShareRepository shareRepository,
             ShareAclRepository shareAclRepository) {
         return new GetShareUseCase(shareRepository, shareAclRepository);
-    }
-
-    @Bean
-    public ShareController shareController(
-            CreateShareUseCase createShareUseCase,
-            RevokeShareUseCase revokeShareUseCase,
-            ReshareUseCase reshareUseCase,
-            GetShareUseCase getShareUseCase) {
-        return new ShareController(createShareUseCase, revokeShareUseCase, reshareUseCase, getShareUseCase);
-    }
-
-    @Bean
-    public InternalShareController internalShareController(
-            CreateShareUseCase createShareUseCase,
-            Clock sharingClock) {
-        return new InternalShareController(createShareUseCase, sharingClock);
     }
 }

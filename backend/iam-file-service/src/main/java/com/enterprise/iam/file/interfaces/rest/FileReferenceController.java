@@ -5,11 +5,13 @@ import com.enterprise.iam.file.application.command.DeleteFileCommand;
 import com.enterprise.iam.file.application.command.FileAccessCommand;
 import com.enterprise.iam.file.application.model.EntityResult;
 import com.enterprise.iam.file.application.model.FileAccessResult;
+import com.enterprise.iam.file.application.model.FileAggregate;
 import com.enterprise.iam.file.application.model.FileResult;
 import com.enterprise.iam.file.application.service.AuthorizeFileDownloadUseCase;
 import com.enterprise.iam.file.application.service.AuthorizeFilePreviewUseCase;
 import com.enterprise.iam.file.application.service.CreateFileReferenceUseCase;
 import com.enterprise.iam.file.application.service.DeleteLogicalFileUseCase;
+import com.enterprise.iam.file.application.service.ListLogicalFilesUseCase;
 import com.enterprise.iam.file.interfaces.rest.dto.ApiResponse;
 import com.enterprise.iam.file.interfaces.rest.dto.CreateFileReferenceRequest;
 import com.enterprise.iam.file.interfaces.rest.dto.DeleteFileRequest;
@@ -17,7 +19,12 @@ import com.enterprise.iam.file.interfaces.rest.dto.EntityResponse;
 import com.enterprise.iam.file.interfaces.rest.dto.FileAccessRequest;
 import com.enterprise.iam.file.interfaces.rest.dto.FileAccessResponse;
 import com.enterprise.iam.file.interfaces.rest.dto.FileResponse;
+import com.enterprise.iam.security.delegation.TrustedRequestContextResolver;
+import com.enterprise.iam.security.permission.RequirePermission;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,27 +49,51 @@ public class FileReferenceController {
     private final AuthorizeFileDownloadUseCase downloadUseCase;
     private final AuthorizeFilePreviewUseCase previewUseCase;
     private final DeleteLogicalFileUseCase deleteUseCase;
+    private final ListLogicalFilesUseCase listFilesUseCase;
 
     public FileReferenceController(
             CreateFileReferenceUseCase createReferenceUseCase,
             AuthorizeFileDownloadUseCase downloadUseCase,
             AuthorizeFilePreviewUseCase previewUseCase,
             DeleteLogicalFileUseCase deleteUseCase) {
+        this(createReferenceUseCase, downloadUseCase, previewUseCase, deleteUseCase, null);
+    }
+
+    @Autowired
+    public FileReferenceController(
+            CreateFileReferenceUseCase createReferenceUseCase,
+            @Qualifier("authorizeFileDownloadUseCase") AuthorizeFileDownloadUseCase downloadUseCase,
+            AuthorizeFilePreviewUseCase previewUseCase,
+            DeleteLogicalFileUseCase deleteUseCase,
+            ListLogicalFilesUseCase listFilesUseCase) {
         this.createReferenceUseCase = createReferenceUseCase;
         this.downloadUseCase = downloadUseCase;
         this.previewUseCase = previewUseCase;
         this.deleteUseCase = deleteUseCase;
+        this.listFilesUseCase = listFilesUseCase;
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<Object>>> list(
+    @RequirePermission(resource = "file", operation = "read")
+    public ResponseEntity<ApiResponse<List<FileSummaryResponse>>> list(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
-            @RequestParam(value = "tenantId", required = false) Long queryTenantId) {
+            @RequestParam(value = "tenantId", required = false) Long queryTenantId,
+            @RequestParam(value = "limit", required = false, defaultValue = "50") int limit,
+            HttpServletRequest httpRequest) {
+        long tenantId = TrustedRequestContextResolver.resolveTenantId(
+                httpRequest, headerTenantId != null ? headerTenantId : queryTenantId);
         String traceId = UUID.randomUUID().toString();
-        return ResponseEntity.ok(ApiResponse.ok(List.of(), traceId));
+        if (listFilesUseCase == null) {
+            return ResponseEntity.ok(ApiResponse.ok(List.of(), traceId));
+        }
+        List<FileSummaryResponse> items = listFilesUseCase.list(tenantId, limit).stream()
+                .map(this::toSummary)
+                .toList();
+        return ResponseEntity.ok(ApiResponse.ok(items, traceId));
     }
 
     @PostMapping("/{fileId}/references")
+    @RequirePermission(resource = "file", operation = "create")
     public ResponseEntity<ApiResponse<EntityResponse>> createReference(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long fileId,
@@ -85,6 +116,7 @@ public class FileReferenceController {
     }
 
     @PostMapping("/{fileId}/download")
+    @RequirePermission(resource = "file", operation = "download")
     public ResponseEntity<ApiResponse<FileAccessResponse>> download(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long fileId,
@@ -105,6 +137,7 @@ public class FileReferenceController {
     }
 
     @PostMapping("/{fileId}/preview")
+    @RequirePermission(resource = "file", operation = "preview")
     public ResponseEntity<ApiResponse<FileAccessResponse>> preview(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long fileId,
@@ -125,6 +158,7 @@ public class FileReferenceController {
     }
 
     @PostMapping("/{fileId}/delete")
+    @RequirePermission(resource = "file", operation = "delete")
     public ResponseEntity<ApiResponse<FileResponse>> delete(
             @RequestHeader("X-Tenant-Id") long tenantId,
             @PathVariable long fileId,
@@ -147,5 +181,30 @@ public class FileReferenceController {
 
     private FileResponse toDto(FileResult r) {
         return new FileResponse(r.fileId(), r.status(), r.scanStatus(), r.version());
+    }
+
+    private FileSummaryResponse toSummary(FileAggregate f) {
+        return new FileSummaryResponse(
+                String.valueOf(f.id()),
+                String.valueOf(f.tenantId()),
+                f.fileName(),
+                f.declaredContentType(),
+                f.fileSize(),
+                f.status().name(),
+                f.scanStatus().name(),
+                String.valueOf(f.ownerUserId()),
+                f.version());
+    }
+
+    public record FileSummaryResponse(
+            String fileId,
+            String tenantId,
+            String fileName,
+            String declaredContentType,
+            long fileSize,
+            String status,
+            String scanStatus,
+            String ownerUserId,
+            long version) {
     }
 }

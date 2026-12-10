@@ -6,6 +6,7 @@ import com.enterprise.iam.identity.domain.model.PermissionApprovalRequest;
 import com.enterprise.iam.identity.interfaces.http.dto.ApiResponse;
 import com.enterprise.iam.security.delegation.TrustedContextViolationException;
 import com.enterprise.iam.security.delegation.TrustedRequestContextResolver;
+import com.enterprise.iam.security.permission.RequirePermission;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -44,6 +45,7 @@ public class PermissionApprovalController {
     }
 
     @GetMapping
+    @RequirePermission(resource = "approval", operation = "read")
     public ResponseEntity<ApiResponse<List<PermissionApprovalDto>>> listRequests(
             @RequestParam Long tenantId,
             @RequestParam(required = false) String status,
@@ -57,6 +59,7 @@ public class PermissionApprovalController {
     }
 
     @GetMapping("/{id}")
+    @RequirePermission(resource = "approval", operation = "read")
     public ResponseEntity<ApiResponse<PermissionApprovalDto>> getRequest(
             @RequestParam Long tenantId,
             @PathVariable Long id,
@@ -73,6 +76,7 @@ public class PermissionApprovalController {
     }
 
     @PostMapping
+    @RequirePermission(resource = "approval", operation = "submit")
     public ResponseEntity<ApiResponse<PermissionApprovalDto>> submitRequest(
             @Valid @RequestBody SubmitApprovalRequest request,
             HttpServletRequest servletRequest) {
@@ -96,6 +100,7 @@ public class PermissionApprovalController {
     }
 
     @PostMapping("/{id}/resubmit")
+    @RequirePermission(resource = "approval", operation = "submit")
     public ResponseEntity<ApiResponse<PermissionApprovalDto>> resubmitRequest(
             @PathVariable Long id,
             @Valid @RequestBody ResubmitApprovalRequest request,
@@ -117,6 +122,7 @@ public class PermissionApprovalController {
     }
 
     @PostMapping("/{id}/cancel")
+    @RequirePermission(resource = "approval", operation = "cancel")
     public ResponseEntity<ApiResponse<PermissionApprovalDto>> cancelRequest(
             @PathVariable Long id,
             @Valid @RequestBody CancelApprovalRequest request,
@@ -137,6 +143,7 @@ public class PermissionApprovalController {
     }
 
     @PostMapping("/{id}/approve")
+    @RequirePermission(resource = "approval", operation = "approve")
     public ResponseEntity<ApiResponse<PermissionApprovalDto>> approveRequest(
             @PathVariable Long id,
             @Valid @RequestBody ApprovalDecisionRequest request,
@@ -157,6 +164,7 @@ public class PermissionApprovalController {
     }
 
     @PostMapping("/{id}/reject")
+    @RequirePermission(resource = "approval", operation = "reject")
     public ResponseEntity<ApiResponse<PermissionApprovalDto>> rejectRequest(
             @PathVariable Long id,
             @Valid @RequestBody ApprovalDecisionRequest request,

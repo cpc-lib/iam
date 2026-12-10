@@ -3,6 +3,7 @@ package com.enterprise.iam.job.infrastructure.config;
 import com.enterprise.iam.job.application.executor.OrphanSessionReconcileJobExecutor;
 import com.enterprise.iam.job.application.executor.ShareExpirationReconcileJobExecutor;
 import com.enterprise.iam.job.application.executor.StorageQuotaAuditJobExecutor;
+import com.enterprise.iam.job.application.port.out.DownstreamReconciliationClient;
 import com.enterprise.iam.job.application.port.out.JobDefinitionRepository;
 import com.enterprise.iam.job.application.port.out.JobExecutionLogRepository;
 import com.enterprise.iam.job.application.port.out.JobExecutor;
@@ -11,14 +12,19 @@ import com.enterprise.iam.job.application.service.ListJobsUseCase;
 import com.enterprise.iam.job.application.service.PauseJobUseCase;
 import com.enterprise.iam.job.application.service.ResumeJobUseCase;
 import com.enterprise.iam.job.application.service.TriggerJobUseCase;
+import com.enterprise.iam.job.infrastructure.client.HttpDownstreamReconciliationAdapter;
 import com.enterprise.iam.job.infrastructure.persistence.JdbcJobDefinitionRepository;
 import com.enterprise.iam.job.infrastructure.persistence.JdbcJobExecutionLogRepository;
 import com.enterprise.iam.job.infrastructure.persistence.mapper.JobPersistenceMapper;
-import com.enterprise.iam.job.interfaces.http.JobManagementController;
+import com.enterprise.iam.lock.DistributedLockPort;
 import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.time.Clock;
 import java.util.List;
@@ -44,18 +50,30 @@ public class JobConfiguration {
     }
 
     @Bean
-    public ShareExpirationReconcileJobExecutor shareExpirationReconcileJobExecutor() {
-        return new ShareExpirationReconcileJobExecutor();
+    @ConditionalOnMissingBean
+    public DownstreamReconciliationClient downstreamReconciliationClient(
+            @Value("${iam.job.downstream.sharing-base-url:${IAM_SHARING_BASE_URL:}}") String sharingBaseUrl,
+            @Value("${iam.job.downstream.auth-base-url:${IAM_AUTH_BASE_URL:}}") String authBaseUrl,
+            @Value("${iam.job.downstream.file-base-url:${IAM_FILE_BASE_URL:}}") String fileBaseUrl) {
+        return new HttpDownstreamReconciliationAdapter(sharingBaseUrl, authBaseUrl, fileBaseUrl);
     }
 
     @Bean
-    public OrphanSessionReconcileJobExecutor orphanSessionReconcileJobExecutor() {
-        return new OrphanSessionReconcileJobExecutor();
+    public ShareExpirationReconcileJobExecutor shareExpirationReconcileJobExecutor(
+            DownstreamReconciliationClient downstreamReconciliationClient) {
+        return new ShareExpirationReconcileJobExecutor(downstreamReconciliationClient);
     }
 
     @Bean
-    public StorageQuotaAuditJobExecutor storageQuotaAuditJobExecutor() {
-        return new StorageQuotaAuditJobExecutor();
+    public OrphanSessionReconcileJobExecutor orphanSessionReconcileJobExecutor(
+            DownstreamReconciliationClient downstreamReconciliationClient) {
+        return new OrphanSessionReconcileJobExecutor(downstreamReconciliationClient);
+    }
+
+    @Bean
+    public StorageQuotaAuditJobExecutor storageQuotaAuditJobExecutor(
+            DownstreamReconciliationClient downstreamReconciliationClient) {
+        return new StorageQuotaAuditJobExecutor(downstreamReconciliationClient);
     }
 
     @Bean
@@ -87,18 +105,22 @@ public class JobConfiguration {
         return new ResumeJobUseCase(jobDefinitionRepository, jobClock);
     }
 
-    @Bean
-    public JobManagementController jobManagementController(
-            ListJobsUseCase listJobsUseCase,
-            TriggerJobUseCase triggerJobUseCase,
-            ListJobExecutionsUseCase listJobExecutionsUseCase,
-            PauseJobUseCase pauseJobUseCase,
-            ResumeJobUseCase resumeJobUseCase) {
-        return new JobManagementController(
-                listJobsUseCase,
-                triggerJobUseCase,
-                listJobExecutionsUseCase,
-                pauseJobUseCase,
-                resumeJobUseCase);
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(prefix = "iam.job.scheduler", name = "enabled", havingValue = "true")
+    @EnableScheduling
+    static class JobSchedulerConfiguration {
+
+        @Bean
+        public ScheduledJobDispatcher scheduledJobDispatcher(
+                JobDefinitionRepository jobDefinitionRepository,
+                TriggerJobUseCase triggerJobUseCase,
+                Clock jobClock,
+                ObjectProvider<DistributedLockPort> distributedLockProvider) {
+            return new ScheduledJobDispatcher(
+                    jobDefinitionRepository,
+                    triggerJobUseCase,
+                    jobClock,
+                    distributedLockProvider == null ? null : distributedLockProvider.getIfAvailable());
+        }
     }
 }

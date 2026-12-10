@@ -20,6 +20,7 @@ import com.enterprise.iam.identity.interfaces.http.dto.CreateUserRequest;
 import com.enterprise.iam.identity.interfaces.http.dto.PageResponse;
 import com.enterprise.iam.identity.interfaces.http.dto.UpdateUserRequest;
 import com.enterprise.iam.identity.interfaces.http.dto.UserDetailDto;
+import com.enterprise.iam.security.permission.RequirePermission;
 import com.enterprise.iam.identity.interfaces.http.dto.UserResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -83,17 +84,27 @@ public class UserController {
         this.userRepository = userRepository;
     }
 
-    private void checkSuperAdminCannotModifyTenantUser(Long headerTenantId, Long queryTenantId, long userId, String action) {
-        if (headerTenantId != null && headerTenantId == 10001L) {
-            Long userTenantId = (queryTenantId != null && queryTenantId > 0) ? queryTenantId : null;
-            if (userTenantId == null && userRepository != null) {
-                userTenantId = userRepository.findTenantIdByUserId(userId);
-            }
-            if (userTenantId != null && userTenantId != 10001L) {
-                boolean isTenantAdmin = userRepository != null && userRepository.isTenantAdmin(userTenantId, userId);
-                if (!isTenantAdmin) {
-                    throw new SecurityException("超级系统管理员只能管理租户管理员，不能" + action + "租户下的其他普通用户 (用户所属租户: " + userTenantId + ")");
-                }
+    private boolean isPlatformAdmin(Long tenantId, Long userId) {
+        return tenantId != null && tenantId > 0
+                && userId != null && userId > 0
+                && userRepository != null
+                && userRepository.isPlatformAdmin(tenantId, userId);
+    }
+
+    private void checkSuperAdminCannotModifyTenantUser(
+            Long headerTenantId, Long callerUserId, Long queryTenantId, long userId, String action) {
+        if (!isPlatformAdmin(headerTenantId, callerUserId)) {
+            return;
+        }
+        Long userTenantId = (queryTenantId != null && queryTenantId > 0) ? queryTenantId : null;
+        if (userTenantId == null && userRepository != null) {
+            userTenantId = userRepository.findTenantIdByUserId(userId);
+        }
+        if (userTenantId != null && !userTenantId.equals(headerTenantId)) {
+            boolean isTenantAdmin = userRepository != null
+                    && userRepository.isTenantAdministrator(userTenantId, userId);
+            if (!isTenantAdmin) {
+                throw new SecurityException("超级系统管理员只能管理租户管理员，不能" + action + "租户下的其他普通用户 (用户所属租户: " + userTenantId + ")");
             }
         }
     }
@@ -105,22 +116,30 @@ public class UserController {
                 .body(ApiResponse.error("IAM_PERMISSION_DENIED", e.getMessage(), traceId));
     }
 
-    private Long resolveTenantIdForList(Long headerTenantId, Long queryTenantId) {
-        if (headerTenantId != null && headerTenantId == 10001L) {
-            return (queryTenantId != null && queryTenantId > 0) ? queryTenantId : null;
-        }
+    private long requireTenantId(Long headerTenantId, Long queryTenantId) {
         if (headerTenantId != null && headerTenantId > 0) {
             return headerTenantId;
         }
-        return (queryTenantId != null && queryTenantId > 0) ? queryTenantId : 20001L;
+        if (queryTenantId != null && queryTenantId > 0) {
+            return queryTenantId;
+        }
+        throw new IllegalArgumentException("缺少租户上下文 (X-Tenant-Id)");
     }
 
-    private long resolveTenantIdForWrite(Long headerTenantId, Long queryTenantId) {
-        return resolveTenantIdForWrite(headerTenantId, queryTenantId, 0L);
+    private Long resolveTenantIdForList(Long headerTenantId, Long callerUserId, Long queryTenantId) {
+        if (isPlatformAdmin(headerTenantId, callerUserId)) {
+            return (queryTenantId != null && queryTenantId > 0) ? queryTenantId : null;
+        }
+        return requireTenantId(headerTenantId, queryTenantId);
     }
 
-    private long resolveTenantIdForWrite(Long headerTenantId, Long queryTenantId, long userId) {
-        if (headerTenantId != null && headerTenantId == 10001L) {
+    private long resolveTenantIdForWrite(Long headerTenantId, Long callerUserId, Long queryTenantId) {
+        return resolveTenantIdForWrite(headerTenantId, callerUserId, queryTenantId, 0L);
+    }
+
+    private long resolveTenantIdForWrite(
+            Long headerTenantId, Long callerUserId, Long queryTenantId, long userId) {
+        if (isPlatformAdmin(headerTenantId, callerUserId)) {
             if (queryTenantId != null && queryTenantId > 0) {
                 return queryTenantId;
             }
@@ -130,20 +149,22 @@ public class UserController {
                     return found;
                 }
             }
-            return 10001L;
+            if (headerTenantId != null && headerTenantId > 0) {
+                return headerTenantId;
+            }
+            throw new IllegalArgumentException("缺少租户上下文 (X-Tenant-Id)");
         }
-        if (headerTenantId != null && headerTenantId > 0) {
-            return headerTenantId;
-        }
-        return (queryTenantId != null && queryTenantId > 0) ? queryTenantId : 20001L;
+        return requireTenantId(headerTenantId, queryTenantId);
     }
 
     @GetMapping("/count")
+    @RequirePermission(resource = "user", operation = "read")
     public ResponseEntity<ApiResponse<Long>> count(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @RequestParam(value = "status", required = false) String status) {
-        Long tenantId = resolveTenantIdForList(headerTenantId, queryTenantId);
+        Long tenantId = resolveTenantIdForList(headerTenantId, headerUserId, queryTenantId);
         String traceId = UUID.randomUUID().toString();
         if (listUsersUseCase == null) {
             return ResponseEntity.ok(ApiResponse.ok(0L, traceId));
@@ -154,12 +175,14 @@ public class UserController {
     }
 
     @PostMapping
+    @RequirePermission(resource = "user", operation = "create")
     public ResponseEntity<ApiResponse<UserResponse>> create(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @Valid @RequestBody CreateUserRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
-        long tenantId = resolveTenantIdForWrite(headerTenantId, queryTenantId);
+        long tenantId = resolveTenantIdForWrite(headerTenantId, headerUserId, queryTenantId);
         String traceId = UUID.randomUUID().toString();
         var command = new CreateUserCommand(
                 tenantId,
@@ -178,8 +201,10 @@ public class UserController {
     }
 
     @GetMapping
+    @RequirePermission(resource = "user", operation = "read")
     public ResponseEntity<ApiResponse<PageResponse<UserDetailDto>>> list(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "departmentId", required = false) Long departmentId,
@@ -188,7 +213,7 @@ public class UserController {
             @RequestParam(value = "page", defaultValue = "1") int page,
             @RequestParam(value = "size", required = false) Integer size,
             @RequestParam(value = "pageSize", required = false) Integer pageSize) {
-        Long tenantId = resolveTenantIdForList(headerTenantId, queryTenantId);
+        Long tenantId = resolveTenantIdForList(headerTenantId, headerUserId, queryTenantId);
         int finalPageSize = (pageSize != null && pageSize > 0) ? pageSize : ((size != null && size > 0) ? size : 20);
         String traceId = UUID.randomUUID().toString();
         if (listUsersUseCase == null) {
@@ -201,11 +226,13 @@ public class UserController {
     }
 
     @GetMapping("/{userId}")
+    @RequirePermission(resource = "user", operation = "read")
     public ResponseEntity<ApiResponse<UserDetailDto>> getDetail(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @PathVariable long userId) {
-        long tenantId = resolveTenantIdForWrite(headerTenantId, queryTenantId);
+        long tenantId = resolveTenantIdForWrite(headerTenantId, headerUserId, queryTenantId);
         String traceId = UUID.randomUUID().toString();
         if (getUserDetailUseCase == null) {
             return ResponseEntity.notFound().build();
@@ -216,14 +243,16 @@ public class UserController {
     }
 
     @PutMapping("/{userId}")
+    @RequirePermission(resource = "user", operation = "update")
     public ResponseEntity<ApiResponse<UserResponse>> update(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @PathVariable long userId,
             @Valid @RequestBody UpdateUserRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
-        checkSuperAdminCannotModifyTenantUser(headerTenantId, queryTenantId, userId, "修改");
-        long tenantId = resolveTenantIdForWrite(headerTenantId, queryTenantId);
+        checkSuperAdminCannotModifyTenantUser(headerTenantId, headerUserId, queryTenantId, userId, "修改");
+        long tenantId = resolveTenantIdForWrite(headerTenantId, headerUserId, queryTenantId);
         String traceId = UUID.randomUUID().toString();
         if (updateUserUseCase == null) {
             throw new UnsupportedOperationException("update user not supported");
@@ -244,13 +273,15 @@ public class UserController {
     }
 
     @PostMapping("/{userId}/enable")
+    @RequirePermission(resource = "user", operation = "enable")
     public ResponseEntity<ApiResponse<UserResponse>> enable(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @PathVariable long userId,
             @RequestBody(required = false) EnableRequest request) {
-        checkSuperAdminCannotModifyTenantUser(headerTenantId, queryTenantId, userId, "启用");
-        long tenantId = resolveTenantIdForWrite(headerTenantId, queryTenantId, userId);
+        checkSuperAdminCannotModifyTenantUser(headerTenantId, headerUserId, queryTenantId, userId, "启用");
+        long tenantId = resolveTenantIdForWrite(headerTenantId, headerUserId, queryTenantId, userId);
         String traceId = UUID.randomUUID().toString();
         if (enableUserUseCase == null) {
             throw new UnsupportedOperationException("enable user not supported");
@@ -264,6 +295,7 @@ public class UserController {
     }
 
     @PostMapping("/{userId}/disable")
+    @RequirePermission(resource = "user", operation = "disable")
     public ResponseEntity<ApiResponse<UserResponse>> disable(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
@@ -273,8 +305,8 @@ public class UserController {
         if (headerUserId != null && headerUserId.equals(userId)) {
             throw new SecurityException("管理员不能停用自己的账号");
         }
-        checkSuperAdminCannotModifyTenantUser(headerTenantId, queryTenantId, userId, "停用");
-        long tenantId = resolveTenantIdForWrite(headerTenantId, queryTenantId, userId);
+        checkSuperAdminCannotModifyTenantUser(headerTenantId, headerUserId, queryTenantId, userId, "停用");
+        long tenantId = resolveTenantIdForWrite(headerTenantId, headerUserId, queryTenantId, userId);
         String traceId = UUID.randomUUID().toString();
         Long version = (request != null && request.version() != null) ? request.version() : 0L;
         String reason = (request != null && request.reason() != null) ? request.reason() : "管理员停用账号";
@@ -285,6 +317,7 @@ public class UserController {
     }
 
     @PostMapping("/{userId}/sessions/kick")
+    @RequirePermission(resource = "user", operation = "kick-sessions")
     public ResponseEntity<ApiResponse<Void>> kickSessions(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
@@ -293,8 +326,8 @@ public class UserController {
         if (headerUserId != null && headerUserId.equals(userId)) {
             throw new SecurityException("管理员不能强退当前登录账号");
         }
-        checkSuperAdminCannotModifyTenantUser(headerTenantId, queryTenantId, userId, "强退");
-        long tenantId = resolveTenantIdForWrite(headerTenantId, queryTenantId, userId);
+        checkSuperAdminCannotModifyTenantUser(headerTenantId, headerUserId, queryTenantId, userId, "强退");
+        long tenantId = resolveTenantIdForWrite(headerTenantId, headerUserId, queryTenantId, userId);
         String traceId = UUID.randomUUID().toString();
         if (kickUserSessionsUseCase != null) {
             kickUserSessionsUseCase.kick(tenantId, userId);
@@ -303,13 +336,15 @@ public class UserController {
     }
 
     @PostMapping("/{userId}/reset-password")
+    @RequirePermission(resource = "user", operation = "reset-password")
     public ResponseEntity<ApiResponse<ResetPasswordResponse>> resetPassword(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @PathVariable long userId,
             @RequestBody(required = false) ResetPasswordRequest request) {
-        checkSuperAdminCannotModifyTenantUser(headerTenantId, queryTenantId, userId, "重置密码");
-        long callerTenantId = (headerTenantId != null && headerTenantId > 0) ? headerTenantId : 10001L;
+        checkSuperAdminCannotModifyTenantUser(headerTenantId, headerUserId, queryTenantId, userId, "重置密码");
+        long callerTenantId = requireTenantId(headerTenantId, queryTenantId);
         Long targetTenantId = (queryTenantId != null && queryTenantId > 0) ? queryTenantId : headerTenantId;
         String traceId = UUID.randomUUID().toString();
         if (resetUserPasswordUseCase == null) {
@@ -320,7 +355,8 @@ public class UserController {
             String proposedPassword = (request != null) ? request.newPassword() : null;
             String reason = (request != null) ? request.reason() : null;
             ResetUserPasswordUseCase.ResetPasswordResult result =
-                    resetUserPasswordUseCase.resetPassword(callerTenantId, targetTenantId, userId, proposedPassword, reason);
+                    resetUserPasswordUseCase.resetPassword(
+                            callerTenantId, headerUserId, targetTenantId, userId, proposedPassword, reason);
             var response = new ResetPasswordResponse(
                     String.valueOf(result.userId()),
                     String.valueOf(result.tenantId()),
@@ -340,8 +376,8 @@ public class UserController {
         if (user == null) {
             return null;
         }
-        boolean isTenantAdmin = (user.tenantId() == 10001L)
-                || (userRepository != null && userRepository.isTenantAdmin(user.tenantId(), user.id()));
+        boolean isTenantAdmin = (userRepository != null)
+                && userRepository.isTenantAdministrator(user.tenantId(), user.id());
         return new UserDetailDto(
                 user.id(),
                 user.id(),

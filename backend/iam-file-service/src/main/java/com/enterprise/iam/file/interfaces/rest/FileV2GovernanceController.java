@@ -7,8 +7,14 @@ import com.enterprise.iam.file.domain.model.FileDrDrillRecord;
 import com.enterprise.iam.file.domain.model.FileWatermarkSpec;
 import com.enterprise.iam.file.interfaces.rest.dto.ApiResponse;
 import com.enterprise.iam.file.interfaces.rest.dto.FileResponse;
+import com.enterprise.iam.security.delegation.TrustedContextViolationException;
+import com.enterprise.iam.security.delegation.TrustedRequestContextResolver;
+import com.enterprise.iam.security.permission.RequirePermission;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,13 +40,15 @@ public class FileV2GovernanceController {
     }
 
     @GetMapping("/{fileId}/watermark")
+    @RequirePermission(resource = "file-governance", operation = "read")
     public ResponseEntity<ApiResponse<WatermarkResponse>> getWatermark(
             @PathVariable("fileId") long fileId,
             @RequestParam(value = "tenantId", required = false) Long tenantId,
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
-            @RequestParam(value = "userId", required = false) Long userId) {
+            @RequestParam(value = "userId", required = false) Long userId,
+            HttpServletRequest httpRequest) {
         String traceId = UUID.randomUUID().toString();
-        long resolvedTenantId = resolveTenantId(tenantId, headerTenantId, null);
+        long resolvedTenantId = resolveTenantId(httpRequest, headerTenantId, tenantId, null);
         FileWatermarkSpec spec = governanceUseCase.generateWatermark(resolvedTenantId, fileId, userId, traceId);
         return ResponseEntity.ok(ApiResponse.ok(
                 new WatermarkResponse(
@@ -59,13 +67,15 @@ public class FileV2GovernanceController {
     }
 
     @PostMapping("/{fileId}/inspect-dlp")
+    @RequirePermission(resource = "file-governance", operation = "scan")
     public ResponseEntity<ApiResponse<DlpInspectionResponse>> inspectDlp(
             @PathVariable("fileId") long fileId,
             @RequestParam(value = "tenantId", required = false) Long tenantId,
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
-            @RequestBody(required = false) InspectDlpRequest request) {
+            @RequestBody(required = false) InspectDlpRequest request,
+            HttpServletRequest httpRequest) {
         String traceId = UUID.randomUUID().toString();
-        long resolvedTenantId = resolveTenantId(tenantId, headerTenantId, request != null ? request.tenantId() : null);
+        long resolvedTenantId = resolveTenantId(httpRequest, headerTenantId, tenantId, request != null ? request.tenantId() : null);
         FileDlpInspectionResult result = governanceUseCase.inspectDlpAndArchiveBomb(
                 resolvedTenantId,
                 fileId,
@@ -87,12 +97,14 @@ public class FileV2GovernanceController {
     }
 
     @PostMapping("/{fileId}/archive")
+    @RequirePermission(resource = "file-governance", operation = "archive")
     public ResponseEntity<ApiResponse<FileResponse>> archive(
             @PathVariable("fileId") long fileId,
             @RequestParam(value = "tenantId", required = false) Long tenantId,
-            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId) {
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            HttpServletRequest httpRequest) {
         String traceId = UUID.randomUUID().toString();
-        long resolvedTenantId = resolveTenantId(tenantId, headerTenantId, null);
+        long resolvedTenantId = resolveTenantId(httpRequest, headerTenantId, tenantId, null);
         FileResult result = governanceUseCase.archiveToGlacier(resolvedTenantId, fileId);
         return ResponseEntity.ok(ApiResponse.ok(
                 new FileResponse(result.fileId(), result.status(), result.scanStatus(), result.version()),
@@ -100,12 +112,14 @@ public class FileV2GovernanceController {
     }
 
     @PostMapping("/{fileId}/restore")
+    @RequirePermission(resource = "file-governance", operation = "restore")
     public ResponseEntity<ApiResponse<FileResponse>> restore(
             @PathVariable("fileId") long fileId,
             @RequestParam(value = "tenantId", required = false) Long tenantId,
-            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId) {
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            HttpServletRequest httpRequest) {
         String traceId = UUID.randomUUID().toString();
-        long resolvedTenantId = resolveTenantId(tenantId, headerTenantId, null);
+        long resolvedTenantId = resolveTenantId(httpRequest, headerTenantId, tenantId, null);
         FileResult result = governanceUseCase.restoreFromGlacier(resolvedTenantId, fileId);
         return ResponseEntity.ok(ApiResponse.ok(
                 new FileResponse(result.fileId(), result.status(), result.scanStatus(), result.version()),
@@ -113,12 +127,14 @@ public class FileV2GovernanceController {
     }
 
     @PostMapping("/dr-drills")
+    @RequirePermission(resource = "file-governance", operation = "dr-drill")
     public ResponseEntity<ApiResponse<DrDrillResponse>> executeDrDrill(
             @RequestParam(value = "tenantId", required = false) Long tenantId,
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
-            @RequestBody(required = false) ExecuteDrDrillRequest request) {
+            @RequestBody(required = false) ExecuteDrDrillRequest request,
+            HttpServletRequest httpRequest) {
         String traceId = UUID.randomUUID().toString();
-        long resolvedTenantId = resolveTenantId(tenantId, headerTenantId, request != null ? request.tenantId() : null);
+        long resolvedTenantId = resolveTenantId(httpRequest, headerTenantId, tenantId, request != null ? request.tenantId() : null);
         FileDrDrillRecord record = governanceUseCase.executeDrDrill(
                 resolvedTenantId,
                 request != null ? request.scenarioCode() : null,
@@ -131,11 +147,13 @@ public class FileV2GovernanceController {
     }
 
     @GetMapping("/dr-drills")
+    @RequirePermission(resource = "file-governance", operation = "read")
     public ResponseEntity<ApiResponse<List<DrDrillResponse>>> listDrDrills(
             @RequestParam(value = "tenantId", required = false) Long tenantId,
-            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId) {
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            HttpServletRequest httpRequest) {
         String traceId = UUID.randomUUID().toString();
-        long resolvedTenantId = resolveTenantId(tenantId, headerTenantId, null);
+        long resolvedTenantId = resolveTenantId(httpRequest, headerTenantId, tenantId, null);
         List<DrDrillResponse> drills = governanceUseCase.listDrDrills(resolvedTenantId)
                 .stream()
                 .map(this::toDrDrillResponse)
@@ -157,17 +175,28 @@ public class FileV2GovernanceController {
                 r.executedAt());
     }
 
-    private static long resolveTenantId(Long queryTenantId, Long headerTenantId, Long bodyTenantId) {
-        if (queryTenantId != null && queryTenantId > 0) {
-            return queryTenantId;
-        }
-        if (headerTenantId != null && headerTenantId > 0) {
-            return headerTenantId;
-        }
-        if (bodyTenantId != null && bodyTenantId > 0) {
-            return bodyTenantId;
-        }
-        return 1L;
+    private static long resolveTenantId(
+            HttpServletRequest httpRequest,
+            Long headerTenantId,
+            Long queryTenantId,
+            Long bodyTenantId) {
+        Long clientTenantId = headerTenantId != null
+                ? headerTenantId
+                : (queryTenantId != null ? queryTenantId : bodyTenantId);
+        return TrustedRequestContextResolver.resolveTenantId(httpRequest, clientTenantId);
+    }
+
+    @ExceptionHandler(TrustedContextViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTrustedContextViolation(
+            TrustedContextViolationException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error(exception.errorCode(), UUID.randomUUID().toString()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException exception) {
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.error("IAM_INVALID_REQUEST", UUID.randomUUID().toString()));
     }
 
     public record WatermarkResponse(

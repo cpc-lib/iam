@@ -1,5 +1,6 @@
 package com.enterprise.iam.audit.infrastructure.persistence.mapper;
 
+import com.enterprise.iam.audit.domain.model.AuditArchiveRow;
 import com.enterprise.iam.audit.domain.model.AuditBucketCount;
 import com.enterprise.iam.audit.domain.model.AuditLog;
 import org.apache.ibatis.annotations.Mapper;
@@ -50,4 +51,13 @@ public interface AuditLogPersistenceMapper {
     List<AuditBucketCount> countGroupByAction(@Param("tenantId") long tenantId);
 
     List<AuditBucketCount> countGroupByResourceType(@Param("tenantId") long tenantId);
+
+    List<AuditArchiveRow> selectExportRowsByRange(
+            @Param("tenantId") long tenantId,
+            @Param("from") Instant from,
+            @Param("to") Instant to,
+            @Param("limit") int limit,
+            @Param("offset") long offset);
+
+    List<Long> selectDistinctTenantIdsWithRowsBefore(@Param("cutoff") Instant cutoff);
 }

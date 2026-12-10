@@ -3,6 +3,7 @@ package com.enterprise.iam.file.application.service;
 import com.enterprise.iam.file.application.command.FileAccessCommand;
 import com.enterprise.iam.file.application.model.FileAccessResult;
 import com.enterprise.iam.file.application.port.out.FileObjectRepository;
+import com.enterprise.iam.file.application.port.out.FileReferenceRepository;
 import com.enterprise.iam.file.application.port.out.FileRepository;
 import com.enterprise.iam.file.application.port.out.ObjectUrlSignerPort;
 import com.enterprise.iam.file.application.port.out.PositiveIdGenerator;
@@ -37,6 +38,16 @@ public class AuthorizeFilePreviewUseCase extends AuthorizeFileDownloadUseCase {
             Clock clock,
             ObjectUrlSignerPort urlSigner) {
         super(fileRepository, fileObjectRepository, idGenerator, clock, urlSigner);
+    }
+
+    public AuthorizeFilePreviewUseCase(
+            FileRepository fileRepository,
+            FileObjectRepository fileObjectRepository,
+            FileReferenceRepository fileReferenceRepository,
+            PositiveIdGenerator idGenerator,
+            Clock clock,
+            ObjectUrlSignerPort urlSigner) {
+        super(fileRepository, fileObjectRepository, fileReferenceRepository, idGenerator, clock, urlSigner);
     }
 
     @Override

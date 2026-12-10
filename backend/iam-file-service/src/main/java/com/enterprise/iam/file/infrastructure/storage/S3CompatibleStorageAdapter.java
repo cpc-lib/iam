@@ -6,15 +6,22 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
+import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 
 import java.net.URI;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 
 /**
  * Production {@link FileObjectStoragePort} built on the vendor-neutral AWS SDK v2 S3 client
- * targeting RustFS (and any S3-compatible object store, DEF-015). S3 delete semantics make
- * removing an already-absent object an idempotent no-op, matching SPEC 35 §73/§74.
+ * targeting RustFS (and any S3-compatible object store, DEF-015 / DEF-064).
  */
 public final class S3CompatibleStorageAdapter implements FileObjectStoragePort, AutoCloseable {
 
@@ -47,6 +54,83 @@ public final class S3CompatibleStorageAdapter implements FileObjectStoragePort, 
                         .build())
                 .build();
         return new S3CompatibleStorageAdapter(s3Client);
+    }
+
+    @Override
+    public boolean supportsRemoteMultipart() {
+        return true;
+    }
+
+    @Override
+    public String createMultipartUpload(String bucketName, String objectKey, String contentType) {
+        try {
+            CreateMultipartUploadResponse response = client.createMultipartUpload(
+                    CreateMultipartUploadRequest.builder()
+                            .bucket(bucketName)
+                            .key(objectKey)
+                            .contentType(contentType == null || contentType.isBlank()
+                                    ? "application/octet-stream"
+                                    : contentType)
+                            .build());
+            if (response == null || response.uploadId() == null || response.uploadId().isBlank()) {
+                throw new IllegalStateException("S3/RustFS returned empty multipart uploadId");
+            }
+            return response.uploadId();
+        } catch (Exception ex) {
+            throw new IllegalStateException(
+                    "remote S3/RustFS createMultipartUpload failed for bucket=" + bucketName + " objectKey=" + objectKey, ex);
+        }
+    }
+
+    @Override
+    public void completeMultipartUpload(
+            String bucketName,
+            String objectKey,
+            String storageUploadId,
+            List<UploadedPart> parts) {
+        if (storageUploadId == null || storageUploadId.isBlank()) {
+            throw new IllegalArgumentException("storageUploadId must not be blank");
+        }
+        if (parts == null || parts.isEmpty()) {
+            throw new IllegalArgumentException("parts must not be empty");
+        }
+        List<CompletedPart> completedParts = parts.stream()
+                .sorted(Comparator.comparingInt(UploadedPart::partNumber))
+                .map(p -> CompletedPart.builder()
+                        .partNumber(p.partNumber())
+                        .eTag(p.etag())
+                        .build())
+                .toList();
+        try {
+            client.completeMultipartUpload(CompleteMultipartUploadRequest.builder()
+                    .bucket(bucketName)
+                    .key(objectKey)
+                    .uploadId(storageUploadId)
+                    .multipartUpload(CompletedMultipartUpload.builder()
+                            .parts(completedParts)
+                            .build())
+                    .build());
+        } catch (Exception ex) {
+            throw new IllegalStateException(
+                    "remote S3/RustFS completeMultipartUpload failed for bucket=" + bucketName + " objectKey=" + objectKey, ex);
+        }
+    }
+
+    @Override
+    public void abortMultipartUpload(String bucketName, String objectKey, String storageUploadId) {
+        if (storageUploadId == null || storageUploadId.isBlank()) {
+            return;
+        }
+        try {
+            client.abortMultipartUpload(AbortMultipartUploadRequest.builder()
+                    .bucket(bucketName)
+                    .key(objectKey)
+                    .uploadId(storageUploadId)
+                    .build());
+        } catch (Exception ex) {
+            throw new IllegalStateException(
+                    "remote S3/RustFS abortMultipartUpload failed for bucket=" + bucketName + " objectKey=" + objectKey, ex);
+        }
     }
 
     @Override

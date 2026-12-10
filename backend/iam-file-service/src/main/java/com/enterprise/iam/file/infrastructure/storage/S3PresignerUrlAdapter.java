@@ -8,9 +8,11 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.UploadPartPresignRequest;
 
 import java.net.URI;
 import java.time.Duration;
@@ -18,8 +20,8 @@ import java.util.Objects;
 
 /**
  * Production {@link ObjectUrlSignerPort} backed by AWS SDK v2 {@link S3Presigner}
- * issuing real AWS SigV4 pre-signed PUT/GET URLs against RustFS or any S3-compatible
- * object store (DEF-025).
+ * issuing real AWS SigV4 pre-signed UploadPart/PutObject/GetObject URLs against
+ * RustFS or any S3-compatible object store (DEF-025 / DEF-064).
  */
 public final class S3PresignerUrlAdapter implements ObjectUrlSignerPort, AutoCloseable {
 
@@ -61,11 +63,35 @@ public final class S3PresignerUrlAdapter implements ObjectUrlSignerPort, AutoClo
             long uploadId,
             int partNumber,
             Duration ttl) {
+        return signPartUploadUrl(bucketName, objectKey, null, uploadId, partNumber, ttl);
+    }
+
+    @Override
+    public String signPartUploadUrl(
+            String bucketName,
+            String objectKey,
+            String storageUploadId,
+            long uploadId,
+            int partNumber,
+            Duration ttl) {
         requireTarget(bucketName, objectKey, ttl);
-        String partKey = objectKey + ".part-" + partNumber;
+        if (storageUploadId != null && !storageUploadId.isBlank() && !storageUploadId.startsWith("upload-")) {
+            UploadPartRequest uploadPartRequest = UploadPartRequest.builder()
+                    .bucket(bucketName)
+                    .key(objectKey)
+                    .uploadId(storageUploadId)
+                    .partNumber(partNumber)
+                    .build();
+            UploadPartPresignRequest presignRequest = UploadPartPresignRequest.builder()
+                    .signatureDuration(ttl)
+                    .uploadPartRequest(uploadPartRequest)
+                    .build();
+            return presigner.presignUploadPart(presignRequest).url().toString();
+        }
+        // Single-part small-file upload writes directly to objectKey so GET download matches 1:1 (DEF-064).
         PutObjectRequest putObjectRequest = PutObjectRequest.builder()
                 .bucket(bucketName)
-                .key(partKey)
+                .key(objectKey)
                 .contentType("application/octet-stream")
                 .build();
         PutObjectPresignRequest presignRequest = PutObjectPresignRequest.builder()
@@ -84,10 +110,13 @@ public final class S3PresignerUrlAdapter implements ObjectUrlSignerPort, AutoClo
             FileAccessMode mode,
             Duration ttl) {
         requireTarget(bucketName, objectKey, ttl);
-        GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+        GetObjectRequest.Builder getBuilder = GetObjectRequest.builder()
                 .bucket(bucketName)
-                .key(objectKey)
-                .build();
+                .key(objectKey);
+        if (mode != FileAccessMode.SANDBOX_PREVIEW) {
+            getBuilder.responseContentDisposition("attachment");
+        }
+        GetObjectRequest getObjectRequest = getBuilder.build();
         GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
                 .signatureDuration(ttl)
                 .getObjectRequest(getObjectRequest)

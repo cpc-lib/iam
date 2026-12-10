@@ -73,8 +73,14 @@ export async function changePassword(params: ChangePasswordParams): Promise<void
 }
 
 /** 吊销当前会话（服务端清除 refresh cookie） */
-export async function logout(): Promise<void> {
-  await http.post('/api/v1/auth/logout')
+export async function logout(sessionId?: string): Promise<void> {
+  const headers: Record<string, string> = {
+    'Idempotency-Key': newIdempotencyKey(),
+  }
+  if (sessionId) {
+    headers['X-Session-Id'] = sessionId
+  }
+  await http.post('/api/v1/auth/logout', undefined, { headers })
 }
 
 function newIdempotencyKey(): string {

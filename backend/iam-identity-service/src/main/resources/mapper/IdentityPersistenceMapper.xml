@@ -215,6 +215,18 @@
           AND r.role_code = 'TENANT_ADMIN'
     </select>
 
+    <select id="countUserRolesByCode" resultType="int">
+        SELECT COUNT(1)
+        FROM iam_user_role ur
+        JOIN iam_role r ON r.id = ur.role_id
+        WHERE ur.tenant_id = #{tenantId}
+          AND ur.user_id = #{userId}
+          AND r.tenant_id = #{tenantId}
+          AND ur.status = 'ACTIVE'
+          AND ur.active_slot = 1
+          AND r.role_code = #{roleCode}
+    </select>
+
     <insert id="insertUserIdentity">
         INSERT INTO iam_user_identity
             (id, tenant_id, user_id, identity_type, identity_key, credential_ref, status, delete_marker, version, created_at, updated_at)

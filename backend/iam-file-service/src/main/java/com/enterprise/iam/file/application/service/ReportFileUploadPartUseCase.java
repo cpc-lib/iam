@@ -2,6 +2,7 @@ package com.enterprise.iam.file.application.service;
 
 import com.enterprise.iam.file.application.command.ReportPartCommand;
 import com.enterprise.iam.file.application.exception.ResourceNotFoundException;
+import com.enterprise.iam.file.application.exception.UploadSessionAccessDeniedException;
 import com.enterprise.iam.file.application.exception.VersionConflictException;
 import com.enterprise.iam.file.application.port.out.FileUploadPartRepository;
 import com.enterprise.iam.file.application.port.out.FileUploadSessionRepository;
@@ -32,9 +33,16 @@ public final class ReportFileUploadPartUseCase {
     }
 
     public void execute(ReportPartCommand command) {
+        execute(command, null);
+    }
+
+    public void execute(ReportPartCommand command, Long callerUserId) {
         Objects.requireNonNull(command, "command must not be null");
         var session = sessionRepository.findById(command.tenantId(), command.uploadId())
                 .orElseThrow(() -> new ResourceNotFoundException("upload session not found"));
+        if (callerUserId != null && callerUserId != session.userId()) {
+            throw new UploadSessionAccessDeniedException("upload session belongs to another user");
+        }
         if (session.version() != command.version()) {
             throw new VersionConflictException("session version mismatch");
         }

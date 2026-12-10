@@ -16,6 +16,16 @@ const NO_RETRY_URLS = [
   AUTH_REFRESH_URL,
 ]
 
+/** 公开认证入口豁免自动附加 Idempotency-Key（D-4）。 */
+const NO_IDEMPOTENCY_URLS = [
+  '/api/v1/auth/login',
+  AUTH_REFRESH_URL,
+  '/api/v1/auth/webauthn/login/',
+  '/admin/v1/tenants/bootstrap',
+]
+
+const WRITE_HTTP_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
 type RetryableRequestConfig = InternalAxiosRequestConfig & { _retry?: boolean }
 
 const http = axios.create({
@@ -24,6 +34,18 @@ const http = axios.create({
   withCredentials: true,
 })
 
+function randomHex(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength)
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes)
+  } else {
+    for (let i = 0; i < byteLength; i++) {
+      bytes[i] = Math.floor(Math.random() * 256)
+    }
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 function newRequestId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
@@ -31,7 +53,7 @@ function newRequestId(): string {
   return `req-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-// 请求拦截：附加 Authorization / X-Tenant-Id / X-User-Id / X-Request-Id
+// 请求拦截：附加 Authorization / X-Tenant-Id / X-User-Id / X-Request-Id / X-Trace-Id / W3C traceparent
 http.interceptors.request.use((config) => {
   const { accessToken, user } = useAuthStore.getState()
   if (accessToken) {
@@ -43,7 +65,22 @@ http.interceptors.request.use((config) => {
   if (user?.userId) {
     config.headers['X-User-Id'] = user.userId
   }
-  config.headers['X-Request-Id'] = newRequestId()
+  const traceId = randomHex(16)
+  const spanId = randomHex(8)
+  const requestId = newRequestId()
+  config.headers['X-Request-Id'] = requestId
+  config.headers['X-Trace-Id'] = traceId
+  config.headers.traceparent = `00-${traceId}-${spanId}-01`
+  const method = (config.method ?? 'GET').toUpperCase()
+  const url = config.url ?? ''
+  if (
+    WRITE_HTTP_METHODS.has(method) &&
+    !NO_IDEMPOTENCY_URLS.some((prefix) => url.includes(prefix)) &&
+    !config.headers.get?.('Idempotency-Key') &&
+    !config.headers['Idempotency-Key']
+  ) {
+    config.headers['Idempotency-Key'] = requestId
+  }
   return config
 })
 

@@ -1939,7 +1939,27 @@ sequenceDiagram
 
 - **实时消费入库**：审计微服务异步监听安全事件，批量写入 ClickHouse 物理表；
 - **OLAP 秒级聚合**：支持海量日志按租户、用户、时间范围进行多维分析、行为异常挖掘与安全合规报表生成；
-- **冷归档导出**：超过指定保留期（如 180 天）的历史日志，自动压缩归档转存至冷存储，降低主库存储成本。
+- **冷归档导出**：超过指定保留期（默认 90 天，可经 `iam.audit.archive.sweep.retention-days` 调整）的历史日志，自动压缩为 Parquet 归档转存至 RustFS 冷存储，降低主库存储成本（实现契约见 §14.2.1、§14.2.2）。
+
+#### 14.2.1 冷归档导出端点契约（`POST /api/v1/audit/archive-export`）
+
+- **鉴权**：`@RequirePermission(resource = "audit-analytics", operation = "archive-export")`；租户由可信上下文（委托令牌 / `X-Tenant-Id`）解析，查询参数 `tenantId` 与可信租户不一致时返回 `403 IAM_TENANT_CONTEXT_MISMATCH`。
+- **请求参数**（均为可选）：`from`、`to`（ISO-8601，如 `2026-01-01T00:00:00Z`）；`to` 缺省为当前时刻，`from` 缺省为 `to - 24h`；要求 `from < to`。
+- **响应 `200`**：`ApiResponse.data = { tenantId: string, exportedCount: number, storageTarget: string, olapEngine: "parquet", exportedAt: string }`；`tenantId` 按 64 位整数字符串化契约返回。
+- **错误码**：
+  - `400 IAM_INVALID_REQUEST`：时间窗非法或缺少可信租户上下文；
+  - `400 IAM_AUDIT_ARCHIVE_WINDOW_EXCEEDED`：窗口内行数超过 `iam.audit.archive.max-rows`（默认 100000），Fail-Closed 拒绝而非截断上传；
+  - `403 IAM_TENANT_CONTEXT_MISMATCH`：请求租户与可信上下文不一致；
+  - `503 IAM_AUDIT_ARCHIVE_NOT_CONFIGURED`：归档管线未启用（`iam.audit.archive.enabled=false`）或未配置 RustFS 端点/凭据。
+- **存储布局**：`parquet/tenant=<tenantId>/dt=<YYYY-MM-DD>/audit-<fromEpoch>-<toEpoch>-<uuid8>.parquet`，GZIP 压缩，Avro schema 含 `id/tenant_id/actor_id/action/resource_type/resource_id/detail/created_at/source_service/source_event_id`。
+- **幂等性**：非幂等——每次调用生成含随机后缀的新对象；重复调用产生重复归档对象，下游按对象键去重，重复归档不改变主库数据。
+
+#### 14.2.2 自动归档扫描（`AuditColdArchiveJob`）
+
+- 由 `iam-audit-service` 内的 `@Scheduled` 任务执行（`iam-job-service` 当前只提供手动触发面，无调度引擎），默认 cron `0 0 3 * * ?`。
+- 每次扫描窗口为 `[now-retention-days-window-days, now-retention-days)`，默认保留 90 天、窗口 2 天（含 1 天重叠，宁可重复不可漏档）；窗口再按 `slice-days`（默认 1 天）切片逐段导出，避免单次超过 `max-rows`。
+- 单个切片行数超限时记录告警并跳过该切片，不中断整轮扫描；归档管线未配置时立即终止扫描（Fail-Closed）。
+- 配置项（前缀 `iam.audit.archive.sweep`）：`enabled`（默认 `false`，prod 默认 `true`）、`cron`、`retention-days`、`window-days`、`slice-days`。
 
 ---
 
@@ -1950,7 +1970,7 @@ sequenceDiagram
 | `OrphanSessionCleanupJob`     | `0 */15 * * * ?` | 扫描未确认登录交付或超绝对空闲时限的僵尸会话，清理 Redis 并更新数据库状态                  |
 | `ShareExpirationReconcileJob` | `0 */5 * * * ?`  | 扫描到期的 `iam_share_acl`，标记过期并原子自增推进对应资源的 `projection_epoch` |
 | `TenantQuotaReconcileJob`     | `0 0 2 * * ?`    | 深度比对 MinIO 物理 S3 占用与数据库记录，校准租户逻辑配额，清理断点遗留碎片               |
-| `AuditColdArchiveJob`         | `0 0 3 * * ?`    | 导出超过 90 天的历史审计数据压缩为 Parquet/CSV 转储至 S3 Glacier 冷存储        |
+| `AuditColdArchiveJob`         | `0 0 3 * * ?`    | 导出超过 90 天的历史审计数据压缩为 Parquet（GZIP）转储至 RustFS 冷存储（见 §14.2.2，由 `iam-audit-service` 内调度实现）        |
 
 ---
 

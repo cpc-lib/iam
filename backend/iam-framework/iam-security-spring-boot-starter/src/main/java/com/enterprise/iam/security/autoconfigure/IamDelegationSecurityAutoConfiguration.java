@@ -98,7 +98,9 @@ public class IamDelegationSecurityAutoConfiguration {
     RequestMatcher iamDelegationProtectedRequestMatcher(
             IamDelegationSecurityProperties properties) {
         properties.validateEnabledConfiguration();
-        return new PathPatternDelegationRequestMatcher(properties.getProtectedPaths());
+        return new PathPatternDelegationRequestMatcher(
+                properties.getProtectedPaths(),
+                properties.getExcludedPaths());
     }
 
     @Bean

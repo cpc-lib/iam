@@ -9,4 +9,8 @@ public record ApiResponse<T>(boolean success, String code, T data, String traceI
     public static <T> ApiResponse<T> created(T data, String traceId) {
         return new ApiResponse<>(true, "CREATED", data, traceId);
     }
+
+    public static <T> ApiResponse<T> error(String code, String traceId) {
+        return new ApiResponse<>(false, code, null, traceId);
+    }
 }

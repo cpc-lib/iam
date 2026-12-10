@@ -38,7 +38,7 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>()(
   persist(
-    immer((set) => ({
+    immer((set, get) => ({
       accessToken: null,
       user: null,
       status: 'idle',
@@ -75,7 +75,7 @@ export const useAuthStore = create<AuthState>()(
       },
       logout: async () => {
         try {
-          await authApi.logout()
+          await authApi.logout(get().user?.sessionId)
         } catch {
           // 登出接口失败也继续清理本地状态
         }

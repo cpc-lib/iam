@@ -14,6 +14,14 @@ public interface AuthorizationPolicyMapper {
 
     Long selectTenantPermissionVersion(@Param("tenantId") long tenantId);
 
+    Long selectActiveResourceIdByCode(
+            @Param("tenantId") long tenantId,
+            @Param("resourceCode") String resourceCode);
+
+    Long selectActiveOperationIdByCode(
+            @Param("tenantId") long tenantId,
+            @Param("operationCode") String operationCode);
+
     Boolean selectResourceOperationEnabled(
             @Param("tenantId") long tenantId,
             @Param("resourceId") long resourceId,
@@ -174,4 +182,70 @@ public interface AuthorizationPolicyMapper {
     List<MaskStrategyRow> selectMaskStrategies(
             @Param("tenantId") long tenantId,
             @Param("strategyIds") List<Long> strategyIds);
+
+    Long selectActiveApplicationIdByCode(
+            @Param("tenantId") long tenantId,
+            @Param("appCode") String appCode);
+
+    int insertApplication(
+            @Param("id") long id,
+            @Param("tenantId") long tenantId,
+            @Param("appCode") String appCode,
+            @Param("appName") String appName,
+            @Param("now") Instant now);
+
+    Long selectActiveServiceIdByCode(
+            @Param("tenantId") long tenantId,
+            @Param("applicationId") long applicationId,
+            @Param("serviceCode") String serviceCode);
+
+    int insertService(
+            @Param("id") long id,
+            @Param("tenantId") long tenantId,
+            @Param("applicationId") long applicationId,
+            @Param("serviceCode") String serviceCode,
+            @Param("serviceName") String serviceName,
+            @Param("now") Instant now);
+
+    int insertResource(
+            @Param("id") long id,
+            @Param("tenantId") long tenantId,
+            @Param("applicationId") long applicationId,
+            @Param("serviceId") long serviceId,
+            @Param("resourceCode") String resourceCode,
+            @Param("resourceName") String resourceName,
+            @Param("resourceType") String resourceType,
+            @Param("now") Instant now);
+
+    int insertOperation(
+            @Param("id") long id,
+            @Param("tenantId") long tenantId,
+            @Param("operationCode") String operationCode,
+            @Param("operationName") String operationName,
+            @Param("riskLevel") String riskLevel,
+            @Param("now") Instant now);
+
+    int insertResourceOperation(
+            @Param("id") long id,
+            @Param("tenantId") long tenantId,
+            @Param("resourceId") long resourceId,
+            @Param("operationId") long operationId,
+            @Param("now") Instant now);
+
+    Long selectPermissionId(
+            @Param("tenantId") long tenantId,
+            @Param("resourceId") long resourceId,
+            @Param("operationId") long operationId);
+
+    int insertPermission(
+            @Param("id") long id,
+            @Param("tenantId") long tenantId,
+            @Param("resourceId") long resourceId,
+            @Param("operationId") long operationId,
+            @Param("now") Instant now);
+
+    int countActiveRolePermission(
+            @Param("tenantId") long tenantId,
+            @Param("roleId") long roleId,
+            @Param("permissionId") long permissionId);
 }

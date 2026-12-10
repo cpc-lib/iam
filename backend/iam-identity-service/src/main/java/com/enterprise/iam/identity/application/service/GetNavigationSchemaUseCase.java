@@ -39,14 +39,6 @@ public class GetNavigationSchemaUseCase {
         this.roleRepository = roleRepository;
     }
 
-    public List<NavSchemaNode> getSchema() {
-        return getSchema(10001L, null);
-    }
-
-    public List<NavSchemaNode> getSchema(long tenantId) {
-        return getSchema(tenantId, null);
-    }
-
     public List<NavSchemaNode> getSchema(long tenantId, Long userId) {
         if (menuRepository == null) {
             return List.of();
@@ -77,9 +69,6 @@ public class GetNavigationSchemaUseCase {
     }
 
     private boolean isSuperAdmin(long tenantId, long userId) {
-        if (tenantId == 10001L) {
-            return true;
-        }
         if (userRoleRepository == null || roleRepository == null) {
             return false;
         }
@@ -100,9 +89,6 @@ public class GetNavigationSchemaUseCase {
     }
 
     private boolean isAdminUser(long tenantId, long userId) {
-        if (tenantId == 10001L) {
-            return true;
-        }
         if (userRoleRepository == null || roleRepository == null) {
             return false;
         }

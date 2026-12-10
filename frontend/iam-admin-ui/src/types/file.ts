@@ -85,13 +85,16 @@ export interface EntityResult {
   status: string
 }
 
-/** FileController 演示列表条目 */
+/** FileReferenceController 列表条目（兼容后端 FileSummaryResponse 与旧演示结构，DEF-074） */
 export interface DemoFileRecord {
   id: FileId
   fileName: string
   contentType: string
   size: number
   tenantId: FileId
+  status?: FileState
+  scanStatus?: FileScanStatus
+  version?: number
 }
 
 /** 列表合并视图：本会话创建（来自上传队列）+ 演示列表按 id 去重 */

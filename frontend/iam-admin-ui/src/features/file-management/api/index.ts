@@ -158,9 +158,32 @@ export async function deleteFile(
   return data
 }
 
+interface RawFileSummaryRecord {
+  id?: FileId
+  fileId?: FileId
+  tenantId: FileId
+  fileName: string
+  contentType?: string
+  declaredContentType?: string
+  size?: number
+  fileSize?: number
+  status?: DemoFileRecord['status']
+  scanStatus?: DemoFileRecord['scanStatus']
+  version?: number
+}
+
 export async function listDemoFiles(): Promise<DemoFileRecord[]> {
-  const { data } = await http.get<DemoFileRecord[]>('/api/v1/files', { headers: trustedHeaders() })
-  return data
+  const { data } = await http.get<RawFileSummaryRecord[]>('/api/v1/files', { headers: trustedHeaders() })
+  return (data ?? []).map((item) => ({
+    id: item.fileId ?? item.id ?? '',
+    tenantId: item.tenantId,
+    fileName: item.fileName,
+    contentType: item.declaredContentType ?? item.contentType ?? 'application/octet-stream',
+    size: item.fileSize ?? item.size ?? 0,
+    status: item.status,
+    scanStatus: item.scanStatus,
+    version: item.version,
+  }))
 }
 
 export async function putPartBytes(

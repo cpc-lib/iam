@@ -98,6 +98,11 @@ public interface IdentityPersistenceMapper {
             @Param("tenantId") long tenantId,
             @Param("userId") long userId);
 
+    int countUserRolesByCode(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("roleCode") String roleCode);
+
     Long selectMinUserIdByTenantId(@Param("tenantId") long tenantId);
 
     int insertUserIdentity(
