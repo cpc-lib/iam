@@ -1,8 +1,8 @@
 package com.enterprise.iam.file.application.port.out;
 
 /**
- * Physical object storage operations used by file lifecycle workers. V1 ships a logging
- * no-op implementation (DEV default) and a real MinIO/S3 deleting adapter (D-18).
+ * Physical object storage operations used by file lifecycle workers. Ships a logging
+ * no-op implementation (DEV default) and a vendor-neutral RustFS/S3 deleting adapter (DEF-015).
  */
 public interface FileObjectStoragePort {
 

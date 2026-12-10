@@ -1,0 +1,319 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper">
+
+    <!-- ===== Model ===== -->
+    <insert id="insertModel">
+        INSERT INTO iam_wf_model (
+            id, tenant_id, model_key, model_name, category, description, bpmn_xml,
+            status, latest_version, version, created_at, updated_at)
+        VALUES (
+            #{id}, #{tenantId}, #{modelKey}, #{modelName}, #{category}, #{description}, #{bpmnXml},
+            #{status}, #{latestVersion}, #{version}, #{now}, #{now})
+    </insert>
+
+    <select id="selectModelById"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowModelRow">
+        SELECT id, tenant_id, model_key, model_name, category, description, bpmn_xml,
+               status, latest_deployment_id, latest_process_def_id, latest_version,
+               version, created_at, updated_at
+        FROM iam_wf_model
+        WHERE tenant_id = #{tenantId} AND id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="selectModelByKey"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowModelRow">
+        SELECT id, tenant_id, model_key, model_name, category, description, bpmn_xml,
+               status, latest_deployment_id, latest_process_def_id, latest_version,
+               version, created_at, updated_at
+        FROM iam_wf_model
+        WHERE tenant_id = #{tenantId} AND model_key = #{modelKey}
+        LIMIT 1
+    </select>
+
+    <select id="selectModelsByTenant"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowModelRow">
+        SELECT id, tenant_id, model_key, model_name, category, description, bpmn_xml,
+               status, latest_deployment_id, latest_process_def_id, latest_version,
+               version, created_at, updated_at
+        FROM iam_wf_model
+        WHERE tenant_id = #{tenantId}
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        ORDER BY updated_at DESC, id DESC
+        LIMIT 200
+    </select>
+
+    <update id="updateModelDraft">
+        UPDATE iam_wf_model
+        SET model_name = #{modelName},
+            category = #{category},
+            description = #{description},
+            bpmn_xml = #{bpmnXml},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND id = #{id}
+    </update>
+
+    <update id="updateModelDeployment">
+        UPDATE iam_wf_model
+        SET status = #{status},
+            latest_deployment_id = #{deploymentId},
+            latest_process_def_id = #{processDefId},
+            latest_version = #{latestVersion},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND id = #{id}
+    </update>
+
+    <update id="updateModelStatus">
+        UPDATE iam_wf_model
+        SET status = #{status},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND id = #{id}
+    </update>
+
+    <!-- ===== Route Binding ===== -->
+    <insert id="insertRouteBinding">
+        INSERT INTO iam_wf_route_binding (
+            id, tenant_id, route_name, request_type, priority, match_condition_json,
+            model_key, process_definition_key, status, version, created_at, updated_at)
+        VALUES (
+            #{id}, #{tenantId}, #{routeName}, #{requestType}, #{priority}, #{matchConditionJson},
+            #{modelKey}, #{processDefinitionKey}, #{status}, #{version}, #{now}, #{now})
+    </insert>
+
+    <select id="selectRouteBindingById"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowRouteBindingRow">
+        SELECT id, tenant_id, route_name, request_type, priority, match_condition_json,
+               model_key, process_definition_key, status, version, created_at, updated_at
+        FROM iam_wf_route_binding
+        WHERE tenant_id = #{tenantId} AND id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="selectRouteBindingsByTenant"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowRouteBindingRow">
+        SELECT id, tenant_id, route_name, request_type, priority, match_condition_json,
+               model_key, process_definition_key, status, version, created_at, updated_at
+        FROM iam_wf_route_binding
+        WHERE tenant_id = #{tenantId}
+        <if test="requestType != null and requestType != ''">
+            AND request_type = #{requestType}
+        </if>
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        ORDER BY priority ASC, id ASC
+        LIMIT 200
+    </select>
+
+    <select id="selectActiveRouteBindingsByType"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowRouteBindingRow">
+        SELECT id, tenant_id, route_name, request_type, priority, match_condition_json,
+               model_key, process_definition_key, status, version, created_at, updated_at
+        FROM iam_wf_route_binding
+        WHERE tenant_id = #{tenantId}
+          AND request_type = #{requestType}
+          AND status = 'ACTIVE'
+        ORDER BY priority ASC, id ASC
+    </select>
+
+    <update id="updateRouteBinding">
+        UPDATE iam_wf_route_binding
+        SET route_name = #{routeName},
+            request_type = #{requestType},
+            priority = #{priority},
+            match_condition_json = #{matchConditionJson},
+            model_key = #{modelKey},
+            process_definition_key = #{processDefinitionKey},
+            status = #{status},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND id = #{id}
+    </update>
+
+    <delete id="deleteRouteBinding">
+        DELETE FROM iam_wf_route_binding
+        WHERE tenant_id = #{tenantId} AND id = #{id}
+    </delete>
+
+    <!-- ===== Instance Ext ===== -->
+    <insert id="insertInstanceExt">
+        INSERT INTO iam_wf_instance_ext (
+            id, tenant_id, process_instance_id, process_definition_id, workflow_key, workflow_version,
+            business_key, request_type, applicant_user_id, target_id, target_name,
+            justification, duration_hours, status, started_at, version)
+        VALUES (
+            #{id}, #{tenantId}, #{processInstanceId}, #{processDefinitionId}, #{workflowKey}, #{workflowVersion},
+            #{businessKey}, #{requestType}, #{applicantUserId}, #{targetId}, #{targetName},
+            #{justification}, #{durationHours}, #{status}, #{startedAt}, #{version})
+    </insert>
+
+    <select id="selectInstanceExtByPid"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowInstanceExtRow">
+        SELECT id, tenant_id, process_instance_id, process_definition_id, workflow_key, workflow_version,
+               business_key, request_type, applicant_user_id, target_id, target_name,
+               justification, duration_hours, status, started_at, completed_at, version
+        FROM iam_wf_instance_ext
+        WHERE tenant_id = #{tenantId} AND process_instance_id = #{processInstanceId}
+        LIMIT 1
+    </select>
+
+    <select id="selectInstanceExtByBusinessKey"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowInstanceExtRow">
+        SELECT id, tenant_id, process_instance_id, process_definition_id, workflow_key, workflow_version,
+               business_key, request_type, applicant_user_id, target_id, target_name,
+               justification, duration_hours, status, started_at, completed_at, version
+        FROM iam_wf_instance_ext
+        WHERE tenant_id = #{tenantId} AND business_key = #{businessKey}
+        LIMIT 1
+    </select>
+
+    <select id="selectInstanceExtByApplicant"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowInstanceExtRow">
+        SELECT id, tenant_id, process_instance_id, process_definition_id, workflow_key, workflow_version,
+               business_key, request_type, applicant_user_id, target_id, target_name,
+               justification, duration_hours, status, started_at, completed_at, version
+        FROM iam_wf_instance_ext
+        WHERE tenant_id = #{tenantId} AND applicant_user_id = #{applicantUserId}
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        ORDER BY started_at DESC, id DESC
+        LIMIT 200
+    </select>
+
+    <select id="selectInstanceExtByTenant"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowInstanceExtRow">
+        SELECT id, tenant_id, process_instance_id, process_definition_id, workflow_key, workflow_version,
+               business_key, request_type, applicant_user_id, target_id, target_name,
+               justification, duration_hours, status, started_at, completed_at, version
+        FROM iam_wf_instance_ext
+        WHERE tenant_id = #{tenantId}
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        ORDER BY started_at DESC, id DESC
+        LIMIT 200
+    </select>
+
+    <update id="updateInstanceExtStatus">
+        UPDATE iam_wf_instance_ext
+        SET status = #{status},
+            completed_at = COALESCE(#{completedAt}, completed_at),
+            version = version + 1
+        WHERE tenant_id = #{tenantId} AND process_instance_id = #{processInstanceId}
+    </update>
+
+    <update id="updateInstanceExtRevision">
+        UPDATE iam_wf_instance_ext
+        SET justification = #{justification},
+            duration_hours = #{durationHours},
+            status = 'IN_PROGRESS',
+            version = version + 1
+        WHERE tenant_id = #{tenantId} AND business_key = #{businessKey}
+    </update>
+
+    <!-- ===== CC Record ===== -->
+    <insert id="insertCcRecord">
+        INSERT INTO iam_wf_cc_record (
+            id, tenant_id, process_instance_id, business_key, activity_id, activity_name,
+            cc_user_id, read_status, created_at)
+        VALUES (
+            #{id}, #{tenantId}, #{processInstanceId}, #{businessKey}, #{activityId}, #{activityName},
+            #{ccUserId}, #{readStatus}, #{createdAt})
+    </insert>
+
+    <select id="selectCcByUser"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowCcRecordRow">
+        SELECT id, tenant_id, process_instance_id, business_key, activity_id, activity_name,
+               cc_user_id, read_status, read_at, created_at
+        FROM iam_wf_cc_record
+        WHERE tenant_id = #{tenantId} AND cc_user_id = #{ccUserId}
+        <if test="readStatus != null and readStatus != ''">
+            AND read_status = #{readStatus}
+        </if>
+        ORDER BY created_at DESC, id DESC
+        LIMIT 200
+    </select>
+
+    <update id="markCcRead">
+        UPDATE iam_wf_cc_record
+        SET read_status = 'READ', read_at = #{readAt}
+        WHERE tenant_id = #{tenantId} AND id = #{id} AND cc_user_id = #{ccUserId} AND read_status = 'UNREAD'
+    </update>
+
+    <!-- ===== Action Log ===== -->
+    <insert id="insertActionLog">
+        INSERT INTO iam_wf_action_log (
+            id, tenant_id, process_instance_id, business_key, task_id, activity_id, activity_name,
+            action_type, operator_user_id, target_user_id, comment, detail_json, created_at)
+        VALUES (
+            #{id}, #{tenantId}, #{processInstanceId}, #{businessKey}, #{taskId}, #{activityId}, #{activityName},
+            #{actionType}, #{operatorUserId}, #{targetUserId}, #{comment}, #{detailJson}, #{createdAt})
+    </insert>
+
+    <select id="selectActionLogsByBusinessKey"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowActionLogRow">
+        SELECT id, tenant_id, process_instance_id, business_key, task_id, activity_id, activity_name,
+               action_type, operator_user_id, target_user_id, comment, detail_json, created_at
+        FROM iam_wf_action_log
+        WHERE tenant_id = #{tenantId} AND business_key = #{businessKey}
+        ORDER BY created_at ASC, id ASC
+        LIMIT 500
+    </select>
+
+    <select id="selectActionLogsByPid"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowActionLogRow">
+        SELECT id, tenant_id, process_instance_id, business_key, task_id, activity_id, activity_name,
+               action_type, operator_user_id, target_user_id, comment, detail_json, created_at
+        FROM iam_wf_action_log
+        WHERE tenant_id = #{tenantId} AND process_instance_id = #{processInstanceId}
+        ORDER BY created_at ASC, id ASC
+        LIMIT 500
+    </select>
+
+    <!-- ===== Callback Outbox ===== -->
+    <insert id="insertOutbox">
+        INSERT INTO iam_wf_callback_outbox (
+            id, tenant_id, idempotency_key, process_instance_id, business_key, final_status,
+            final_approver_user_id, final_comment, delivery_status, retry_count, next_retry_at,
+            created_at, updated_at)
+        VALUES (
+            #{id}, #{tenantId}, #{idempotencyKey}, #{processInstanceId}, #{businessKey}, #{finalStatus},
+            #{finalApproverUserId}, #{finalComment}, #{deliveryStatus}, #{retryCount}, #{nextRetryAt},
+            #{now}, #{now})
+    </insert>
+
+    <select id="selectDuePendingOutbox"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowCallbackOutboxRow">
+        SELECT id, tenant_id, idempotency_key, process_instance_id, business_key, final_status,
+               final_approver_user_id, final_comment, delivery_status, retry_count, next_retry_at,
+               last_error, created_at, updated_at
+        FROM iam_wf_callback_outbox
+        WHERE delivery_status = 'PENDING' AND next_retry_at &lt;= #{now}
+        ORDER BY next_retry_at ASC, id ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="markOutboxSent">
+        UPDATE iam_wf_callback_outbox
+        SET delivery_status = 'SENT', updated_at = #{now}
+        WHERE id = #{id}
+    </update>
+
+    <update id="markOutboxRetryFailed">
+        UPDATE iam_wf_callback_outbox
+        SET retry_count = #{retryCount},
+            next_retry_at = #{nextRetryAt},
+            delivery_status = #{deliveryStatus},
+            last_error = #{lastError},
+            updated_at = #{now}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

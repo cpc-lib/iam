@@ -4,16 +4,16 @@
 
     <insert id="insertOrganization">
         INSERT INTO iam_organization (
-            id, tenant_id, org_code, org_name, parent_id, materialized_path, depth,
+            id, tenant_id, org_code, org_name, parent_id, leader_user_id, materialized_path, depth,
             status, version, created_at, updated_at)
         VALUES (
-            #{id}, #{tenantId}, #{orgCode}, #{orgName}, #{parentId}, #{materializedPath}, #{depth},
+            #{id}, #{tenantId}, #{orgCode}, #{orgName}, #{parentId}, #{leaderUserId}, #{materializedPath}, #{depth},
             #{status}, #{version}, #{now}, #{now})
     </insert>
 
     <select id="findOrganizationById"
             resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$OrganizationRow">
-        SELECT id, tenant_id, org_code, org_name, parent_id, materialized_path, depth,
+        SELECT id, tenant_id, org_code, org_name, parent_id, leader_user_id, materialized_path, depth,
             status, version, created_at, updated_at
         FROM iam_organization
         WHERE tenant_id = #{tenantId} AND id = #{organizationId} AND delete_marker = 0
@@ -21,7 +21,7 @@
 
     <select id="findOrganizationByCode"
             resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$OrganizationRow">
-        SELECT id, tenant_id, org_code, org_name, parent_id, materialized_path, depth,
+        SELECT id, tenant_id, org_code, org_name, parent_id, leader_user_id, materialized_path, depth,
             status, version, created_at, updated_at
         FROM iam_organization
         WHERE tenant_id = #{tenantId} AND org_code = #{orgCode} AND delete_marker = 0
@@ -29,11 +29,25 @@
 
     <select id="findAllOrganizations"
             resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$OrganizationRow">
-        SELECT id, tenant_id, org_code, org_name, parent_id, materialized_path, depth,
+        SELECT id, tenant_id, org_code, org_name, parent_id, leader_user_id, materialized_path, depth,
             status, version, created_at, updated_at
         FROM iam_organization
         WHERE tenant_id = #{tenantId} AND delete_marker = 0
         ORDER BY depth ASC, org_code ASC
+    </select>
+
+    <select id="findOrganizationsByIds"
+            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$OrganizationRow">
+        SELECT id, tenant_id, org_code, org_name, parent_id, leader_user_id, materialized_path, depth,
+            status, version, created_at, updated_at
+        FROM iam_organization
+        WHERE tenant_id = #{tenantId}
+          AND delete_marker = 0
+          AND id IN
+          <foreach collection="organizationIds" item="orgId" open="(" separator="," close=")">
+              #{orgId}
+          </foreach>
+        ORDER BY depth DESC
     </select>
 
     <update id="updateOrganization">
@@ -41,12 +55,23 @@
         SET org_code = #{orgCode},
             org_name = #{orgName},
             parent_id = #{parentId},
+            leader_user_id = #{leaderUserId},
             materialized_path = #{materializedPath},
             depth = #{depth},
             version = version + 1,
             updated_at = #{now}
         WHERE tenant_id = #{tenantId} AND id = #{id} AND version = #{expectedVersion} AND delete_marker = 0
     </update>
+
+    <select id="findActiveTeamMemberUserIds" resultType="java.lang.Long">
+        SELECT user_id
+        FROM iam_team_member
+        WHERE tenant_id = #{tenantId}
+          AND team_id = #{teamId}
+          AND membership_status = 'ACTIVE'
+          AND active_slot = 1
+        ORDER BY joined_at ASC, id ASC
+    </select>
 
     <update id="updateOrganizationStatus">
         UPDATE iam_organization
@@ -68,24 +93,6 @@
         SELECT COUNT(*)
         FROM iam_organization
         WHERE tenant_id = #{tenantId} AND parent_id = #{parentId} AND delete_marker = 0
-    </select>
-
-    <select id="countDepartmentMembers" resultType="int">
-        SELECT COUNT(*)
-        FROM iam_user
-        WHERE tenant_id = #{tenantId} AND department_id = #{departmentId} AND delete_marker = 0
-    </select>
-
-    <select id="findDepartmentMembers"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$DepartmentMemberRow">
-        SELECT u.id AS userId, u.tenant_id AS tenantId, u.username, u.display_name AS displayName,
-               u.email, u.phone, u.status, u.department_id AS departmentId,
-               u.position_id AS positionId, p.position_name AS positionName,
-               u.created_at AS joinedAt
-        FROM iam_user u
-        LEFT JOIN iam_position p ON p.tenant_id = u.tenant_id AND p.id = u.position_id AND p.delete_marker = 0
-        WHERE u.tenant_id = #{tenantId} AND u.department_id = #{departmentId} AND u.delete_marker = 0
-        ORDER BY u.id ASC
     </select>
 
     <insert id="insertPosition">

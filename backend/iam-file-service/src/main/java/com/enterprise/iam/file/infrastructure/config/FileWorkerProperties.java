@@ -197,7 +197,7 @@ public final class FileWorkerProperties {
         private int batchSize = 100;
         private long defaultRetentionDays = 30;
         private String storage = "noop";
-        private Minio minio = new Minio();
+        private S3 s3 = new S3();
 
         public boolean isEnabled() {
             return enabled;
@@ -239,21 +239,23 @@ public final class FileWorkerProperties {
             this.storage = storage;
         }
 
-        public Minio getMinio() {
-            return minio;
+        public S3 getS3() {
+            return s3;
         }
 
-        public void setMinio(Minio minio) {
-            this.minio = minio;
+        public void setS3(S3 s3) {
+            this.s3 = s3;
         }
     }
 
-    /** Connection material for {@code iam.file.purge.storage=minio} (D-18). */
-    public static final class Minio {
+    /** Connection material for {@code iam.file.purge.storage=rustfs|s3} (DEF-015). */
+    public static final class S3 {
 
         private String endpoint = "";
+        private String region = "us-east-1";
         private String accessKey = "";
         private String secretKey = "";
+        private boolean pathStyleAccess = true;
 
         public String getEndpoint() {
             return endpoint;
@@ -261,6 +263,14 @@ public final class FileWorkerProperties {
 
         public void setEndpoint(String endpoint) {
             this.endpoint = endpoint;
+        }
+
+        public String getRegion() {
+            return region;
+        }
+
+        public void setRegion(String region) {
+            this.region = region;
         }
 
         public String getAccessKey() {
@@ -277,6 +287,14 @@ public final class FileWorkerProperties {
 
         public void setSecretKey(String secretKey) {
             this.secretKey = secretKey;
+        }
+
+        public boolean isPathStyleAccess() {
+            return pathStyleAccess;
+        }
+
+        public void setPathStyleAccess(boolean pathStyleAccess) {
+            this.pathStyleAccess = pathStyleAccess;
         }
     }
 }

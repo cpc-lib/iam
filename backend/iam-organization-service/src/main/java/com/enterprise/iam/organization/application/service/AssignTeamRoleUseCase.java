@@ -84,4 +84,36 @@ public final class AssignTeamRoleUseCase {
         teamMemberRoleRepository.save(assignment);
         return new AssignTeamRoleResult(teamMemberRoleId, TeamMemberRoleStatus.ACTIVE, 0);
     }
+
+    /**
+     * Grants a team role upon approval workflow completion (invoked internally by iam-identity-service, DEF-004).
+     */
+    public AssignTeamRoleResult assignByApproval(long tenantId, long userId, long teamRoleId, int durationHours) {
+        var role = teamRoleRepository.findById(tenantId, teamRoleId)
+                .orElseThrow(() -> new IllegalArgumentException("team role not found: " + teamRoleId));
+        if (role.status() != TeamRoleStatus.ACTIVE) {
+            throw new IllegalStateException("team role is not active");
+        }
+        long teamId = role.teamId();
+        var existing = teamMemberRoleRepository.findActive(tenantId, teamId, userId, teamRoleId);
+        if (existing.isPresent()) {
+            return new AssignTeamRoleResult(
+                    existing.get().id(), existing.get().status(), existing.get().version());
+        }
+        Instant now = clock.instant();
+        Instant expireTime = now.plus(java.time.Duration.ofHours(durationHours <= 0 ? 168 : durationHours));
+        long teamMemberRoleId = idGenerator.nextId();
+        TeamMemberRole assignment = new TeamMemberRole(
+                teamMemberRoleId,
+                tenantId,
+                teamId,
+                userId,
+                teamRoleId,
+                TeamMemberRoleStatus.ACTIVE,
+                now,
+                expireTime,
+                0);
+        teamMemberRoleRepository.save(assignment);
+        return new AssignTeamRoleResult(teamMemberRoleId, TeamMemberRoleStatus.ACTIVE, 0);
+    }
 }

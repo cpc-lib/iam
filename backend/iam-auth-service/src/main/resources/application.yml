@@ -60,12 +60,13 @@ iam:
       # Key-material source for session issuance; only "local" (configured PEM/secret) is built in.
       provider: ${IAM_AUTH_CRYPTO_PROVIDER:local}
       # PKCS#8 EC P-256 private key for ES256 access-token signing (inline PEM or file path).
-      # PEM may be a single line with \n escapes. Required when session-issuance is enabled.
-      access-token-private-key-pem: ${IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PEM:-----BEGIN PRIVATE KEY-----\nMEECAQAwEwYHKoZIzj0CAQYIKoZIzj0DAQcEJzAlAgEBBCC3UJTpznY/8SSlyKsnDUb++hb4rYMfUhwkXBvnnUzJqA==\n-----END PRIVATE KEY-----}
+      # Fail-Closed (DEF-003): intentionally empty by default; inject via environment or use profile=dev.
+      access-token-private-key-pem: ${IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PEM:}
       access-token-private-key-path: ${IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PATH:}
       access-token-kid: ${IAM_AUTH_CRYPTO_ACCESS_TOKEN_KID:auth-key-1}
       # HMAC-SHA256 secret for refresh-token hashing (base64 or plain, >= 32 bytes).
-      refresh-token-hmac-secret: ${IAM_AUTH_CRYPTO_REFRESH_TOKEN_HMAC_SECRET:my0B0ntBsG9HvQdJx6c1Go9DDJiDu3X7fbRr3Juu44k=}
+      # Fail-Closed (DEF-003): intentionally empty by default; inject via environment or use profile=dev.
+      refresh-token-hmac-secret: ${IAM_AUTH_CRYPTO_REFRESH_TOKEN_HMAC_SECRET:}
   mq:
     enabled: ${IAM_MQ_ENABLED:false}
     host: ${IAM_MQ_HOST:rabbitmq}
@@ -83,10 +84,10 @@ iam:
       lease-duration: ${IAM_OUTBOX_LEASE_DURATION:30s}
       initial-backoff: ${IAM_OUTBOX_INITIAL_BACKOFF:1s}
       maximum-backoff: ${IAM_OUTBOX_MAXIMUM_BACKOFF:5m}
-  # SPEC47 D-4锛歭ogout銆佹敼瀵嗕笌鏃犵瀵嗗搷搴旂殑浜や粯纭寮哄埗 Idempotency-Key銆?
-  # login 涓?refresh 鍒绘剰涓嶇撼鍏ワ紙瑙?openapi-code-phase-01 鐨?
-  # x-iam-idempotency-policy / x-iam-retry-semantics锛夛細瀵嗛挜绫昏璇佸皾璇曚笉鍙噸鏀撅紝
-  # 閲嶈瘯蹇呴』閲嶆柊鏍￠獙鍑嵁/鍒锋柊浠ょ墝锛岃€岄潪杩斿洖缂撳瓨鍝嶅簲銆?
+  # SPEC47 D-4：logout、改密与无秘密响应的交付确认强制 Idempotency-Key。
+  # login 与 refresh 刻意不纳入（见 openapi-code-phase-01 的
+  # x-iam-idempotency-policy / x-iam-retry-semantics）：密钥类认证尝试不可重放，
+  # 重试必须重新校验凭据/刷新令牌，而非返回缓存响应。
   idempotency:
     enabled: ${IAM_IDEMPOTENCY_ENABLED:false}
     paths:
@@ -100,6 +101,10 @@ iam:
       audience: iam-auth-service
       protected-paths:
         - /api/v1/auth/password/change
+        - /api/v1/auth/logout
+        - /api/v1/auth/login-deliveries/**
+        - /admin/v1/sessions
+        - /admin/v1/sessions/**
       maximum-ttl: 30s
       clock-skew: 5s
       jwks-cache-ttl: 5m

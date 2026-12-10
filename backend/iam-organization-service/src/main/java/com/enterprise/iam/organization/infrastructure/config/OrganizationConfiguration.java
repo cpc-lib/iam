@@ -1,5 +1,6 @@
 package com.enterprise.iam.organization.infrastructure.config;
 
+import com.enterprise.iam.organization.application.port.out.DepartmentMemberDirectoryPort;
 import com.enterprise.iam.organization.application.port.out.OrganizationRepository;
 import com.enterprise.iam.organization.application.port.out.PositionRepository;
 import com.enterprise.iam.organization.application.port.out.PositiveIdGenerator;
@@ -19,6 +20,7 @@ import com.enterprise.iam.organization.application.service.DisablePositionUseCas
 import com.enterprise.iam.organization.application.service.EnableOrganizationUseCase;
 import com.enterprise.iam.organization.application.service.EnablePositionUseCase;
 import com.enterprise.iam.organization.application.service.GetOrganizationDetailUseCase;
+import com.enterprise.iam.organization.application.service.GetOrganizationLeaderChainUseCase;
 import com.enterprise.iam.organization.application.service.GetOrganizationTreeUseCase;
 import com.enterprise.iam.organization.application.service.GetPositionDetailUseCase;
 import com.enterprise.iam.organization.application.service.ListOrganizationMembersUseCase;
@@ -27,6 +29,7 @@ import com.enterprise.iam.organization.application.service.MoveTeamUseCase;
 import com.enterprise.iam.organization.application.service.RemoveTeamMemberUseCase;
 import com.enterprise.iam.organization.application.service.UpdateOrganizationUseCase;
 import com.enterprise.iam.organization.application.service.UpdatePositionUseCase;
+import com.enterprise.iam.organization.infrastructure.client.HttpIdentityDepartmentMemberAdapter;
 import com.enterprise.iam.organization.infrastructure.persistence.JdbcOrganizationRepository;
 import com.enterprise.iam.organization.infrastructure.persistence.JdbcPositionRepository;
 import com.enterprise.iam.organization.infrastructure.persistence.JdbcTeamMemberRepository;
@@ -36,9 +39,11 @@ import com.enterprise.iam.organization.infrastructure.persistence.JdbcTeamRoleRe
 import com.enterprise.iam.organization.infrastructure.persistence.TimeOrderedPositiveIdGenerator;
 import com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper;
 import com.enterprise.iam.organization.interfaces.rest.DepartmentController;
+import com.enterprise.iam.organization.interfaces.rest.InternalOrganizationController;
 import com.enterprise.iam.organization.interfaces.rest.OrganizationController;
 import com.enterprise.iam.organization.interfaces.rest.PositionController;
 import com.enterprise.iam.organization.interfaces.rest.TeamController;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -63,8 +68,18 @@ public class OrganizationConfiguration {
     }
 
     @Bean
-    public OrganizationRepository organizationRepository(OrganizationPersistenceMapper mapper) {
-        return new JdbcOrganizationRepository(mapper);
+    public DepartmentMemberDirectoryPort departmentMemberDirectoryPort(
+            @Value("${iam.identity.base-url:http://localhost:8082}") String identityBaseUrl,
+            ObjectMapper objectMapper,
+            PositionRepository positionRepository) {
+        return new HttpIdentityDepartmentMemberAdapter(identityBaseUrl, objectMapper, positionRepository);
+    }
+
+    @Bean
+    public OrganizationRepository organizationRepository(
+            OrganizationPersistenceMapper mapper,
+            DepartmentMemberDirectoryPort departmentMemberDirectoryPort) {
+        return new JdbcOrganizationRepository(mapper, departmentMemberDirectoryPort);
     }
 
     @Bean
@@ -108,6 +123,11 @@ public class OrganizationConfiguration {
     @Bean
     public GetOrganizationDetailUseCase getOrganizationDetailUseCase(OrganizationRepository organizationRepository) {
         return new GetOrganizationDetailUseCase(organizationRepository);
+    }
+
+    @Bean
+    public GetOrganizationLeaderChainUseCase getOrganizationLeaderChainUseCase(OrganizationRepository organizationRepository) {
+        return new GetOrganizationLeaderChainUseCase(organizationRepository);
     }
 
     @Bean
@@ -293,5 +313,12 @@ public class OrganizationConfiguration {
                 removeTeamMemberUseCase,
                 createTeamRoleUseCase,
                 assignTeamRoleUseCase);
+    }
+
+    @Bean
+    public InternalOrganizationController internalOrganizationController(
+            GetOrganizationLeaderChainUseCase getOrganizationLeaderChainUseCase,
+            AssignTeamRoleUseCase assignTeamRoleUseCase) {
+        return new InternalOrganizationController(getOrganizationLeaderChainUseCase, assignTeamRoleUseCase);
     }
 }

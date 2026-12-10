@@ -1,0 +1,71 @@
+package com.enterprise.iam.security.delegation;
+
+import com.enterprise.iam.common.security.delegation.TrustedRequestContext;
+import jakarta.servlet.http.HttpServletRequest;
+
+import java.util.Optional;
+
+/**
+ * Resolves tenant and subject identifiers from the gateway-signed {@link TrustedRequestContext}
+ * whenever delegation authentication is active, rejecting client-supplied mismatches to prevent
+ * cross-tenant or cross-user IDOR spoofing (DEF-002).
+ */
+public final class TrustedRequestContextResolver {
+
+    private TrustedRequestContextResolver() {
+    }
+
+    public static Optional<TrustedRequestContext> current(HttpServletRequest request) {
+        if (request == null) {
+            return Optional.empty();
+        }
+        Object attr = request.getAttribute(TrustedDelegationFilter.TRUSTED_CONTEXT_ATTRIBUTE);
+        if (attr instanceof TrustedRequestContext ctx) {
+            return Optional.of(ctx);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * When a verified {@link TrustedRequestContext} is present, enforces its {@code tenantId}
+     * and rejects any conflicting client-supplied value. Only falls back to {@code clientTenantId}
+     * when delegation is disabled (local dev / unit tests).
+     */
+    public static long resolveTenantId(HttpServletRequest request, Long clientTenantId) {
+        Optional<TrustedRequestContext> trusted = current(request);
+        if (trusted.isPresent()) {
+            long trustedTenantId = trusted.get().tenantId();
+            if (clientTenantId != null && clientTenantId != trustedTenantId) {
+                throw new TrustedContextViolationException(
+                        "IAM_TENANT_CONTEXT_MISMATCH",
+                        "Client tenantId does not match verified delegation context");
+            }
+            return trustedTenantId;
+        }
+        if (clientTenantId == null || clientTenantId <= 0) {
+            throw new IllegalArgumentException("tenantId must be positive");
+        }
+        return clientTenantId;
+    }
+
+    /**
+     * When a verified {@link TrustedRequestContext} is present, enforces its {@code subjectId}
+     * and rejects any conflicting client-supplied actor/operator userId.
+     */
+    public static long resolveSubjectId(HttpServletRequest request, Long clientSubjectId) {
+        Optional<TrustedRequestContext> trusted = current(request);
+        if (trusted.isPresent()) {
+            long trustedSubjectId = trusted.get().subjectId();
+            if (clientSubjectId != null && clientSubjectId != trustedSubjectId) {
+                throw new TrustedContextViolationException(
+                        "IAM_SUBJECT_CONTEXT_MISMATCH",
+                        "Client operator/user id does not match verified delegation context");
+            }
+            return trustedSubjectId;
+        }
+        if (clientSubjectId == null || clientSubjectId <= 0) {
+            throw new IllegalArgumentException("userId must be positive");
+        }
+        return clientSubjectId;
+    }
+}

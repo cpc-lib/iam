@@ -143,4 +143,10 @@ public class AuthHttpConfiguration {
             com.enterprise.iam.auth.application.service.SessionQueryUseCase sessionQueryUseCase) {
         return new com.enterprise.iam.auth.interfaces.http.AdminSessionController(sessionQueryUseCase);
     }
+
+    @Bean
+    public com.enterprise.iam.auth.interfaces.http.InternalAuthSessionController internalAuthSessionController(
+            com.enterprise.iam.auth.application.service.SessionQueryUseCase sessionQueryUseCase) {
+        return new com.enterprise.iam.auth.interfaces.http.InternalAuthSessionController(sessionQueryUseCase);
+    }
 }

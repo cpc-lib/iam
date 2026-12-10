@@ -135,7 +135,14 @@ export interface SodConflictEvaluateResult {
 // ---------- V2.0: 权限申请与审批工作流 ----------
 
 export type ApprovalRequestType = 'ROLE_ASSIGN' | 'TEAM_ROLE_ASSIGN' | 'RESOURCE_SHARE'
-export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+export type ApprovalStatus =
+  | 'PENDING'
+  | 'IN_PROGRESS'
+  | 'RETURNED_FOR_REVISION'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'CANCELLED'
+  | 'GRANT_BLOCKED_SOD'
 
 export interface PermissionApprovalRequestItem {
   id: string
@@ -147,6 +154,9 @@ export interface PermissionApprovalRequestItem {
   justification: string
   durationHours: number
   status: ApprovalStatus
+  processInstanceId?: string | null
+  workflowKey?: string | null
+  workflowVersion?: number | null
   approverUserId?: string | null
   decisionComment?: string | null
   decidedAt?: string | null

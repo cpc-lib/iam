@@ -1,0 +1,9 @@
+# Production Fail-Closed security defaults for iam-gateway (DEF-001).
+# Activate with: SPRING_PROFILES_ACTIVE=prod
+iam:
+  gateway:
+    access-authentication:
+      enabled: true
+      jwks-allow-http: false
+    delegation:
+      enabled: true

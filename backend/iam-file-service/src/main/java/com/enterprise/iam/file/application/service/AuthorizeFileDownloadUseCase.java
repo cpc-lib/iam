@@ -4,7 +4,10 @@ import com.enterprise.iam.file.application.command.FileAccessCommand;
 import com.enterprise.iam.file.application.exception.FileLockedException;
 import com.enterprise.iam.file.application.exception.ResourceNotFoundException;
 import com.enterprise.iam.file.application.model.FileAccessResult;
+import com.enterprise.iam.file.application.model.FileObject;
+import com.enterprise.iam.file.application.port.out.FileObjectRepository;
 import com.enterprise.iam.file.application.port.out.FileRepository;
+import com.enterprise.iam.file.application.port.out.ObjectUrlSignerPort;
 import com.enterprise.iam.file.application.port.out.PositiveIdGenerator;
 import com.enterprise.iam.file.domain.model.FileAccessMode;
 import com.enterprise.iam.file.domain.model.FileScanStatus;
@@ -21,16 +24,37 @@ public class AuthorizeFileDownloadUseCase {
     static final String DOWNLOAD_BASE = "https://storage.local/download";
 
     private final FileRepository fileRepository;
+    private final FileObjectRepository fileObjectRepository;
     private final PositiveIdGenerator idGenerator;
     private final Clock clock;
+    private final ObjectUrlSignerPort urlSigner;
 
     public AuthorizeFileDownloadUseCase(
             FileRepository fileRepository,
             PositiveIdGenerator idGenerator,
             Clock clock) {
+        this(fileRepository, idGenerator, clock, DOWNLOAD_BASE);
+    }
+
+    public AuthorizeFileDownloadUseCase(
+            FileRepository fileRepository,
+            PositiveIdGenerator idGenerator,
+            Clock clock,
+            String downloadBaseUrl) {
+        this(fileRepository, null, idGenerator, clock, staticFallbackSigner(downloadBaseUrl));
+    }
+
+    public AuthorizeFileDownloadUseCase(
+            FileRepository fileRepository,
+            FileObjectRepository fileObjectRepository,
+            PositiveIdGenerator idGenerator,
+            Clock clock,
+            ObjectUrlSignerPort urlSigner) {
         this.fileRepository = Objects.requireNonNull(fileRepository);
+        this.fileObjectRepository = fileObjectRepository;
         this.idGenerator = Objects.requireNonNull(idGenerator);
         this.clock = Objects.requireNonNull(clock);
+        this.urlSigner = Objects.requireNonNull(urlSigner, "urlSigner must not be null");
     }
 
     public FileAccessResult execute(FileAccessCommand command) {
@@ -50,8 +74,15 @@ public class AuthorizeFileDownloadUseCase {
         FileAccessMode mode = resolveMode(command, defaultMode);
         Instant expiresAt = clock.instant().plus(ttl);
         long auditId = idGenerator.nextId();
-        String accessUrl = DOWNLOAD_BASE + "/" + command.fileId() + "?audit=" + auditId
-                + "&mode=" + mode.name();
+        FileObject object = fileObjectRepository == null
+                ? null
+                : fileObjectRepository.findById(file.objectId()).orElse(null);
+        String bucketName = object != null ? object.bucketName() : CreateFileUploadSessionUseCase.BUCKET_NAME;
+        String objectKey = object != null
+                ? object.objectKey()
+                : command.tenantId() + "/" + file.objectId() + "/" + file.fileName();
+        String accessUrl = urlSigner.signObjectDownloadUrl(
+                bucketName, objectKey, command.fileId(), auditId, mode, ttl);
         return new FileAccessResult(mode, accessUrl, expiresAt, auditId);
     }
 
@@ -61,5 +92,24 @@ public class AuthorizeFileDownloadUseCase {
             return defaultMode;
         }
         return command.requestedMode();
+    }
+
+    private static ObjectUrlSignerPort staticFallbackSigner(String downloadBaseUrl) {
+        String normalizedBase = (downloadBaseUrl == null || downloadBaseUrl.isBlank())
+                ? DOWNLOAD_BASE
+                : downloadBaseUrl.trim().replaceAll("/+$", "");
+        return new ObjectUrlSignerPort() {
+            @Override
+            public String signPartUploadUrl(
+                    String bucketName, String objectKey, long uploadId, int partNumber, Duration ttl) {
+                throw new UnsupportedOperationException("upload signing not configured");
+            }
+
+            @Override
+            public String signObjectDownloadUrl(
+                    String bucketName, String objectKey, long fileId, long auditId, FileAccessMode mode, Duration ttl) {
+                return normalizedBase + "/" + fileId + "?audit=" + auditId + "&mode=" + mode.name();
+            }
+        };
     }
 }

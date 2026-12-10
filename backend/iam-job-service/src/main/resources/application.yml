@@ -29,6 +29,22 @@ mybatis-plus:
 iam:
   job:
     enabled: ${IAM_JOB_ENABLED:true}
+  security:
+    delegation:
+      enabled: ${IAM_DELEGATION_ENABLED:false}
+      issuer: iam-gateway
+      audience: iam-job-service
+      protected-paths:
+        - /admin/v1/jobs
+        - /admin/v1/jobs/**
+      maximum-ttl: 30s
+      clock-skew: 5s
+      jwks-cache-ttl: 5m
+      unknown-key-ttl: 30s
+      unknown-key-refresh-minimum-interval: 5s
+      jwks-uri: ${IAM_DELEGATION_JWKS_URI:}
+      jwks-allowed-hosts: ${IAM_DELEGATION_JWKS_ALLOWED_HOSTS:}
+      jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}
 
 server:
   port: ${SERVER_PORT:8088}

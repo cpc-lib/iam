@@ -8,6 +8,7 @@ public record DepartmentNodeDto(
         String orgCode,
         String orgName,
         Long parentId,
+        Long leaderUserId,
         String materializedPath,
         int depth,
         String status,

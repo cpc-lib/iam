@@ -1,6 +1,7 @@
 package com.enterprise.iam.identity.application.service;
 
 import com.enterprise.iam.identity.application.port.out.UserRepository;
+import com.enterprise.iam.identity.application.port.out.UserSessionRevocationPort;
 import com.enterprise.iam.identity.domain.model.User;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 
@@ -11,10 +12,18 @@ import java.util.UUID;
 public class ResetUserPasswordUseCase {
 
     private final UserRepository userRepository;
+    private final UserSessionRevocationPort sessionRevocationPort;
     private final Argon2PasswordEncoder passwordEncoder;
 
     public ResetUserPasswordUseCase(UserRepository userRepository) {
+        this(userRepository, null);
+    }
+
+    public ResetUserPasswordUseCase(
+            UserRepository userRepository,
+            UserSessionRevocationPort sessionRevocationPort) {
         this.userRepository = Objects.requireNonNull(userRepository, "userRepository must not be null");
+        this.sessionRevocationPort = sessionRevocationPort;
         this.passwordEncoder = new Argon2PasswordEncoder(16, 32, 1, 19456, 2);
     }
 
@@ -79,6 +88,9 @@ public class ResetUserPasswordUseCase {
         String passwordPhc = passwordEncoder.encode(normalized);
 
         userRepository.resetPassword(effectiveTenantId, targetUserId, passwordPhc);
+        if (sessionRevocationPort != null) {
+            sessionRevocationPort.kickUserSessions(effectiveTenantId, targetUserId);
+        }
 
         return new ResetPasswordResult(targetUserId, effectiveTenantId, finalPassword, isTemporary);
     }

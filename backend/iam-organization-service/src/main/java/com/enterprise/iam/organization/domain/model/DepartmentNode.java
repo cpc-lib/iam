@@ -11,6 +11,7 @@ public final class DepartmentNode {
     private final String orgCode;
     private final String orgName;
     private final Long parentId;
+    private final Long leaderUserId;
     private final String materializedPath;
     private final int depth;
     private final OrganizationStatus status;
@@ -33,11 +34,29 @@ public final class DepartmentNode {
             int memberCount,
             Instant createdAt,
             Instant updatedAt) {
+        this(id, tenantId, orgCode, orgName, parentId, null, materializedPath, depth, status, version, memberCount, createdAt, updatedAt);
+    }
+
+    public DepartmentNode(
+            long id,
+            long tenantId,
+            String orgCode,
+            String orgName,
+            Long parentId,
+            Long leaderUserId,
+            String materializedPath,
+            int depth,
+            OrganizationStatus status,
+            long version,
+            int memberCount,
+            Instant createdAt,
+            Instant updatedAt) {
         this.id = id;
         this.tenantId = tenantId;
         this.orgCode = orgCode;
         this.orgName = orgName;
         this.parentId = parentId;
+        this.leaderUserId = leaderUserId;
         this.materializedPath = materializedPath;
         this.depth = depth;
         this.status = status;
@@ -66,6 +85,10 @@ public final class DepartmentNode {
 
     public Long parentId() {
         return parentId;
+    }
+
+    public Long leaderUserId() {
+        return leaderUserId;
     }
 
     public String materializedPath() {

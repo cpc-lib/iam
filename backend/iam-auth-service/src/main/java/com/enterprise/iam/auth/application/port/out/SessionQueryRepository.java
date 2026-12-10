@@ -11,4 +11,10 @@ public interface SessionQueryRepository {
     long countSessions(long tenantId, Long userId, String status);
 
     boolean revokeSession(long tenantId, long sessionId, String reason);
+
+    int revokeUserSessions(long tenantId, long userId, String reason);
+
+    int revokeTenantSessions(long tenantId, String reason);
+
+    void upsertPasswordCredentialAndRevoke(long tenantId, long userId, String passwordPhc);
 }

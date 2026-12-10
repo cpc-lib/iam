@@ -25,6 +25,7 @@ public class GetOrganizationDetailUseCase {
                             org.orgCode(),
                             org.orgName(),
                             org.parentId(),
+                            org.leaderUserId(),
                             org.materializedPath(),
                             org.depth(),
                             org.status(),

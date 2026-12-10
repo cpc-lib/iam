@@ -1,0 +1,6 @@
+# Production Fail-Closed defaults (DEF-002)
+iam:
+  security:
+    delegation:
+      enabled: true
+      jwks-allow-http: false

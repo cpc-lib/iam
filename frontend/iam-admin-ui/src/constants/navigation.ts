@@ -88,6 +88,7 @@ export const NAVIGATION_SCHEMA: NavSchema = [
       { key: 'identity-roles', path: '/identity/roles', title: '角色管理', icon: 'safety' },
       { key: 'identity-menus', path: '/identity/menus', title: '菜单配置', icon: 'menu' },
       { key: 'identity-approvals', path: '/identity/approvals', title: '权限审批流', icon: 'audit' },
+      { key: 'workflow-models', path: '/workflow/models', title: '审批流程配置', icon: 'partition' },
     ],
   },
   {

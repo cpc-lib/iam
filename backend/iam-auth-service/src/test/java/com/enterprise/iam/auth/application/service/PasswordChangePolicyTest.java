@@ -41,9 +41,11 @@ class PasswordChangePolicyTest {
 
     @Test
     void rejectsBelowMinimumAndAboveMaximumWithoutTruncation() {
-        assertThatThrownBy(() -> policy.normalizeNewPassword("a".repeat(14).toCharArray()))
+        assertThatThrownBy(() -> policy.normalizeNewPassword(
+                "a".repeat(PasswordChangePolicy.MINIMUM_CODE_POINTS - 1).toCharArray()))
                 .isInstanceOf(PasswordPolicyViolationException.class);
-        assertThatThrownBy(() -> policy.normalizeNewPassword("a".repeat(129).toCharArray()))
+        assertThatThrownBy(() -> policy.normalizeNewPassword(
+                "a".repeat(PasswordChangePolicy.MAXIMUM_CODE_POINTS + 1).toCharArray()))
                 .isInstanceOf(PasswordPolicyViolationException.class);
     }
 }

@@ -17,7 +17,9 @@ public interface OrganizationRepository {
 
     List<Organization> findAll(long tenantId);
 
-    boolean update(
+    List<Organization> findByIds(long tenantId, List<Long> organizationIds);
+
+    default boolean update(
             long tenantId,
             long organizationId,
             String orgCode,
@@ -25,7 +27,22 @@ public interface OrganizationRepository {
             Long parentId,
             String materializedPath,
             int depth,
+            long expectedVersion) {
+        return update(tenantId, organizationId, orgCode, orgName, parentId, null, materializedPath, depth, expectedVersion);
+    }
+
+    boolean update(
+            long tenantId,
+            long organizationId,
+            String orgCode,
+            String orgName,
+            Long parentId,
+            Long leaderUserId,
+            String materializedPath,
+            int depth,
             long expectedVersion);
+
+    List<Long> findActiveTeamMemberUserIds(long tenantId, long teamId);
 
     boolean updateStatus(long tenantId, long organizationId, OrganizationStatus status, long expectedVersion);
 

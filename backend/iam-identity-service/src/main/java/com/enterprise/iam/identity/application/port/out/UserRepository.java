@@ -42,6 +42,14 @@ public interface UserRepository {
 
     List<User> listUsersByRoleId(Long tenantId, long roleId);
 
+    default List<User> listActiveUsersByPositionId(long tenantId, long positionId) {
+        return List.of();
+    }
+
+    default List<User> listActiveUsersByIds(long tenantId, List<Long> userIds) {
+        return List.of();
+    }
+
     boolean isTenantAdmin(long tenantId, long userId);
 
     void resetPassword(long tenantId, long userId, String passwordPhc);

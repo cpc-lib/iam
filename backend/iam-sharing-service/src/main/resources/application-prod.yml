@@ -1,0 +1,16 @@
+# Production Fail-Closed defaults (DEF-002)
+iam:
+  idempotency:
+    enabled: true
+  mq:
+    enabled: true
+  outbox:
+    relay:
+      enabled: true
+  security:
+    internal-token:
+      enabled: true
+      secret: ${IAM_INTERNAL_SERVICE_TOKEN:}
+    delegation:
+      enabled: true
+      jwks-allow-http: false

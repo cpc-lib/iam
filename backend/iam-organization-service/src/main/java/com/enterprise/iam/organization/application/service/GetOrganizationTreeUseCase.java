@@ -30,6 +30,7 @@ public class GetOrganizationTreeUseCase {
                     org.orgCode(),
                     org.orgName(),
                     org.parentId(),
+                    org.leaderUserId(),
                     org.materializedPath(),
                     org.depth(),
                     org.status(),

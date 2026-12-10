@@ -1,11 +1,11 @@
 package com.enterprise.iam.organization.infrastructure.persistence;
 
+import com.enterprise.iam.organization.application.port.out.DepartmentMemberDirectoryPort;
 import com.enterprise.iam.organization.application.port.out.OrganizationRepository;
 import com.enterprise.iam.organization.domain.model.DepartmentMember;
 import com.enterprise.iam.organization.domain.model.Organization;
 import com.enterprise.iam.organization.domain.model.OrganizationStatus;
 import com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper;
-import com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper.DepartmentMemberRow;
 import com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper.OrganizationRow;
 
 import java.time.Instant;
@@ -16,9 +16,17 @@ import java.util.Optional;
 public class JdbcOrganizationRepository implements OrganizationRepository {
 
     private final OrganizationPersistenceMapper mapper;
+    private final DepartmentMemberDirectoryPort memberDirectoryPort;
 
     public JdbcOrganizationRepository(OrganizationPersistenceMapper mapper) {
+        this(mapper, null);
+    }
+
+    public JdbcOrganizationRepository(
+            OrganizationPersistenceMapper mapper,
+            DepartmentMemberDirectoryPort memberDirectoryPort) {
         this.mapper = Objects.requireNonNull(mapper);
+        this.memberDirectoryPort = memberDirectoryPort;
     }
 
     @Override
@@ -29,6 +37,7 @@ public class JdbcOrganizationRepository implements OrganizationRepository {
                 organization.orgCode(),
                 organization.orgName(),
                 organization.parentId(),
+                organization.leaderUserId(),
                 organization.materializedPath(),
                 organization.depth(),
                 organization.status().name(),
@@ -60,12 +69,23 @@ public class JdbcOrganizationRepository implements OrganizationRepository {
     }
 
     @Override
+    public List<Organization> findByIds(long tenantId, List<Long> organizationIds) {
+        if (organizationIds == null || organizationIds.isEmpty()) {
+            return List.of();
+        }
+        return mapper.findOrganizationsByIds(tenantId, organizationIds).stream()
+                .map(JdbcOrganizationRepository::toDomain)
+                .toList();
+    }
+
+    @Override
     public boolean update(
             long tenantId,
             long organizationId,
             String orgCode,
             String orgName,
             Long parentId,
+            Long leaderUserId,
             String materializedPath,
             int depth,
             long expectedVersion) {
@@ -75,11 +95,17 @@ public class JdbcOrganizationRepository implements OrganizationRepository {
                 orgCode,
                 orgName,
                 parentId,
+                leaderUserId,
                 materializedPath,
                 depth,
                 expectedVersion,
                 Instant.now());
         return updated == 1;
+    }
+
+    @Override
+    public List<Long> findActiveTeamMemberUserIds(long tenantId, long teamId) {
+        return mapper.findActiveTeamMemberUserIds(tenantId, teamId);
     }
 
     @Override
@@ -105,9 +131,10 @@ public class JdbcOrganizationRepository implements OrganizationRepository {
 
     @Override
     public List<DepartmentMember> findMembers(long tenantId, long organizationId) {
-        return mapper.findDepartmentMembers(tenantId, organizationId).stream()
-                .map(this::toMemberDomain)
-                .toList();
+        if (memberDirectoryPort == null) {
+            return List.of();
+        }
+        return memberDirectoryPort.findMembers(tenantId, organizationId);
     }
 
     @Override
@@ -117,22 +144,10 @@ public class JdbcOrganizationRepository implements OrganizationRepository {
 
     @Override
     public int countMembers(long tenantId, long organizationId) {
-        return mapper.countDepartmentMembers(tenantId, organizationId);
-    }
-
-    private DepartmentMember toMemberDomain(DepartmentMemberRow row) {
-        return new DepartmentMember(
-                row.userId(),
-                row.tenantId(),
-                row.username(),
-                row.displayName(),
-                row.email(),
-                row.phone(),
-                row.status(),
-                row.departmentId(),
-                row.positionId(),
-                row.positionName(),
-                row.joinedAt());
+        if (memberDirectoryPort == null) {
+            return 0;
+        }
+        return memberDirectoryPort.countMembers(tenantId, organizationId);
     }
 
     private static Organization toDomain(OrganizationRow row) {
@@ -142,6 +157,7 @@ public class JdbcOrganizationRepository implements OrganizationRepository {
                 row.orgCode(),
                 row.orgName(),
                 row.parentId(),
+                row.leaderUserId(),
                 row.materializedPath(),
                 row.depth(),
                 OrganizationStatus.valueOf(row.status()),

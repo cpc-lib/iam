@@ -236,6 +236,41 @@ public interface AuthPersistenceMapper {
             @Param("reason") String reason,
             @Param("now") Instant now);
 
+    int revokeAllUserSessionsWithReason(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("reason") String reason,
+            @Param("now") Instant now);
+
+    int revokeAllUserRefreshTokensWithReason(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("reason") String reason,
+            @Param("now") Instant now);
+
+    int revokeAllTenantSessionsWithReason(
+            @Param("tenantId") long tenantId,
+            @Param("reason") String reason,
+            @Param("now") Instant now);
+
+    int revokeAllTenantRefreshTokensWithReason(
+            @Param("tenantId") long tenantId,
+            @Param("reason") String reason,
+            @Param("now") Instant now);
+
+    int upsertPasswordCredential(
+            @Param("id") long id,
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("passwordPhc") String passwordPhc,
+            @Param("now") Instant now);
+
+    int upsertUserSecurityState(
+            @Param("id") long id,
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("now") Instant now);
+
     record ActiveSessionRow(
             long id,
             long tenantId,

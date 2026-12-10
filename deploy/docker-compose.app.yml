@@ -1,0 +1,214 @@
+# ==============================================================================
+# Enterprise IAM & Dynamic Authorization Platform
+# 全栈应用层 Docker Compose 编排文件 (DEF-010 / DEF-015)
+# 覆盖：iam-gateway + 全部 9 大业务微服务 + iam-admin-ui 前端
+# 用法：先启动基础设施，再叠起全栈应用：
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.app.yml up -d
+# ==============================================================================
+
+name: enterprise-iam-app
+
+x-java-service-env: &java-common-env
+  SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+  DB_USERNAME: ${DB_USERNAME:-root}
+  DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+  IAM_REDIS_HOST: redis
+  IAM_REDIS_PORT: 6379
+  IAM_MQ_HOST: rabbitmq
+  IAM_MQ_PORT: 5672
+  IAM_MQ_USERNAME: ${RABBITMQ_USER:-guest}
+  IAM_MQ_PASSWORD: ${RABBITMQ_PASS:-guest}
+  IAM_AUTH_BASE_URL: http://iam-auth:8081
+  IAM_IDENTITY_BASE_URL: http://iam-identity:8082
+  IAM_ORGANIZATION_BASE_URL: http://iam-organization:8083
+  IAM_AUTHORIZATION_BASE_URL: http://iam-authorization:8084
+  IAM_SHARING_BASE_URL: http://iam-sharing:8085
+  IAM_FILE_BASE_URL: http://iam-file:8086
+  IAM_AUDIT_BASE_URL: http://iam-audit:8087
+  IAM_JOB_BASE_URL: http://iam-job:8088
+  IAM_WORKFLOW_BASE_URL: http://iam-workflow:8089
+  IAM_INTERNAL_SERVICE_TOKEN: ${IAM_INTERNAL_SERVICE_TOKEN:-dev-internal-service-token-change-in-prod}
+
+services:
+  iam-gateway:
+    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-gateway:${IAM_IMAGE_TAG:-latest}
+    container_name: iam-gateway
+    restart: unless-stopped
+    ports:
+      - "${IAM_GATEWAY_PORT:-8080}:8080"
+    environment:
+      <<: *java-common-env
+      IAM_AUTH_URI: http://iam-auth:8081
+      IAM_IDENTITY_URI: http://iam-identity:8082
+      IAM_ORGANIZATION_URI: http://iam-organization:8083
+      IAM_AUTHORIZATION_URI: http://iam-authorization:8084
+      IAM_SHARING_URI: http://iam-sharing:8085
+      IAM_FILE_URI: http://iam-file:8086
+      IAM_AUDIT_URI: http://iam-audit:8087
+      IAM_JOB_URI: http://iam-job:8088
+      IAM_WORKFLOW_URI: http://iam-workflow:8089
+      IAM_GATEWAY_CORS_ALLOWED_ORIGIN_PATTERNS: ${IAM_GATEWAY_CORS_ALLOWED_ORIGIN_PATTERNS:-http://localhost:*,http://127.0.0.1:*}
+    depends_on:
+      - iam-auth
+      - iam-identity
+      - iam-organization
+      - iam-authorization
+      - iam-sharing
+      - iam-file
+      - iam-audit
+      - iam-job
+      - iam-workflow
+    networks:
+      - iam-network
+
+  iam-auth:
+    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-auth-service:${IAM_IMAGE_TAG:-latest}
+    container_name: iam-auth
+    restart: unless-stopped
+    environment:
+      <<: *java-common-env
+      DB_URL: jdbc:mysql://mysql:3306/iam_auth?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - iam-network
+
+  iam-identity:
+    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-identity-service:${IAM_IMAGE_TAG:-latest}
+    container_name: iam-identity
+    restart: unless-stopped
+    environment:
+      <<: *java-common-env
+      DB_URL: jdbc:mysql://mysql:3306/iam_identity?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - iam-network
+
+  iam-organization:
+    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-organization-service:${IAM_IMAGE_TAG:-latest}
+    container_name: iam-organization
+    restart: unless-stopped
+    environment:
+      <<: *java-common-env
+      DB_URL: jdbc:mysql://mysql:3306/iam_organization?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - iam-network
+
+  iam-authorization:
+    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-authorization-service:${IAM_IMAGE_TAG:-latest}
+    container_name: iam-authorization
+    restart: unless-stopped
+    environment:
+      <<: *java-common-env
+      DB_URL: jdbc:mysql://mysql:3306/iam_authorization?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - iam-network
+
+  iam-sharing:
+    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-sharing-service:${IAM_IMAGE_TAG:-latest}
+    container_name: iam-sharing
+    restart: unless-stopped
+    environment:
+      <<: *java-common-env
+      DB_URL: jdbc:mysql://mysql:3306/iam_sharing?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - iam-network
+
+  iam-file:
+    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-file-service:${IAM_IMAGE_TAG:-latest}
+    container_name: iam-file
+    restart: unless-stopped
+    environment:
+      <<: *java-common-env
+      DB_URL: jdbc:mysql://mysql:3306/iam_file?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      IAM_FILE_PURGE_STORAGE: ${IAM_FILE_PURGE_STORAGE:-rustfs}
+      IAM_FILE_S3_ENDPOINT: http://rustfs:9000
+      IAM_FILE_S3_REGION: ${RUSTFS_REGION:-us-east-1}
+      IAM_FILE_S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
+      IAM_FILE_S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
+      IAM_FILE_S3_PATH_STYLE_ACCESS: "true"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    networks:
+      - iam-network
+
+  iam-audit:
+    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-audit-service:${IAM_IMAGE_TAG:-latest}
+    container_name: iam-audit
+    restart: unless-stopped
+    environment:
+      <<: *java-common-env
+      DB_URL: jdbc:mysql://mysql:3306/iam_audit?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - iam-network
+
+  iam-job:
+    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-job-service:${IAM_IMAGE_TAG:-latest}
+    container_name: iam-job
+    restart: unless-stopped
+    environment:
+      <<: *java-common-env
+      DB_URL: jdbc:mysql://mysql:3306/iam_job?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - iam-network
+
+  iam-workflow:
+    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-workflow-service:${IAM_IMAGE_TAG:-latest}
+    container_name: iam-workflow
+    restart: unless-stopped
+    environment:
+      <<: *java-common-env
+      DB_URL: jdbc:mysql://mysql:3306/iam_workflow?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      IAM_WORKFLOW_ENGINE: ${IAM_WORKFLOW_ENGINE:-flowable}
+      IAM_IDENTITY_URI: http://iam-identity:8082
+      IAM_ORGANIZATION_URI: http://iam-organization:8083
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - iam-network
+
+  iam-admin-ui:
+    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-admin-ui:${IAM_IMAGE_TAG:-latest}
+    container_name: iam-admin-ui
+    restart: unless-stopped
+    ports:
+      - "${IAM_UI_PORT:-3000}:80"
+    depends_on:
+      - iam-gateway
+    networks:
+      - iam-network
+
+networks:
+  iam-network:
+    name: iam-network
+    driver: bridge

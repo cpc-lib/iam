@@ -21,6 +21,20 @@ public class UpdateOrganizationUseCase {
             String orgName,
             Long parentId,
             long expectedVersion) {
+        return update(tenantId, organizationId, orgCode, orgName, parentId, null, expectedVersion);
+    }
+
+    public Organization update(
+            long tenantId,
+            long organizationId,
+            String orgCode,
+            String orgName,
+            Long parentId,
+            Long leaderUserId,
+            long expectedVersion) {
+        if (leaderUserId != null && leaderUserId <= 0) {
+            throw new IllegalArgumentException("leaderUserId must be positive when present");
+        }
         Organization existing = organizationRepository.findById(tenantId, organizationId)
                 .orElseThrow(() -> new IllegalArgumentException("organization not found"));
 
@@ -66,6 +80,7 @@ public class UpdateOrganizationUseCase {
                 orgCode,
                 orgName,
                 parentId,
+                leaderUserId,
                 materializedPath,
                 depth,
                 expectedVersion);

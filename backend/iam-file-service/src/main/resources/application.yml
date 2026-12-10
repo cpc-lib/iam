@@ -45,6 +45,9 @@ iam:
   file:
     enabled: ${IAM_FILE_ENABLED:true}
     node-id: ${IAM_FILE_NODE_ID:3}
+    storage:
+      public-endpoint: ${IAM_FILE_S3_PUBLIC_ENDPOINT:https://storage.local}
+      bucket-name: ${IAM_FILE_S3_BUCKET:iam-file-local}
     # In-process scan & lifecycle workers (SPEC 35). All workers fail-safe default off;
     # the scanner adapter defaults to the local deterministic policy.
     scan:
@@ -76,12 +79,14 @@ iam:
       enabled: ${IAM_FILE_PURGE_ENABLED:false}
       poll-interval: 10m
       default-retention-days: 30
-      # noop = DEV logging adapter (no real delete); minio = production MinIO/S3 delete (D-18).
+      # noop = DEV logging adapter (no real delete); rustfs/s3 = production RustFS/S3 delete (DEF-015).
       storage: ${IAM_FILE_PURGE_STORAGE:noop}
-      minio:
-        endpoint: ${IAM_FILE_PURGE_MINIO_ENDPOINT:}
-        access-key: ${IAM_FILE_PURGE_MINIO_ACCESS_KEY:}
-        secret-key: ${IAM_FILE_PURGE_MINIO_SECRET_KEY:}
+      s3:
+        endpoint: ${IAM_FILE_S3_ENDPOINT:${IAM_FILE_PURGE_S3_ENDPOINT:}}
+        region: ${IAM_FILE_S3_REGION:us-east-1}
+        access-key: ${IAM_FILE_S3_ACCESS_KEY:${IAM_FILE_PURGE_S3_ACCESS_KEY:}}
+        secret-key: ${IAM_FILE_S3_SECRET_KEY:${IAM_FILE_PURGE_S3_SECRET_KEY:}}
+        path-style-access: ${IAM_FILE_S3_PATH_STYLE_ACCESS:true}
   idempotency:
     enabled: ${IAM_IDEMPOTENCY_ENABLED:false}
     paths:
@@ -97,7 +102,10 @@ iam:
       issuer: iam-gateway
       audience: iam-file-service
       protected-paths:
+        - /api/v1/files
         - /api/v1/files/**
+        - /api/v1/file-uploads
+        - /api/v1/file-uploads/**
       maximum-ttl: 30s
       clock-skew: 5s
       jwks-cache-ttl: 5m

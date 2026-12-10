@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         classes = {FileApplication.class, FileIdempotencyEnforcementTest.ProbeEndpoints.class},
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
+                "iam.file.enabled=false",
                 "iam.idempotency.enabled=true",
                 "iam.idempotency.paths=/api/v1/file-uploads",
                 "management.endpoints.access.default=none",

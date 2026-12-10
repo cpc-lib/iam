@@ -15,6 +15,7 @@ public interface OrganizationPersistenceMapper {
             @Param("orgCode") String orgCode,
             @Param("orgName") String orgName,
             @Param("parentId") Long parentId,
+            @Param("leaderUserId") Long leaderUserId,
             @Param("materializedPath") String materializedPath,
             @Param("depth") int depth,
             @Param("status") String status,
@@ -32,16 +33,25 @@ public interface OrganizationPersistenceMapper {
     List<OrganizationRow> findAllOrganizations(
             @Param("tenantId") long tenantId);
 
+    List<OrganizationRow> findOrganizationsByIds(
+            @Param("tenantId") long tenantId,
+            @Param("organizationIds") List<Long> organizationIds);
+
     int updateOrganization(
             @Param("id") long id,
             @Param("tenantId") long tenantId,
             @Param("orgCode") String orgCode,
             @Param("orgName") String orgName,
             @Param("parentId") Long parentId,
+            @Param("leaderUserId") Long leaderUserId,
             @Param("materializedPath") String materializedPath,
             @Param("depth") int depth,
             @Param("expectedVersion") long expectedVersion,
             @Param("now") Instant now);
+
+    List<Long> findActiveTeamMemberUserIds(
+            @Param("tenantId") long tenantId,
+            @Param("teamId") long teamId);
 
     int updateOrganizationStatus(
             @Param("id") long id,
@@ -59,14 +69,6 @@ public interface OrganizationPersistenceMapper {
     int countChildOrganizations(
             @Param("tenantId") long tenantId,
             @Param("parentId") long parentId);
-
-    int countDepartmentMembers(
-            @Param("tenantId") long tenantId,
-            @Param("departmentId") long departmentId);
-
-    List<DepartmentMemberRow> findDepartmentMembers(
-            @Param("tenantId") long tenantId,
-            @Param("departmentId") long departmentId);
 
     int insertPosition(
             @Param("id") long id,
@@ -209,6 +211,7 @@ public interface OrganizationPersistenceMapper {
             String orgCode,
             String orgName,
             Long parentId,
+            Long leaderUserId,
             String materializedPath,
             int depth,
             String status,
@@ -229,20 +232,6 @@ public interface OrganizationPersistenceMapper {
             long version,
             Instant createdAt,
             Instant updatedAt) {
-    }
-
-    record DepartmentMemberRow(
-            long userId,
-            long tenantId,
-            String username,
-            String displayName,
-            String email,
-            String phone,
-            String status,
-            Long departmentId,
-            Long positionId,
-            String positionName,
-            Instant joinedAt) {
     }
 
     record TeamRow(

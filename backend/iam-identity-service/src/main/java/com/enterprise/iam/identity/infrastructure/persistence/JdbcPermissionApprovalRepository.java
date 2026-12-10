@@ -31,6 +31,9 @@ public final class JdbcPermissionApprovalRepository implements PermissionApprova
                 request.justification(),
                 request.durationHours(),
                 request.status().name(),
+                request.processInstanceId(),
+                request.workflowKey(),
+                request.workflowVersion(),
                 request.version(),
                 request.createdAt());
         if (rows != 1) {
@@ -69,6 +72,36 @@ public final class JdbcPermissionApprovalRepository implements PermissionApprova
                 decidedAt) == 1;
     }
 
+    @Override
+    public boolean updateWorkflowDecision(
+            long tenantId,
+            long id,
+            ApprovalStatus status,
+            Long approverUserId,
+            String comment,
+            Instant decidedAt) {
+        return mapper.updatePermissionApprovalWorkflowStatus(
+                tenantId,
+                id,
+                status.name(),
+                approverUserId,
+                comment,
+                decidedAt) == 1;
+    }
+
+    @Override
+    public boolean updateRevisionSubmission(
+            long tenantId,
+            long id,
+            String justification,
+            int durationHours) {
+        return mapper.updatePermissionApprovalRevision(
+                tenantId,
+                id,
+                justification,
+                durationHours) == 1;
+    }
+
     private static PermissionApprovalRequest toDomain(IdentityPersistenceMapper.PermissionApprovalRow row) {
         return new PermissionApprovalRequest(
                 row.id(),
@@ -80,6 +113,9 @@ public final class JdbcPermissionApprovalRepository implements PermissionApprova
                 row.justification(),
                 row.durationHours(),
                 ApprovalStatus.valueOf(row.status()),
+                row.processInstanceId(),
+                row.workflowKey(),
+                row.workflowVersion(),
                 row.approverUserId(),
                 row.decisionComment(),
                 row.decidedAt(),

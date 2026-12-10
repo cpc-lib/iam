@@ -31,7 +31,7 @@ try {
         $composeArgs += "--force-recreate"
     }
 
-    Write-Host "Starting all infrastructure services (MySQL, Redis, RabbitMQ, MinIO, Nacos, Seata)..." -ForegroundColor Yellow
+    Write-Host "Starting all infrastructure services (MySQL, Redis, RabbitMQ, RustFS, Nacos, Seata)..." -ForegroundColor Yellow
     docker compose @composeArgs
 
     Write-Host "`nContainers startup completed. Current status:" -ForegroundColor Green
@@ -42,12 +42,12 @@ try {
     Write-Host "  - Redis 7:           localhost:6379"
     Write-Host "  - RabbitMQ AMQP:     localhost:5672 (user: guest, pass: guest)"
     Write-Host "  - RabbitMQ Web UI:   http://localhost:15672"
-    Write-Host "  - MinIO API:         http://localhost:9000 (user: minioadmin, pass: minioadmin)"
-    Write-Host "  - MinIO Console:     http://localhost:9001"
+    Write-Host "  - RustFS S3 API:     http://localhost:9000 (accessKey: rustfsadmin, secretKey: rustfsadmin)"
+    Write-Host "  - RustFS Console:    http://localhost:9001"
     Write-Host "  - Nacos Console:     http://localhost:8848/nacos (user: nacos, pass: nacos)"
     Write-Host "  - Seata Server RPC:  localhost:8091"
     Write-Host "  - Seata Console:     http://localhost:7091"
-    Write-Host "`nAll 8 IAM microservice databases and Seata database are initialized and ready." -ForegroundColor Cyan
+    Write-Host "`nAll 9 IAM microservice databases and Seata database are initialized and ready." -ForegroundColor Cyan
 } finally {
     Pop-Location
 }

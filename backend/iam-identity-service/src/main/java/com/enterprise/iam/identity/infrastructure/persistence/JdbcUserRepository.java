@@ -2,6 +2,7 @@ package com.enterprise.iam.identity.infrastructure.persistence;
 
 import com.enterprise.iam.identity.application.port.out.PositiveIdGenerator;
 import com.enterprise.iam.identity.application.port.out.UserRepository;
+import com.enterprise.iam.identity.application.port.out.UserSessionRevocationPort;
 import com.enterprise.iam.identity.domain.model.User;
 import com.enterprise.iam.identity.domain.model.UserStatus;
 import com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper;
@@ -12,21 +13,29 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ThreadLocalRandom;
 
 public class JdbcUserRepository implements UserRepository {
 
     private final IdentityPersistenceMapper mapper;
     private final PositiveIdGenerator idGenerator;
+    private final UserSessionRevocationPort authCredentialPort;
     private final Argon2PasswordEncoder passwordEncoder;
 
     public JdbcUserRepository(IdentityPersistenceMapper mapper) {
-        this(mapper, null);
+        this(mapper, null, null);
     }
 
     public JdbcUserRepository(IdentityPersistenceMapper mapper, PositiveIdGenerator idGenerator) {
+        this(mapper, idGenerator, null);
+    }
+
+    public JdbcUserRepository(
+            IdentityPersistenceMapper mapper,
+            PositiveIdGenerator idGenerator,
+            UserSessionRevocationPort authCredentialPort) {
         this.mapper = Objects.requireNonNull(mapper, "mapper must not be null");
         this.idGenerator = idGenerator;
+        this.authCredentialPort = authCredentialPort;
         this.passwordEncoder = new Argon2PasswordEncoder(16, 32, 1, 19456, 2);
     }
 
@@ -121,6 +130,19 @@ public class JdbcUserRepository implements UserRepository {
     }
 
     @Override
+    public List<User> listActiveUsersByPositionId(long tenantId, long positionId) {
+        return mapper.selectActiveUsersByPositionId(tenantId, positionId);
+    }
+
+    @Override
+    public List<User> listActiveUsersByIds(long tenantId, List<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return List.of();
+        }
+        return mapper.selectActiveUsersByIds(tenantId, userIds);
+    }
+
+    @Override
     public boolean isTenantAdmin(long tenantId, long userId) {
         User user = mapper.selectUserById(tenantId, userId);
         if (user != null && "tenant_admin".equalsIgnoreCase(user.username())) {
@@ -135,20 +157,9 @@ public class JdbcUserRepository implements UserRepository {
 
     @Override
     public void resetPassword(long tenantId, long userId, String passwordPhc) {
-        Instant now = Instant.now();
-        long credentialId = nextId();
-        long securityStateId = nextId();
-        mapper.upsertPasswordCredential(credentialId, tenantId, userId, passwordPhc, now);
-        mapper.upsertUserSecurityState(securityStateId, tenantId, userId, now);
-        mapper.revokeAllUserSessions(tenantId, userId, now);
-        mapper.revokeAllUserRefreshTokens(tenantId, userId, now);
-    }
-
-    private long nextId() {
-        if (idGenerator != null) {
-            return idGenerator.nextId();
+        if (authCredentialPort != null) {
+            authCredentialPort.resetPasswordCredential(tenantId, userId, passwordPhc);
         }
-        return ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE);
     }
 
     @Override

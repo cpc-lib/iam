@@ -50,6 +50,41 @@ public final class JdbcSessionQueryRepository implements SessionQueryRepository 
         }));
     }
 
+    @Override
+    public int revokeUserSessions(long tenantId, long userId, String reason) {
+        Integer count = transaction.execute(status -> {
+            Instant now = Instant.now(clock);
+            int revoked = mapper.revokeAllUserSessionsWithReason(tenantId, userId, reason, now);
+            mapper.revokeAllUserRefreshTokensWithReason(tenantId, userId, reason, now);
+            return revoked;
+        });
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public int revokeTenantSessions(long tenantId, String reason) {
+        Integer count = transaction.execute(status -> {
+            Instant now = Instant.now(clock);
+            int revoked = mapper.revokeAllTenantSessionsWithReason(tenantId, reason, now);
+            mapper.revokeAllTenantRefreshTokensWithReason(tenantId, reason, now);
+            return revoked;
+        });
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public void upsertPasswordCredentialAndRevoke(long tenantId, long userId, String passwordPhc) {
+        transaction.executeWithoutResult(status -> {
+            Instant now = Instant.now(clock);
+            long credId = java.util.concurrent.ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE);
+            long stateId = java.util.concurrent.ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE);
+            mapper.upsertPasswordCredential(credId, tenantId, userId, passwordPhc, now);
+            mapper.upsertUserSecurityState(stateId, tenantId, userId, now);
+            mapper.revokeAllUserSessionsWithReason(tenantId, userId, "PASSWORD_RESET", now);
+            mapper.revokeAllUserRefreshTokensWithReason(tenantId, userId, "PASSWORD_RESET", now);
+        });
+    }
+
     private ActiveSession toDomain(ActiveSessionRow r) {
         return new ActiveSession(
                 r.id(),

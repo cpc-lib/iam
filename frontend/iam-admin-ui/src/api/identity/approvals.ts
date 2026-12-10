@@ -48,3 +48,25 @@ export async function rejectPermissionRequest(
   })
   return data
 }
+
+export async function resubmitApprovalRequest(
+  id: string,
+  input: { tenantId: string; applicantUserId: string; justification: string; durationHours?: number },
+  idempotencyKey = createIdempotencyKey(),
+): Promise<PermissionApprovalRequestItem> {
+  const { data } = await http.post<PermissionApprovalRequestItem>(`/api/v1/approvals/${id}/resubmit`, input, {
+    headers: { 'Idempotency-Key': idempotencyKey },
+  })
+  return data
+}
+
+export async function cancelApprovalRequest(
+  id: string,
+  input: { tenantId: string; applicantUserId: string; reason?: string },
+  idempotencyKey = createIdempotencyKey(),
+): Promise<PermissionApprovalRequestItem> {
+  const { data } = await http.post<PermissionApprovalRequestItem>(`/api/v1/approvals/${id}/cancel`, input, {
+    headers: { 'Idempotency-Key': idempotencyKey },
+  })
+  return data
+}

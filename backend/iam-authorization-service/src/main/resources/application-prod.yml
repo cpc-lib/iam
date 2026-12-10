@@ -1,0 +1,11 @@
+# Production Fail-Closed defaults for iam-authorization-service (DEF-002)
+iam:
+  idempotency:
+    enabled: true
+  security:
+    internal-token:
+      enabled: true
+      secret: ${IAM_INTERNAL_SERVICE_TOKEN:}
+    delegation:
+      enabled: true
+      jwks-allow-http: false

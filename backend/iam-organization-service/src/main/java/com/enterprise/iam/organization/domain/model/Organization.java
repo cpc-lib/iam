@@ -10,6 +10,7 @@ public final class Organization {
     private final String orgCode;
     private final String orgName;
     private final Long parentId;
+    private final Long leaderUserId;
     private final String materializedPath;
     private final int depth;
     private final OrganizationStatus status;
@@ -29,11 +30,30 @@ public final class Organization {
             long version,
             Instant createdAt,
             Instant updatedAt) {
+        this(id, tenantId, orgCode, orgName, parentId, null, materializedPath, depth, status, version, createdAt, updatedAt);
+    }
+
+    public Organization(
+            long id,
+            long tenantId,
+            String orgCode,
+            String orgName,
+            Long parentId,
+            Long leaderUserId,
+            String materializedPath,
+            int depth,
+            OrganizationStatus status,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {
         if (id <= 0 || tenantId <= 0) {
             throw new IllegalArgumentException("id and tenantId must be positive");
         }
         if (parentId != null && parentId <= 0) {
             throw new IllegalArgumentException("parentId must be positive when present");
+        }
+        if (leaderUserId != null && leaderUserId <= 0) {
+            throw new IllegalArgumentException("leaderUserId must be positive when present");
         }
         if (depth < 0 || depth > 32) {
             throw new IllegalArgumentException("depth must be 0..32");
@@ -43,6 +63,7 @@ public final class Organization {
         this.orgCode = Objects.requireNonNull(orgCode, "orgCode must not be null");
         this.orgName = Objects.requireNonNull(orgName, "orgName must not be null");
         this.parentId = parentId;
+        this.leaderUserId = leaderUserId;
         this.materializedPath = Objects.requireNonNull(materializedPath, "materializedPath must not be null");
         this.depth = depth;
         this.status = Objects.requireNonNull(status, "status must not be null");
@@ -69,6 +90,10 @@ public final class Organization {
 
     public Long parentId() {
         return parentId;
+    }
+
+    public Long leaderUserId() {
+        return leaderUserId;
     }
 
     public String materializedPath() {

@@ -76,6 +76,7 @@ public class DepartmentController {
                 request.orgCode(),
                 request.orgName(),
                 request.parentId(),
+                request.leaderUserId(),
                 traceId);
         var result = createOrganizationUseCase.create(command);
         var response = new EntityResponse(result.organizationId(), result.version(), result.status().name());
@@ -120,6 +121,7 @@ public class DepartmentController {
                 request.orgCode(),
                 request.orgName(),
                 request.parentId(),
+                request.leaderUserId(),
                 request.version());
         var response = new EntityResponse(updated.id(), updated.version(), updated.status().name());
         return ResponseEntity.ok(ApiResponse.ok(response, traceId));
@@ -180,6 +182,7 @@ public class DepartmentController {
                 node.orgCode(),
                 node.orgName(),
                 node.parentId(),
+                node.leaderUserId(),
                 node.materializedPath(),
                 node.depth(),
                 node.status().name(),

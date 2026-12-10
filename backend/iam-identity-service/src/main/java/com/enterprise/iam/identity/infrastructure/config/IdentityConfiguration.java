@@ -1,5 +1,6 @@
 package com.enterprise.iam.identity.infrastructure.config;
 
+import com.enterprise.iam.identity.application.port.out.ApprovalWorkflowClientPort;
 import com.enterprise.iam.identity.application.port.out.DictDataRepository;
 import com.enterprise.iam.identity.application.port.out.DictTypeRepository;
 import com.enterprise.iam.identity.application.port.out.MenuRepository;
@@ -10,6 +11,7 @@ import com.enterprise.iam.identity.application.port.out.RoleRepository;
 import com.enterprise.iam.identity.application.port.out.SodPolicyRepository;
 import com.enterprise.iam.identity.application.port.out.TeamRoleAssignmentPort;
 import com.enterprise.iam.identity.application.port.out.TenantRepository;
+import com.enterprise.iam.identity.application.port.out.UiSchemaRepository;
 import com.enterprise.iam.identity.application.port.out.UserRepository;
 import com.enterprise.iam.identity.application.port.out.UserRoleRepository;
 import com.enterprise.iam.identity.application.port.out.UserSessionRevocationPort;
@@ -43,6 +45,7 @@ import com.enterprise.iam.identity.application.service.ListTenantsUseCase;
 import com.enterprise.iam.identity.application.service.ListUsersUseCase;
 import com.enterprise.iam.identity.application.service.PermissionApprovalUseCase;
 import com.enterprise.iam.identity.application.service.PublishMenuUseCase;
+import com.enterprise.iam.identity.application.service.QueryAssigneeDirectoryUseCase;
 import com.enterprise.iam.identity.application.service.ReorderMenusUseCase;
 import com.enterprise.iam.identity.application.service.ResetUserPasswordUseCase;
 import com.enterprise.iam.identity.application.service.SodPolicyUseCase;
@@ -52,23 +55,27 @@ import com.enterprise.iam.identity.application.service.UpdateMenuUseCase;
 import com.enterprise.iam.identity.application.service.UpdateRoleMenusUseCase;
 import com.enterprise.iam.identity.application.service.UpdateTenantUseCase;
 import com.enterprise.iam.identity.application.service.UpdateUserUseCase;
+import com.enterprise.iam.identity.infrastructure.client.HttpApprovalWorkflowClientAdapter;
+import com.enterprise.iam.identity.infrastructure.client.HttpAuthSessionRevocationAdapter;
+import com.enterprise.iam.identity.infrastructure.client.HttpResourceShareExecutionAdapter;
+import com.enterprise.iam.identity.infrastructure.client.HttpTeamRoleAssignmentAdapter;
 import com.enterprise.iam.identity.infrastructure.persistence.JdbcDictDataRepository;
 import com.enterprise.iam.identity.infrastructure.persistence.JdbcDictTypeRepository;
 import com.enterprise.iam.identity.infrastructure.persistence.JdbcMenuRepository;
 import com.enterprise.iam.identity.infrastructure.persistence.JdbcPermissionApprovalRepository;
-import com.enterprise.iam.identity.infrastructure.persistence.JdbcResourceShareExecutionAdapter;
 import com.enterprise.iam.identity.infrastructure.persistence.JdbcRoleRepository;
 import com.enterprise.iam.identity.infrastructure.persistence.JdbcSodPolicyRepository;
-import com.enterprise.iam.identity.infrastructure.persistence.JdbcTeamRoleAssignmentAdapter;
 import com.enterprise.iam.identity.infrastructure.persistence.JdbcTenantRepository;
+import com.enterprise.iam.identity.infrastructure.persistence.JdbcUiSchemaRepository;
 import com.enterprise.iam.identity.infrastructure.persistence.JdbcUserRepository;
 import com.enterprise.iam.identity.infrastructure.persistence.JdbcUserRoleRepository;
-import com.enterprise.iam.identity.infrastructure.persistence.JdbcUserSessionRevocationAdapter;
 import com.enterprise.iam.identity.infrastructure.persistence.TimeOrderedPositiveIdGenerator;
 import com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper;
 import com.enterprise.iam.identity.interfaces.http.DictDataController;
 import com.enterprise.iam.identity.interfaces.http.DictTypeController;
+import com.enterprise.iam.identity.interfaces.http.InternalIdentityApprovalController;
 import com.enterprise.iam.identity.interfaces.http.MenuController;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.enterprise.iam.identity.interfaces.http.NavigationController;
 import com.enterprise.iam.identity.interfaces.http.PermissionApprovalController;
 import com.enterprise.iam.identity.interfaces.http.RoleController;
@@ -104,8 +111,11 @@ public class IdentityConfiguration {
     }
 
     @Bean
-    public UserRepository userRepository(IdentityPersistenceMapper mapper, PositiveIdGenerator positiveIdGenerator) {
-        return new JdbcUserRepository(mapper, positiveIdGenerator);
+    public UserRepository userRepository(
+            IdentityPersistenceMapper mapper,
+            PositiveIdGenerator positiveIdGenerator,
+            UserSessionRevocationPort userSessionRevocationPort) {
+        return new JdbcUserRepository(mapper, positiveIdGenerator, userSessionRevocationPort);
     }
 
     @Bean
@@ -134,24 +144,21 @@ public class IdentityConfiguration {
     }
 
     @Bean
-    public UserSessionRevocationPort userSessionRevocationPort(IdentityPersistenceMapper mapper) {
-        return new JdbcUserSessionRevocationAdapter(mapper);
+    public UserSessionRevocationPort userSessionRevocationPort(
+            @Value("${iam.auth.base-url:http://localhost:8081}") String authBaseUrl) {
+        return new HttpAuthSessionRevocationAdapter(authBaseUrl);
     }
 
     @Bean
     public TeamRoleAssignmentPort teamRoleAssignmentPort(
-            IdentityPersistenceMapper mapper,
-            PositiveIdGenerator idGenerator,
-            Clock identityClock) {
-        return new JdbcTeamRoleAssignmentAdapter(mapper, idGenerator, identityClock);
+            @Value("${iam.organization.base-url:http://localhost:8083}") String organizationBaseUrl) {
+        return new HttpTeamRoleAssignmentAdapter(organizationBaseUrl);
     }
 
     @Bean
     public ResourceShareExecutionPort resourceShareExecutionPort(
-            IdentityPersistenceMapper mapper,
-            PositiveIdGenerator idGenerator,
-            Clock identityClock) {
-        return new JdbcResourceShareExecutionAdapter(mapper, idGenerator, identityClock);
+            @Value("${iam.sharing.base-url:http://localhost:8085}") String sharingBaseUrl) {
+        return new HttpResourceShareExecutionAdapter(sharingBaseUrl);
     }
 
     @Bean
@@ -163,6 +170,18 @@ public class IdentityConfiguration {
     }
 
     @Bean
+    public ApprovalWorkflowClientPort approvalWorkflowClientPort(
+            @Value("${iam.workflow.base-url:http://localhost:8089}") String workflowBaseUrl,
+            ObjectMapper objectMapper) {
+        return new HttpApprovalWorkflowClientAdapter(workflowBaseUrl, objectMapper);
+    }
+
+    @Bean
+    public QueryAssigneeDirectoryUseCase queryAssigneeDirectoryUseCase(UserRepository userRepository) {
+        return new QueryAssigneeDirectoryUseCase(userRepository);
+    }
+
+    @Bean
     public PermissionApprovalUseCase permissionApprovalUseCase(
             PermissionApprovalRepository permissionApprovalRepository,
             UserRoleRepository userRoleRepository,
@@ -170,7 +189,10 @@ public class IdentityConfiguration {
             PositiveIdGenerator idGenerator,
             Clock identityClock,
             TeamRoleAssignmentPort teamRoleAssignmentPort,
-            ResourceShareExecutionPort resourceShareExecutionPort) {
+            ResourceShareExecutionPort resourceShareExecutionPort,
+            ApprovalWorkflowClientPort approvalWorkflowClientPort,
+            UserRepository userRepository,
+            @Value("${iam.workflow.strict-required:true}") boolean strictWorkflowRequired) {
         return new PermissionApprovalUseCase(
                 permissionApprovalRepository,
                 userRoleRepository,
@@ -178,7 +200,17 @@ public class IdentityConfiguration {
                 idGenerator,
                 identityClock,
                 teamRoleAssignmentPort,
-                resourceShareExecutionPort);
+                resourceShareExecutionPort,
+                approvalWorkflowClientPort,
+                userRepository,
+                strictWorkflowRequired);
+    }
+
+    @Bean
+    public InternalIdentityApprovalController internalIdentityApprovalController(
+            QueryAssigneeDirectoryUseCase queryAssigneeDirectoryUseCase,
+            PermissionApprovalUseCase permissionApprovalUseCase) {
+        return new InternalIdentityApprovalController(queryAssigneeDirectoryUseCase, permissionApprovalUseCase);
     }
 
     @Bean
@@ -315,8 +347,10 @@ public class IdentityConfiguration {
     }
 
     @Bean
-    public DisableTenantUseCase disableTenantUseCase(TenantRepository tenantRepository) {
-        return new DisableTenantUseCase(tenantRepository);
+    public DisableTenantUseCase disableTenantUseCase(
+            TenantRepository tenantRepository,
+            UserSessionRevocationPort userSessionRevocationPort) {
+        return new DisableTenantUseCase(tenantRepository, userSessionRevocationPort);
     }
 
     @Bean
@@ -342,8 +376,10 @@ public class IdentityConfiguration {
     }
 
     @Bean
-    public ResetUserPasswordUseCase resetUserPasswordUseCase(UserRepository userRepository) {
-        return new ResetUserPasswordUseCase(userRepository);
+    public ResetUserPasswordUseCase resetUserPasswordUseCase(
+            UserRepository userRepository,
+            UserSessionRevocationPort userSessionRevocationPort) {
+        return new ResetUserPasswordUseCase(userRepository, userSessionRevocationPort);
     }
 
     @Bean
@@ -479,13 +515,18 @@ public class IdentityConfiguration {
     }
 
     @Bean
-    public GetPageSchemaUseCase getPageSchemaUseCase() {
-        return new GetPageSchemaUseCase();
+    public UiSchemaRepository uiSchemaRepository(IdentityPersistenceMapper mapper, ObjectMapper objectMapper) {
+        return new JdbcUiSchemaRepository(mapper, objectMapper);
     }
 
     @Bean
-    public GetFieldSchemaUseCase getFieldSchemaUseCase() {
-        return new GetFieldSchemaUseCase();
+    public GetPageSchemaUseCase getPageSchemaUseCase(UiSchemaRepository uiSchemaRepository) {
+        return new GetPageSchemaUseCase(uiSchemaRepository);
+    }
+
+    @Bean
+    public GetFieldSchemaUseCase getFieldSchemaUseCase(UiSchemaRepository uiSchemaRepository) {
+        return new GetFieldSchemaUseCase(uiSchemaRepository);
     }
 
     @Bean

@@ -34,6 +34,7 @@ public final class CreateFileUploadSessionUseCase {
     private final FileRepository fileRepository;
     private final PositiveIdGenerator idGenerator;
     private final Clock clock;
+    private final String bucketName;
 
     public CreateFileUploadSessionUseCase(
             FileUploadSessionRepository sessionRepository,
@@ -41,11 +42,22 @@ public final class CreateFileUploadSessionUseCase {
             FileRepository fileRepository,
             PositiveIdGenerator idGenerator,
             Clock clock) {
+        this(sessionRepository, fileObjectRepository, fileRepository, idGenerator, clock, BUCKET_NAME);
+    }
+
+    public CreateFileUploadSessionUseCase(
+            FileUploadSessionRepository sessionRepository,
+            FileObjectRepository fileObjectRepository,
+            FileRepository fileRepository,
+            PositiveIdGenerator idGenerator,
+            Clock clock,
+            String bucketName) {
         this.sessionRepository = Objects.requireNonNull(sessionRepository);
         this.fileObjectRepository = Objects.requireNonNull(fileObjectRepository);
         this.fileRepository = Objects.requireNonNull(fileRepository);
         this.idGenerator = Objects.requireNonNull(idGenerator);
         this.clock = Objects.requireNonNull(clock);
+        this.bucketName = (bucketName == null || bucketName.isBlank()) ? BUCKET_NAME : bucketName.trim();
     }
 
     public UploadSessionResult execute(CreateUploadSessionCommand command) {
@@ -73,7 +85,7 @@ public final class CreateFileUploadSessionUseCase {
                     command.sha256Hex(),
                     command.declaredContentType(),
                     "upload-" + sessionId,
-                    BUCKET_NAME,
+                    bucketName,
                     objectKey,
                     partSize,
                     partCount,
@@ -103,7 +115,7 @@ public final class CreateFileUploadSessionUseCase {
                 objectId,
                 command.sha256Hex(),
                 command.fileSize(),
-                BUCKET_NAME,
+                bucketName,
                 objectKey,
                 null,
                 "STANDARD",
@@ -137,7 +149,7 @@ public final class CreateFileUploadSessionUseCase {
                 command.sha256Hex(),
                 command.declaredContentType(),
                 null,
-                BUCKET_NAME,
+                bucketName,
                 objectKey,
                 PART_SIZE_BYTES,
                 1,

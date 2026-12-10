@@ -1,0 +1,17 @@
+# Production Fail-Closed security defaults for iam-auth-service (DEF-003).
+# Activate with: SPRING_PROFILES_ACTIVE=prod
+iam:
+  mq:
+    enabled: true
+  outbox:
+    relay:
+      enabled: true
+  idempotency:
+    enabled: true
+  security:
+    internal-token:
+      enabled: true
+      secret: ${IAM_INTERNAL_SERVICE_TOKEN:}
+    delegation:
+      enabled: true
+      jwks-allow-http: false

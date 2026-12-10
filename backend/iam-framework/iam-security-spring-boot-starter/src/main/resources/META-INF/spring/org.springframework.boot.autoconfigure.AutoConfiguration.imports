@@ -1,1 +1,2 @@
 com.enterprise.iam.security.autoconfigure.IamDelegationSecurityAutoConfiguration
+com.enterprise.iam.security.autoconfigure.IamInternalTokenSecurityAutoConfiguration

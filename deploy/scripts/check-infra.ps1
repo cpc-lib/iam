@@ -17,8 +17,8 @@ try {
         @{ Name = "Redis 7"; Port = 6379 },
         @{ Name = "RabbitMQ AMQP"; Port = 5672 },
         @{ Name = "RabbitMQ Web UI"; Port = 15672 },
-        @{ Name = "MinIO API"; Port = 9000 },
-        @{ Name = "MinIO Console"; Port = 9001 },
+        @{ Name = "RustFS S3 API"; Port = 9000 },
+        @{ Name = "RustFS Console"; Port = 9001 },
         @{ Name = "Nacos Console"; Port = 8848 },
         @{ Name = "Seata Server RPC"; Port = 8091 },
         @{ Name = "Seata Console"; Port = 7091 }

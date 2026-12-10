@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Enterprise IAM Platform - 启动全量微服务与网关
 # 端口规划:
 # 8080 -> iam-gateway
@@ -10,7 +10,12 @@
 # 8086 -> iam-file-service
 # 8087 -> iam-audit-service
 # 8088 -> iam-job-service
+# 8089 -> iam-workflow-service
 # ==============================================================================
+
+param (
+    [string]$Profile = "dev"
+)
 
 $RootPath = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 
@@ -23,11 +28,12 @@ $services = @(
     @{ Name = "iam-file-service"; Port = 8086 },
     @{ Name = "iam-audit-service"; Port = 8087 },
     @{ Name = "iam-job-service"; Port = 8088 },
+    @{ Name = "iam-workflow-service"; Port = 8089 },
     @{ Name = "iam-gateway"; Port = 8080 }
 )
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  Enterprise IAM Backend - 启动 8 大微服务及网关" -ForegroundColor Cyan
+Write-Host "  Enterprise IAM Backend - 启动 9 大微服务及网关 (Profile: $Profile)" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 foreach ($svc in $services) {
@@ -41,9 +47,9 @@ foreach ($svc in $services) {
         continue
     }
 
-    Write-Host "正在启动 [$name] (Port: $port)..." -ForegroundColor Yellow
+    Write-Host "正在启动 [$name] (Port: $port, Profile: $Profile)..." -ForegroundColor Yellow
     $pomPath = Join-Path $RootPath "backend\$name\pom.xml"
-    $proc = Start-Process -FilePath "mvn" -ArgumentList "-f", $pomPath, "spring-boot:run" -WorkingDirectory $RootPath -WindowStyle Hidden -PassThru
+    $proc = Start-Process -FilePath "mvn" -ArgumentList "-f", $pomPath, "spring-boot:run", "-Dspring-boot.run.profiles=$Profile" -WorkingDirectory $RootPath -WindowStyle Hidden -PassThru
     Write-Host "[$name] 进程已在后台启动 (PID: $($proc.Id))" -ForegroundColor Cyan
     Start-Sleep -Seconds 2
 }

@@ -26,13 +26,13 @@ SPEC 47 > SPEC 46 > SPEC 45 > ... > SPEC 37 > SPEC 36 > SPEC 24~35 > SPEC 01~23
 
 ## 2. 后端架构与代码分层红线（DDD + 六边形架构）
 
-每个业务微服务（`iam-auth-service`、`iam-identity-service`、`iam-organization-service`、`iam-authorization-service`、`iam-sharing-service`、`iam-file-service`、`iam-audit-service`、`iam-job-service`）与网关均严格划分为四个顶层包：
+每个业务微服务（`iam-auth-service`、`iam-identity-service`、`iam-organization-service`、`iam-authorization-service`、`iam-sharing-service`、`iam-file-service`、`iam-audit-service`、`iam-job-service`、`iam-workflow-service`）与网关均严格划分为四个顶层包：
 
 ```text
 com.enterprise.iam.<service>
 ├── domain          # 领域层：聚合根、实体、值对象、枚举、纯内存领域服务（如 ConditionDslEvaluator）
 ├── application     # 应用层：用例服务 (*UseCase)、入站命令/查询对象、出站端口接口 (port.out.*)
-├── infrastructure  # 基础设施层：MyBatis-Plus Mapper 接口、持久化行对象 (*Row)、仓储适配器 (Jdbc*Repository)、MQ/Redis/MinIO 适配器、Spring @Configuration
+├── infrastructure  # 基础设施层：MyBatis-Plus Mapper 接口、持久化行对象 (*Row)、仓储适配器 (Jdbc*Repository)、MQ/Redis/RustFS(S3) 适配器、Spring @Configuration
 └── interfaces      # 接口层：REST Controller、请求/响应 DTO、参数校验
 ```
 
@@ -98,7 +98,7 @@ JSON 响应中的所有 64 位业务 ID（`userId`、`tenantId`、`roleId`、`sh
 - `LayeredArchitectureTest`：调用 `LayeredArchitectureRules.verify()` 校验分层依赖方向，违反依赖红线直接失败。
 - `*ApplicationTest`：Spring Boot 上下文加载冒烟测试，确保 Bean 装配与配置绑定无误。
 
-当前 `iam-gateway`、`iam-auth-service`、`iam-organization-service`、`iam-authorization-service`、`iam-sharing-service`、`iam-file-service`、`iam-audit-service`、`iam-job-service` 均已具备；`iam-identity-service` 待补齐，新增功能时须同步补上。
+当前 `iam-gateway` 与全部 9 个业务微服务（含 `iam-identity-service`、`iam-workflow-service`）均已具备 `LayeredArchitectureTest`、`*ApplicationTest` 与生产装配验证测试。
 
 ### 5.2 推荐的测试分层
 

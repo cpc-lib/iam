@@ -1,5 +1,6 @@
 package com.enterprise.iam.identity.application.service;
 
+import com.enterprise.iam.identity.application.port.out.UiSchemaRepository;
 import com.enterprise.iam.identity.domain.model.navigation.PageColumn;
 import com.enterprise.iam.identity.domain.model.navigation.PageOperation;
 import com.enterprise.iam.identity.domain.model.navigation.PageSchema;
@@ -161,7 +162,11 @@ public class GetPageSchemaUseCase {
                 List.of(
                         new PageOperation("btn-submit-approval", "approval:submit", "发起权限申请", "CREATE"),
                         new PageOperation("btn-approve-request", "approval:approve", "批准申请", "UPDATE"),
-                        new PageOperation("btn-reject-request", "approval:reject", "驳回申请", "UPDATE")
+                        new PageOperation("btn-reject-request", "approval:reject", "驳回申请", "UPDATE"),
+                        new PageOperation("btn-return-request", "approval:return", "退回审批", "UPDATE"),
+                        new PageOperation("btn-transfer-request", "approval:transfer", "转办审批", "UPDATE"),
+                        new PageOperation("btn-add-sign-request", "approval:add-sign", "加签审批", "UPDATE"),
+                        new PageOperation("btn-cancel-request", "approval:cancel", "撤回申请", "DELETE")
                 ),
                 List.of(
                         new PageColumn("id", "申请单ID", "STRING", true, false),
@@ -171,6 +176,25 @@ public class GetPageSchemaUseCase {
                         new PageColumn("durationHours", "有效时长(h)", "INTEGER", true, false),
                         new PageColumn("status", "审批状态", "ENUM", false, true),
                         new PageColumn("createdAt", "提交时间", "DATETIME", true, false)
+                )
+        ));
+
+        PAGE_CATALOG.put("workflow-models", new PageSchema(
+                "workflow-models",
+                "审批流程设计器",
+                "WORKFLOW_MODEL",
+                List.of(
+                        new PageOperation("btn-create-workflow", "workflow:model:create", "新建流程模型", "CREATE"),
+                        new PageOperation("btn-edit-workflow", "workflow:model:update", "编辑流程图", "UPDATE"),
+                        new PageOperation("btn-publish-workflow", "workflow:model:publish", "发布部署", "EXECUTE"),
+                        new PageOperation("btn-manage-routes", "workflow:route:manage", "配置审批路由", "UPDATE")
+                ),
+                List.of(
+                        new PageColumn("modelKey", "流程编码", "STRING", true, true),
+                        new PageColumn("modelName", "流程名称", "STRING", true, true),
+                        new PageColumn("status", "发布状态", "ENUM", false, true),
+                        new PageColumn("latestVersion", "已部署版本", "INTEGER", true, false),
+                        new PageColumn("updatedAt", "更新时间", "DATETIME", true, false)
                 )
         ));
 
@@ -212,7 +236,26 @@ public class GetPageSchemaUseCase {
         ));
     }
 
+    private final UiSchemaRepository uiSchemaRepository;
+
+    public GetPageSchemaUseCase() {
+        this(null);
+    }
+
+    public GetPageSchemaUseCase(UiSchemaRepository uiSchemaRepository) {
+        this.uiSchemaRepository = uiSchemaRepository;
+    }
+
     public Optional<PageSchema> getPageSchema(String pageKey) {
+        if (pageKey == null || pageKey.isBlank()) {
+            return Optional.empty();
+        }
+        if (uiSchemaRepository != null) {
+            Optional<PageSchema> dbOverride = uiSchemaRepository.findPageSchema(pageKey);
+            if (dbOverride.isPresent()) {
+                return dbOverride;
+            }
+        }
         return Optional.ofNullable(PAGE_CATALOG.get(pageKey));
     }
 }

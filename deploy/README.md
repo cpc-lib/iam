@@ -1,20 +1,20 @@
 # Enterprise IAM 基础中间件与数据基础设施部署指南
 
-本文档指导在本地开发与测试环境中，使用 Docker Compose 一键启动 Enterprise IAM 平台所需的全部基础设施服务（包括 MySQL、Redis、RabbitMQ、MinIO、Nacos 以及 Seata 分布式事务协调器）。
+本文档指导在本地开发与测试环境中，使用 Docker Compose 一键启动 Enterprise IAM 平台所需的全部基础设施服务（包括 MySQL、Redis、RabbitMQ、RustFS、Nacos 以及 Seata 分布式事务协调器）。
 
 ---
 
 ## 1. 基础环境架构组成（全量服务清单）
 
-`deploy/docker-compose.yml` 编排了支撑 8 大微服务集群所需的全部 7 个核心基础容器服务：
+`deploy/docker-compose.yml` 编排了支撑 9 大微服务集群所需的全部 7 个核心基础容器服务：
 
 | 服务名称 | 容器名 | 镜像版本 | 宿主机端口 | 默认认证 (User / Pass) | 说明与核心用途 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **MySQL 8.4** | `iam-mysql` | `mysql:8.4` | `3306` | `root` / `root` | 核心关系数据库，首次启动自动初始化 8 大微服务及 Seata 隔离库与 `utf8mb4` 字符集 |
+| **MySQL 8.4** | `iam-mysql` | `mysql:8.4` | `3306` | `root` / `root` | 核心关系数据库，首次启动自动初始化 9 大微服务及 Seata 隔离库与 `utf8mb4` 字符集 |
 | **Redis 7** | `iam-redis` | `redis:7-alpine` | `6379` | *无密码 (开发默认)* | 开启 AOF 持久化，支撑网关 Access Token 投影、单调递增会话版本栅栏与分布式幂等锁 |
 | **RabbitMQ** | `iam-rabbitmq` | `rabbitmq:3.13-management-alpine` | `5672`<br>`15672` | `guest` / `guest` | 领域事件总线（Exchange: `iam.domain.events`），提供 Web 管理控制台 |
-| **MinIO** | `iam-minio` | `minio/minio:RELEASE.2025-04-22T22-12-26Z` | `9000`<br>`9001` | `minioadmin` / `minioadmin` | S3 兼容对象存储，支撑大文件分块直传、秒传去重与审计 Parquet 冷归档 |
-| **MinIO Init** | `iam-minio-init`| 复用 `minio/minio` (内置 `/usr/bin/mc`) | *(无外部端口)* | - | 伴随容器，自动创建 `iam-files` 与 `iam-audit-cold-archive` 存储桶并退出 |
+| **RustFS** | `iam-rustfs` | `rustfs/rustfs:latest` | `9000`<br>`9001` | `rustfsadmin` / `rustfsadmin` | Apache-2.0 高性能 S3 兼容对象存储（替代 MinIO），支撑大文件分块直传、秒传去重与审计 Parquet 冷归档 |
+| **RustFS Init** | `iam-rustfs-init`| `amazon/aws-cli:2.22.0` | *(无外部端口)* | - | 伴随容器，基于标准 S3 API 自动创建 `iam-files` 与 `iam-audit-cold-archive` 存储桶并退出 |
 | **Nacos** | `iam-nacos` | `nacos/nacos-server:v2.3.2` | `8848`<br>`9848` | `nacos` / `nacos` | Standalone 单机模式服务注册与配置发现中心 |
 | **Seata Server** | `iam-seata-server` | `seataio/seata-server:1.7.0` | `8091`<br>`7091` | - | 分布式事务协调器（TC），支撑微服务跨库强一致事务与 AT 模式协调 |
 
@@ -33,6 +33,7 @@ CREATE DATABASE IF NOT EXISTS `iam_sharing`;      -- 跨团队细粒度资源共
 CREATE DATABASE IF NOT EXISTS `iam_file`;         -- 文件元数据、断点分片直传 (iam-file-service)
 CREATE DATABASE IF NOT EXISTS `iam_audit`;        -- 全链路审计日志与合规流水 (iam-audit-service)
 CREATE DATABASE IF NOT EXISTS `iam_job`;          -- 分布式定时调度任务与心跳 (iam-job-service)
+CREATE DATABASE IF NOT EXISTS `iam_workflow`;     -- 多级审批工作流引擎（Flowable 7 / 自研 Native）(iam-workflow-service)
 CREATE DATABASE IF NOT EXISTS `nacos_config`;     -- Nacos 配置持久化库
 CREATE DATABASE IF NOT EXISTS `seata`;            -- Seata 分布式事务全局锁与分支事务库
 ```
@@ -77,7 +78,7 @@ docker compose ps
 docker compose logs -f
 
 # 查看指定服务的实时日志
-docker compose logs -f mysql redis rabbitmq minio nacos seata-server
+docker compose logs -f mysql redis rabbitmq rustfs nacos seata-server
 
 # 停止全部容器
 docker compose down
@@ -105,10 +106,14 @@ IAM_MQ_PORT=5672
 IAM_MQ_USERNAME=guest
 IAM_MQ_PASSWORD=guest
 
-# MinIO 对象存储
-IAM_FILE_PURGE_MINIO_ENDPOINT=http://localhost:9000
-IAM_FILE_PURGE_MINIO_ACCESS_KEY=minioadmin
-IAM_FILE_PURGE_MINIO_SECRET_KEY=minioadmin
+# RustFS / S3 对象存储（使用标准 AWS SDK v2 S3 客户端）
+IAM_FILE_PURGE_STORAGE=rustfs
+IAM_FILE_S3_ENDPOINT=http://localhost:9000
+IAM_FILE_S3_PUBLIC_ENDPOINT=http://localhost:9000
+IAM_FILE_S3_REGION=us-east-1
+IAM_FILE_S3_ACCESS_KEY=rustfsadmin
+IAM_FILE_S3_SECRET_KEY=rustfsadmin
+IAM_FILE_S3_PATH_STYLE_ACCESS=true
 
 # Nacos 配置与注册中心
 spring.cloud.nacos.server-addr=localhost:8848
@@ -127,7 +132,7 @@ seata.tx-service-group=default_tx_group
 服务启动完毕后，可通过浏览器直接访问以下管理控制台：
 
 - **RabbitMQ 管理控制台**：[http://localhost:15672](http://localhost:15672)（账号：`guest` / 密码：`guest`）
-- **MinIO 对象存储控制台**：[http://localhost:9001](http://localhost:9001)（账号：`minioadmin` / 密码：`minioadmin`）
+- **RustFS 对象存储控制台**：[http://localhost:9001](http://localhost:9001)（AccessKey：`rustfsadmin` / SecretKey：`rustfsadmin`）
 - **Nacos 服务治理控制台**：[http://localhost:8848/nacos](http://localhost:8848/nacos)（账号：`nacos` / 密码：`nacos`）
 - **Seata Server HTTP 控制台**：[http://localhost:7091](http://localhost:7091)
 
@@ -135,7 +140,7 @@ seata.tx-service-group=default_tx_group
 
 ## 6. 后端全量微服务与网关启动指引
 
-基础中间件（MySQL、Redis、RabbitMQ、MinIO 等）就绪后，可通过以下命令一键拉起或停止后端全部 8 大微服务及网关（端口 8080 - 8088）：
+基础中间件（MySQL、Redis、RabbitMQ、RustFS 等）就绪后，可通过以下命令一键拉起或停止后端全部 9 大微服务及网关（端口 8080 - 8089）：
 
 ### 启动全部微服务与网关
 ```powershell

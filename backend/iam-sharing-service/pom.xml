@@ -65,6 +65,11 @@
         </dependency>
         <dependency>
             <groupId>com.enterprise.iam</groupId>
+            <artifactId>iam-security-spring-boot-starter</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.enterprise.iam</groupId>
             <artifactId>iam-common-mq</artifactId>
             <version>${project.version}</version>
         </dependency>

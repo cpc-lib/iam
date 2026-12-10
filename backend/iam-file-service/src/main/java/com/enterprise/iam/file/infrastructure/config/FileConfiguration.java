@@ -10,6 +10,7 @@ import com.enterprise.iam.file.application.port.out.FileScanPort;
 import com.enterprise.iam.file.application.port.out.FileScanRepository;
 import com.enterprise.iam.file.application.port.out.FileUploadPartRepository;
 import com.enterprise.iam.file.application.port.out.FileUploadSessionRepository;
+import com.enterprise.iam.file.application.port.out.ObjectUrlSignerPort;
 import com.enterprise.iam.file.application.port.out.PositiveIdGenerator;
 import com.enterprise.iam.file.application.port.out.QuotaReconcileRepository;
 import com.enterprise.iam.file.application.port.out.UploadSessionReaperRepository;
@@ -44,12 +45,13 @@ import com.enterprise.iam.file.infrastructure.persistence.TimeOrderedPositiveIdG
 import com.enterprise.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper;
 import com.enterprise.iam.file.infrastructure.scan.FileScanAdapters;
 import com.enterprise.iam.file.infrastructure.storage.LoggingNoopStorageAdapter;
-import com.enterprise.iam.file.infrastructure.storage.MinioStorageAdapter;
+import com.enterprise.iam.file.infrastructure.storage.S3CompatibleStorageAdapter;
+import com.enterprise.iam.file.infrastructure.storage.S3PresignerUrlAdapter;
+import com.enterprise.iam.file.infrastructure.storage.StaticObjectUrlSignerAdapter;
 import com.enterprise.iam.file.interfaces.rest.FileExceptionHandler;
 import com.enterprise.iam.file.interfaces.rest.FileReferenceController;
 import com.enterprise.iam.file.interfaces.rest.FileUploadController;
 import com.enterprise.iam.file.interfaces.rest.FileV2GovernanceController;
-import io.minio.MinioClient;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -109,15 +111,45 @@ public class FileConfiguration {
             FileObjectRepository fileObjectRepository,
             FileRepository fileRepository,
             PositiveIdGenerator idGenerator,
-            Clock fileClock) {
+            Clock fileClock,
+            @Value("${iam.file.storage.bucket-name:iam-file-local}") String bucketName) {
         return new CreateFileUploadSessionUseCase(
-                sessionRepository, fileObjectRepository, fileRepository, idGenerator, fileClock);
+                sessionRepository, fileObjectRepository, fileRepository, idGenerator, fileClock, bucketName);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ObjectUrlSignerPort objectUrlSignerPort(
+            FileWorkerProperties properties,
+            @Value("${iam.file.storage.public-endpoint:https://storage.local}") String publicEndpoint) {
+        String storage = properties.getPurge().getStorage();
+        if ("noop".equalsIgnoreCase(storage)) {
+            return new StaticObjectUrlSignerAdapter(publicEndpoint + "/upload", publicEndpoint + "/download");
+        }
+        if ("rustfs".equalsIgnoreCase(storage) || "s3".equalsIgnoreCase(storage)) {
+            FileWorkerProperties.S3 s3 = properties.getPurge().getS3();
+            String signingEndpoint = (publicEndpoint != null
+                    && !publicEndpoint.isBlank()
+                    && !"https://storage.local".equalsIgnoreCase(publicEndpoint.trim()))
+                    ? publicEndpoint.trim()
+                    : s3.getEndpoint();
+            return S3PresignerUrlAdapter.create(
+                    signingEndpoint,
+                    s3.getRegion(),
+                    s3.getAccessKey(),
+                    s3.getSecretKey(),
+                    s3.isPathStyleAccess());
+        }
+        throw new IllegalStateException(
+                "unsupported iam.file.purge.storage for URL signing: " + storage + " (supports: noop, rustfs, s3)");
     }
 
     @Bean
     public SignPartUploadUseCase signPartUploadUseCase(
-            FileUploadSessionRepository sessionRepository, Clock fileClock) {
-        return new SignPartUploadUseCase(sessionRepository, fileClock);
+            FileUploadSessionRepository sessionRepository,
+            Clock fileClock,
+            ObjectUrlSignerPort objectUrlSignerPort) {
+        return new SignPartUploadUseCase(sessionRepository, fileClock, objectUrlSignerPort);
     }
 
     @Bean
@@ -163,17 +195,23 @@ public class FileConfiguration {
     @Bean
     public AuthorizeFileDownloadUseCase authorizeFileDownloadUseCase(
             FileRepository fileRepository,
+            FileObjectRepository fileObjectRepository,
             PositiveIdGenerator idGenerator,
-            Clock fileClock) {
-        return new AuthorizeFileDownloadUseCase(fileRepository, idGenerator, fileClock);
+            Clock fileClock,
+            ObjectUrlSignerPort objectUrlSignerPort) {
+        return new AuthorizeFileDownloadUseCase(
+                fileRepository, fileObjectRepository, idGenerator, fileClock, objectUrlSignerPort);
     }
 
     @Bean
     public AuthorizeFilePreviewUseCase authorizeFilePreviewUseCase(
             FileRepository fileRepository,
+            FileObjectRepository fileObjectRepository,
             PositiveIdGenerator idGenerator,
-            Clock fileClock) {
-        return new AuthorizeFilePreviewUseCase(fileRepository, idGenerator, fileClock);
+            Clock fileClock,
+            ObjectUrlSignerPort objectUrlSignerPort) {
+        return new AuthorizeFilePreviewUseCase(
+                fileRepository, fileObjectRepository, idGenerator, fileClock, objectUrlSignerPort);
     }
 
     @Bean
@@ -215,15 +253,17 @@ public class FileConfiguration {
             // DEV: logs "would delete objectKey"; no real remote delete happens.
             return new LoggingNoopStorageAdapter();
         }
-        if ("minio".equalsIgnoreCase(storage)) {
-            FileWorkerProperties.Minio minio = properties.getPurge().getMinio();
-            return new MinioStorageAdapter(MinioClient.builder()
-                    .endpoint(minio.getEndpoint())
-                    .credentials(minio.getAccessKey(), minio.getSecretKey())
-                    .build());
+        if ("rustfs".equalsIgnoreCase(storage) || "s3".equalsIgnoreCase(storage)) {
+            FileWorkerProperties.S3 s3 = properties.getPurge().getS3();
+            return S3CompatibleStorageAdapter.create(
+                    s3.getEndpoint(),
+                    s3.getRegion(),
+                    s3.getAccessKey(),
+                    s3.getSecretKey(),
+                    s3.isPathStyleAccess());
         }
         throw new IllegalStateException(
-                "unsupported iam.file.purge.storage: " + storage + " (V1 supports: noop, minio)");
+                "unsupported iam.file.purge.storage: " + storage + " (supports: noop, rustfs, s3)");
     }
 
     @Bean

@@ -10,6 +10,7 @@ export interface CreateOrganizationRequest {
   orgCode: string
   orgName: string
   parentId?: string | null
+  leaderUserId?: string | null
 }
 
 /** POST /admin/v1/teams 请求体 */
@@ -49,10 +50,12 @@ export interface DepartmentNode {
   id: string
   tenantId: string
   parentId?: string | null
+  leaderUserId?: string | null
   code: string
   name: string
   sortOrder: number
   status: string
+  version?: number
   children: DepartmentNode[]
 }
 
@@ -69,6 +72,11 @@ export interface DepartmentMember {
 
 export interface UpdateOrganizationRequest {
   name: string
+  orgCode?: string
+  orgName?: string
+  parentId?: string | null
+  leaderUserId?: string | null
+  version?: number
   sortOrder?: number
 }
 

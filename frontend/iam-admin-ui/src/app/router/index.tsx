@@ -11,6 +11,7 @@ const UsersPage = lazy(() => import('@/pages/identity/UsersPage'))
 const RolesPage = lazy(() => import('@/pages/identity/RolesPage'))
 const MenusPage = lazy(() => import('@/pages/identity/MenusPage'))
 const ApprovalsPage = lazy(() => import('@/pages/identity/ApprovalsPage'))
+const WorkflowModelsPage = lazy(() => import('@/pages/workflow/WorkflowModelsPage'))
 const OrganizationsPage = lazy(() => import('@/pages/organization/OrganizationsPage'))
 const PositionsPage = lazy(() => import('@/pages/organization/PositionsPage'))
 const TeamsPage = lazy(() => import('@/pages/organization/TeamsPage'))
@@ -71,6 +72,7 @@ export function AppRoutes() {
             <Route path="identity/roles" element={<RolesPage />} />
             <Route path="identity/menus" element={<MenusPage />} />
             <Route path="identity/approvals" element={<ApprovalsPage />} />
+            <Route path="workflow/models" element={<WorkflowModelsPage />} />
             <Route path="organization/orgs" element={<OrganizationsPage />} />
             <Route path="organization/positions" element={<PositionsPage />} />
             <Route path="organization/teams" element={<TeamsPage />} />

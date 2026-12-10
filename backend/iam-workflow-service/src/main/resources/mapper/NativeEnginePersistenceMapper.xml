@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper">
+
+    <!-- ===== Definition ===== -->
+    <select id="selectMaxDefinitionVersion" resultType="java.lang.Integer">
+        SELECT MAX(def_version)
+        FROM iam_wf_native_definition
+        WHERE tenant_id = #{tenantId} AND process_def_key = #{processDefKey}
+    </select>
+
+    <insert id="insertDefinition">
+        INSERT INTO iam_wf_native_definition (
+            id, tenant_id, process_def_id, process_def_key, model_name, def_version,
+            deployment_id, bpmn_xml, created_at)
+        VALUES (
+            #{id}, #{tenantId}, #{processDefId}, #{processDefKey}, #{modelName}, #{defVersion},
+            #{deploymentId}, #{bpmnXml}, #{now})
+    </insert>
+
+    <select id="selectDefinitionById"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeDefinitionRow">
+        SELECT id, tenant_id, process_def_id, process_def_key, model_name, def_version,
+               deployment_id, bpmn_xml, created_at
+        FROM iam_wf_native_definition
+        WHERE process_def_id = #{processDefId}
+        LIMIT 1
+    </select>
+
+    <select id="selectLatestDefinitionByKey"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeDefinitionRow">
+        SELECT id, tenant_id, process_def_id, process_def_key, model_name, def_version,
+               deployment_id, bpmn_xml, created_at
+        FROM iam_wf_native_definition
+        WHERE tenant_id = #{tenantId} AND process_def_key = #{processDefKey}
+        ORDER BY def_version DESC
+        LIMIT 1
+    </select>
+
+    <!-- ===== Instance ===== -->
+    <insert id="insertInstance">
+        INSERT INTO iam_wf_native_instance (
+            id, tenant_id, process_instance_id, process_def_id, process_def_key, def_version,
+            business_key, applicant_user_id, status, variables_json, completed_flows_json,
+            started_at, version)
+        VALUES (
+            #{id}, #{tenantId}, #{processInstanceId}, #{processDefId}, #{processDefKey}, #{defVersion},
+            #{businessKey}, #{applicantUserId}, #{status}, #{variablesJson}, #{completedFlowsJson},
+            #{startedAt}, 1)
+    </insert>
+
+    <select id="selectInstanceByPid"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeInstanceRow">
+        SELECT id, tenant_id, process_instance_id, process_def_id, process_def_key, def_version,
+               business_key, applicant_user_id, status, variables_json, completed_flows_json,
+               started_at, completed_at, version
+        FROM iam_wf_native_instance
+        WHERE tenant_id = #{tenantId} AND process_instance_id = #{processInstanceId}
+        LIMIT 1
+    </select>
+
+    <update id="updateInstanceState">
+        UPDATE iam_wf_native_instance
+        SET status = #{status},
+            variables_json = #{variablesJson},
+            completed_flows_json = #{completedFlowsJson},
+            completed_at = COALESCE(#{completedAt}, completed_at),
+            version = version + 1
+        WHERE tenant_id = #{tenantId} AND process_instance_id = #{processInstanceId}
+    </update>
+
+    <!-- ===== Node Instance ===== -->
+    <insert id="insertNodeInstance">
+        INSERT INTO iam_wf_native_node_instance (
+            id, tenant_id, process_instance_id, activity_id, activity_name, node_type,
+            approval_mode, quorum_threshold, total_tasks, approved_count, rejected_count,
+            next_activity_override, status, loop_round, started_at, version)
+        VALUES (
+            #{id}, #{tenantId}, #{processInstanceId}, #{activityId}, #{activityName}, #{nodeType},
+            #{approvalMode}, #{quorumThreshold}, #{totalTasks}, 0, 0,
+            #{nextActivityOverride}, #{status}, #{loopRound}, #{startedAt}, 1)
+    </insert>
+
+    <select id="selectNodeInstanceById"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeNodeInstanceRow">
+        SELECT id, tenant_id, process_instance_id, activity_id, activity_name, node_type,
+               approval_mode, quorum_threshold, total_tasks, approved_count, rejected_count,
+               next_activity_override, status, loop_round, started_at, completed_at, version
+        FROM iam_wf_native_node_instance
+        WHERE tenant_id = #{tenantId} AND id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="selectNodeInstancesByPid"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeNodeInstanceRow">
+        SELECT id, tenant_id, process_instance_id, activity_id, activity_name, node_type,
+               approval_mode, quorum_threshold, total_tasks, approved_count, rejected_count,
+               next_activity_override, status, loop_round, started_at, completed_at, version
+        FROM iam_wf_native_node_instance
+        WHERE tenant_id = #{tenantId} AND process_instance_id = #{processInstanceId}
+        ORDER BY started_at ASC, id ASC
+    </select>
+
+    <select id="selectMaxLoopRound" resultType="java.lang.Integer">
+        SELECT MAX(loop_round)
+        FROM iam_wf_native_node_instance
+        WHERE tenant_id = #{tenantId}
+          AND process_instance_id = #{processInstanceId}
+          AND activity_id = #{activityId}
+    </select>
+
+    <update id="updateNodeInstanceCountsAndStatus">
+        UPDATE iam_wf_native_node_instance
+        SET approved_count = #{approvedCount},
+            rejected_count = #{rejectedCount},
+            status = #{status},
+            completed_at = COALESCE(#{completedAt}, completed_at),
+            version = version + 1
+        WHERE tenant_id = #{tenantId} AND id = #{id}
+    </update>
+
+    <update id="cancelActiveNodesByPid">
+        UPDATE iam_wf_native_node_instance
+        SET status = #{status},
+            completed_at = #{completedAt},
+            version = version + 1
+        WHERE tenant_id = #{tenantId}
+          AND process_instance_id = #{processInstanceId}
+          AND status = 'ACTIVE'
+    </update>
+
+    <!-- ===== Task ===== -->
+    <insert id="insertTask">
+        INSERT INTO iam_wf_native_task (
+            id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
+            assignee_user_id, owner_user_id, delegation_state, task_kind, status, created_at, version)
+        VALUES (
+            #{id}, #{tenantId}, #{taskId}, #{processInstanceId}, #{nodeInstanceId}, #{activityId}, #{activityName},
+            #{assigneeUserId}, #{ownerUserId}, #{delegationState}, #{taskKind}, #{status}, #{createdAt}, 1)
+    </insert>
+
+    <select id="selectTaskByTaskId"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
+        SELECT id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
+               assignee_user_id, owner_user_id, delegation_state, task_kind, status, comment,
+               created_at, completed_at, version
+        FROM iam_wf_native_task
+        WHERE tenant_id = #{tenantId} AND task_id = #{taskId}
+        LIMIT 1
+    </select>
+
+    <select id="selectPendingTasksByAssignee"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
+        SELECT id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
+               assignee_user_id, owner_user_id, delegation_state, task_kind, status, comment,
+               created_at, completed_at, version
+        FROM iam_wf_native_task
+        WHERE tenant_id = #{tenantId}
+          AND assignee_user_id = #{assigneeUserId}
+          AND status = 'PENDING'
+        ORDER BY created_at DESC, id DESC
+        LIMIT 200
+    </select>
+
+    <select id="selectHandledTasksByAssignee"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
+        SELECT id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
+               assignee_user_id, owner_user_id, delegation_state, task_kind, status, comment,
+               created_at, completed_at, version
+        FROM iam_wf_native_task
+        WHERE tenant_id = #{tenantId}
+          AND assignee_user_id = #{assigneeUserId}
+          AND status IN ('APPROVED', 'REJECTED', 'RETURNED')
+        ORDER BY completed_at DESC, id DESC
+        LIMIT 100
+    </select>
+
+    <select id="selectPendingTasksByPid"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
+        SELECT id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
+               assignee_user_id, owner_user_id, delegation_state, task_kind, status, comment,
+               created_at, completed_at, version
+        FROM iam_wf_native_task
+        WHERE tenant_id = #{tenantId}
+          AND process_instance_id = #{processInstanceId}
+          AND status = 'PENDING'
+        ORDER BY created_at ASC, id ASC
+    </select>
+
+    <update id="completeTask">
+        UPDATE iam_wf_native_task
+        SET status = #{status},
+            comment = #{comment},
+            completed_at = #{completedAt},
+            version = version + 1
+        WHERE tenant_id = #{tenantId}
+          AND task_id = #{taskId}
+          AND status = 'PENDING'
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="cancelPendingTasksByNode">
+        UPDATE iam_wf_native_task
+        SET status = #{status},
+            completed_at = #{completedAt},
+            version = version + 1
+        WHERE tenant_id = #{tenantId}
+          AND node_instance_id = #{nodeInstanceId}
+          AND status = 'PENDING'
+    </update>
+
+    <update id="cancelPendingTasksByPid">
+        UPDATE iam_wf_native_task
+        SET status = #{status},
+            completed_at = #{completedAt},
+            version = version + 1
+        WHERE tenant_id = #{tenantId}
+          AND process_instance_id = #{processInstanceId}
+          AND status = 'PENDING'
+    </update>
+
+    <update id="updateTaskAssigneeAndDelegation">
+        UPDATE iam_wf_native_task
+        SET assignee_user_id = #{assigneeUserId},
+            owner_user_id = #{ownerUserId},
+            delegation_state = #{delegationState},
+            version = version + 1
+        WHERE tenant_id = #{tenantId}
+          AND task_id = #{taskId}
+          AND status = 'PENDING'
+          AND version = #{expectedVersion}
+    </update>
+
+    <!-- ===== After Add-Sign Queue ===== -->
+    <insert id="insertAfterAddSign">
+        INSERT INTO iam_wf_native_after_queue (
+            id, tenant_id, process_instance_id, source_node_inst_id, seq_no,
+            injected_activity_id, injected_name, assignee_user_id, consumed, created_at)
+        VALUES (
+            #{id}, #{tenantId}, #{processInstanceId}, #{sourceNodeInstId}, #{seqNo},
+            #{injectedActivityId}, #{injectedName}, #{assigneeUserId}, 0, #{createdAt})
+    </insert>
+
+    <select id="selectUnconsumedAfterAddSigns"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeAfterAddSignRow">
+        SELECT id, tenant_id, process_instance_id, source_node_inst_id, seq_no,
+               injected_activity_id, injected_name, assignee_user_id, consumed, created_at
+        FROM iam_wf_native_after_queue
+        WHERE tenant_id = #{tenantId}
+          AND process_instance_id = #{processInstanceId}
+          AND source_node_inst_id = #{sourceNodeInstId}
+          AND consumed = 0
+        ORDER BY seq_no ASC, id ASC
+    </select>
+
+    <update id="markAfterAddSignConsumed">
+        UPDATE iam_wf_native_after_queue
+        SET consumed = 1
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectOverduePendingTasks"
+            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeOverdueTaskRow">
+        SELECT t.tenant_id, t.task_id, t.process_instance_id, i.business_key,
+               t.activity_id, t.activity_name, t.assignee_user_id, t.due_at, t.timeout_action
+        FROM iam_wf_native_task t
+        LEFT JOIN iam_wf_native_instance i
+               ON i.tenant_id = t.tenant_id AND i.process_instance_id = t.process_instance_id
+        WHERE t.status = 'PENDING'
+          AND t.due_at IS NOT NULL
+          AND t.due_at &lt;= #{now}
+        ORDER BY t.due_at ASC, t.id ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="clearTaskDueAt">
+        UPDATE iam_wf_native_task
+        SET due_at = NULL
+        WHERE tenant_id = #{tenantId} AND task_id = #{taskId} AND status = 'PENDING'
+    </update>
+
+    <update id="updateTaskDeadline">
+        UPDATE iam_wf_native_task
+        SET due_at = #{dueAt},
+            timeout_action = #{timeoutAction}
+        WHERE tenant_id = #{tenantId} AND task_id = #{taskId} AND status = 'PENDING'
+    </update>
+
+</mapper>

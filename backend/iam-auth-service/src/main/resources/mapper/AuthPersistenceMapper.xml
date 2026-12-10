@@ -397,4 +397,72 @@
             updated_at = #{now}
         WHERE tenant_id = #{tenantId} AND session_id = #{sessionId} AND status IN ('ACTIVE', 'ROTATED')
     </update>
+
+    <update id="revokeAllUserSessionsWithReason">
+        UPDATE iam_login_session
+        SET status = 'REVOKED',
+            session_version = session_version + 1,
+            revoked_at = #{now},
+            revoke_reason = #{reason},
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND user_id = #{userId} AND status = 'ACTIVE'
+    </update>
+
+    <update id="revokeAllUserRefreshTokensWithReason">
+        UPDATE iam_refresh_token
+        SET status = 'REVOKED',
+            revoked_at = #{now},
+            revoke_reason = #{reason},
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND user_id = #{userId} AND status IN ('ACTIVE', 'ROTATED')
+    </update>
+
+    <update id="revokeAllTenantSessionsWithReason">
+        UPDATE iam_login_session
+        SET status = 'REVOKED',
+            session_version = session_version + 1,
+            revoked_at = #{now},
+            revoke_reason = #{reason},
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND status = 'ACTIVE'
+    </update>
+
+    <update id="revokeAllTenantRefreshTokensWithReason">
+        UPDATE iam_refresh_token
+        SET status = 'REVOKED',
+            revoked_at = #{now},
+            revoke_reason = #{reason},
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND status IN ('ACTIVE', 'ROTATED')
+    </update>
+
+    <insert id="upsertPasswordCredential">
+        INSERT INTO iam_password_credential
+            (id, tenant_id, user_id, password_phc, password_version, status, changed_at, version, created_at, updated_at)
+        VALUES
+            (#{id}, #{tenantId}, #{userId}, #{passwordPhc}, 1, 'ACTIVE', #{now}, 0, #{now}, #{now})
+        ON DUPLICATE KEY UPDATE
+            password_phc = #{passwordPhc},
+            password_version = password_version + 1,
+            status = 'ACTIVE',
+            changed_at = #{now},
+            version = version + 1,
+            updated_at = #{now}
+    </insert>
+
+    <insert id="upsertUserSecurityState">
+        INSERT INTO iam_user_security_state
+            (id, tenant_id, user_id, token_version, password_version, login_failure_count, failure_window_start_at, lock_until, last_password_change_at, version, created_at, updated_at)
+        VALUES
+            (#{id}, #{tenantId}, #{userId}, 1, 1, 0, NULL, NULL, #{now}, 0, #{now}, #{now})
+        ON DUPLICATE KEY UPDATE
+            token_version = token_version + 1,
+            password_version = password_version + 1,
+            login_failure_count = 0,
+            failure_window_start_at = NULL,
+            lock_until = NULL,
+            last_password_change_at = #{now},
+            version = version + 1,
+            updated_at = #{now}
+    </insert>
 </mapper>

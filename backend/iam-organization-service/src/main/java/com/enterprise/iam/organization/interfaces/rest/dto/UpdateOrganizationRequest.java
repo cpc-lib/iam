@@ -5,8 +5,9 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 
 public record UpdateOrganizationRequest(
-        @NotBlank @Pattern(regexp = "^[A-Z][A-Z0-9_]{2,63}$") String orgCode,
+        @NotBlank @Pattern(regexp = "^[A-Za-z][A-Za-z0-9_-]{1,63}$") String orgCode,
         @NotBlank String orgName,
         Long parentId,
+        Long leaderUserId,
         @NotNull Long version
 ) {}

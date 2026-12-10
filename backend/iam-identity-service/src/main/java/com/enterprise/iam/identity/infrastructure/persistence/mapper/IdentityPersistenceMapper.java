@@ -94,42 +94,11 @@ public interface IdentityPersistenceMapper {
             @Param("expectedVersion") long expectedVersion,
             @Param("now") Instant now);
 
-    int revokeAllUserSessions(
-            @Param("tenantId") long tenantId,
-            @Param("userId") long userId,
-            @Param("now") Instant now);
-
-    int revokeAllUserRefreshTokens(
-            @Param("tenantId") long tenantId,
-            @Param("userId") long userId,
-            @Param("now") Instant now);
-
     int countTenantAdminRolesByUser(
             @Param("tenantId") long tenantId,
             @Param("userId") long userId);
 
-    int revokeAllTenantSessions(
-            @Param("tenantId") long tenantId,
-            @Param("now") Instant now);
-
-    int revokeAllTenantRefreshTokens(
-            @Param("tenantId") long tenantId,
-            @Param("now") Instant now);
-
     Long selectMinUserIdByTenantId(@Param("tenantId") long tenantId);
-
-    int upsertPasswordCredential(
-            @Param("id") long id,
-            @Param("tenantId") long tenantId,
-            @Param("userId") long userId,
-            @Param("passwordPhc") String passwordPhc,
-            @Param("now") Instant now);
-
-    int upsertUserSecurityState(
-            @Param("id") long id,
-            @Param("tenantId") long tenantId,
-            @Param("userId") long userId,
-            @Param("now") Instant now);
 
     int insertUserIdentity(
             @Param("id") long id,
@@ -264,6 +233,9 @@ public interface IdentityPersistenceMapper {
             @Param("justification") String justification,
             @Param("durationHours") int durationHours,
             @Param("status") String status,
+            @Param("processInstanceId") String processInstanceId,
+            @Param("workflowKey") String workflowKey,
+            @Param("workflowVersion") Integer workflowVersion,
             @Param("version") long version,
             @Param("createdAt") Instant createdAt);
 
@@ -283,31 +255,27 @@ public interface IdentityPersistenceMapper {
             @Param("decisionComment") String decisionComment,
             @Param("decidedAt") Instant decidedAt);
 
-    Long findTeamIdByTeamRole(
+    int updatePermissionApprovalWorkflowStatus(
             @Param("tenantId") long tenantId,
-            @Param("teamRoleId") long teamRoleId);
-
-    int insertTeamMemberRoleApproval(
             @Param("id") long id,
-            @Param("tenantId") long tenantId,
-            @Param("teamId") long teamId,
-            @Param("userId") long userId,
-            @Param("teamRoleId") long teamRoleId,
-            @Param("startTime") Instant startTime,
-            @Param("expireTime") Instant expireTime,
-            @Param("now") Instant now);
-
-    int insertShareAclApproval(
-            @Param("id") long id,
-            @Param("tenantId") long tenantId,
-            @Param("shareId") long shareId,
-            @Param("targetType") String targetType,
-            @Param("targetId") long targetId,
-            @Param("permission") String permission,
             @Param("status") String status,
-            @Param("startTime") Instant startTime,
-            @Param("expireTime") Instant expireTime,
-            @Param("now") Instant now);
+            @Param("approverUserId") Long approverUserId,
+            @Param("decisionComment") String decisionComment,
+            @Param("decidedAt") Instant decidedAt);
+
+    int updatePermissionApprovalRevision(
+            @Param("tenantId") long tenantId,
+            @Param("id") long id,
+            @Param("justification") String justification,
+            @Param("durationHours") int durationHours);
+
+    List<User> selectActiveUsersByPositionId(
+            @Param("tenantId") long tenantId,
+            @Param("positionId") long positionId);
+
+    List<User> selectActiveUsersByIds(
+            @Param("tenantId") long tenantId,
+            @Param("userIds") List<Long> userIds);
 
     int insertMenu(
             @Param("id") long id,
@@ -513,6 +481,9 @@ public interface IdentityPersistenceMapper {
             String justification,
             int durationHours,
             String status,
+            String processInstanceId,
+            String workflowKey,
+            Integer workflowVersion,
             Long approverUserId,
             String decisionComment,
             Instant decidedAt,
@@ -549,6 +520,23 @@ public interface IdentityPersistenceMapper {
             long version,
             Instant createdAt,
             Instant updatedAt) {
+    }
+
+    UiPageSchemaRow selectUiPageSchemaByKey(@Param("pageKey") String pageKey);
+
+    UiFieldSchemaRow selectUiFieldSchemaByResourceType(@Param("resourceType") String resourceType);
+
+    record UiPageSchemaRow(
+            String pageKey,
+            String title,
+            String resourceType,
+            String operationsJson,
+            String columnsJson) {
+    }
+
+    record UiFieldSchemaRow(
+            String resourceType,
+            String fieldsJson) {
     }
 
     record DictDataRow(

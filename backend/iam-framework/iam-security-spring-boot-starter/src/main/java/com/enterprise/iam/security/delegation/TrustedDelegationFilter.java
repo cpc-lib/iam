@@ -65,8 +65,41 @@ public final class TrustedDelegationFilter extends OncePerRequestFilter {
             }
             return;
         }
-        request.setAttribute(TRUSTED_CONTEXT_ATTRIBUTE, result.trustedContext().orElseThrow());
+        TrustedRequestContext trusted = result.trustedContext().orElseThrow();
+        if (hasConflictingLong(request.getHeader("X-Tenant-Id"), trusted.tenantId())
+                || hasConflictingLong(request.getParameter("tenantId"), trusted.tenantId())) {
+            reject(
+                    request,
+                    response,
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "IAM_TENANT_CONTEXT_MISMATCH",
+                    "Client tenantId does not match verified delegation context");
+            return;
+        }
+        if (hasConflictingLong(request.getHeader("X-User-Id"), trusted.subjectId())
+                || hasConflictingLong(request.getHeader("X-Operator-User-Id"), trusted.subjectId())
+                || hasConflictingLong(request.getHeader("X-Actor-User-Id"), trusted.subjectId())) {
+            reject(
+                    request,
+                    response,
+                    HttpServletResponse.SC_FORBIDDEN,
+                    "IAM_SUBJECT_CONTEXT_MISMATCH",
+                    "Client user identity header does not match verified delegation context");
+            return;
+        }
+        request.setAttribute(TRUSTED_CONTEXT_ATTRIBUTE, trusted);
         filterChain.doFilter(request, response);
+    }
+
+    private static boolean hasConflictingLong(String rawValue, long expected) {
+        if (rawValue == null || rawValue.isBlank()) {
+            return false;
+        }
+        try {
+            return Long.parseUnsignedLong(rawValue.trim()) != expected;
+        } catch (NumberFormatException ex) {
+            return true;
+        }
     }
 
     private void reject(

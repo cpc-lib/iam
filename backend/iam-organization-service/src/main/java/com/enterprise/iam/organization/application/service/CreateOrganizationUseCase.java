@@ -56,6 +56,7 @@ public final class CreateOrganizationUseCase {
                 command.orgCode(),
                 command.orgName(),
                 command.parentId(),
+                command.leaderUserId(),
                 materializedPath,
                 depth,
                 OrganizationStatus.ACTIVE,

@@ -1,5 +1,6 @@
 package com.enterprise.iam.identity.application.service;
 
+import com.enterprise.iam.identity.application.port.out.UiSchemaRepository;
 import com.enterprise.iam.identity.domain.model.navigation.FieldDefinition;
 import com.enterprise.iam.identity.domain.model.navigation.FieldSchema;
 
@@ -131,9 +132,25 @@ public class GetFieldSchemaUseCase {
         ));
     }
 
+    private final UiSchemaRepository uiSchemaRepository;
+
+    public GetFieldSchemaUseCase() {
+        this(null);
+    }
+
+    public GetFieldSchemaUseCase(UiSchemaRepository uiSchemaRepository) {
+        this.uiSchemaRepository = uiSchemaRepository;
+    }
+
     public Optional<FieldSchema> getFieldSchema(String resourceType) {
-        if (resourceType == null) {
+        if (resourceType == null || resourceType.isBlank()) {
             return Optional.empty();
+        }
+        if (uiSchemaRepository != null) {
+            Optional<FieldSchema> dbOverride = uiSchemaRepository.findFieldSchema(resourceType);
+            if (dbOverride.isPresent()) {
+                return dbOverride;
+            }
         }
         return Optional.ofNullable(RESOURCE_CATALOG.get(resourceType.toUpperCase(Locale.ROOT)));
     }

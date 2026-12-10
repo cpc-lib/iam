@@ -48,7 +48,7 @@ import type {
   UpdateOrganizationRequest,
 } from '@/types/organization'
 
-const ORG_CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/
+const ORG_CODE_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{1,63}$/
 
 const STATUS_TAG: Record<string, { color: string; label: string }> = {
   ACTIVE: { color: 'green', label: '启用' },
@@ -175,6 +175,7 @@ export default function OrganizationsPage() {
         orgCode: values.orgCode.trim().toUpperCase(),
         orgName: values.orgName.trim(),
         parentId: parentForCreate ? parentForCreate.id : null,
+        leaderUserId: values.leaderUserId?.trim() || null,
       })
       message.success(`部门「${values.orgName}」创建成功`)
       setCreateOpen(false)
@@ -194,6 +195,11 @@ export default function OrganizationsPage() {
       setSubmitting(true)
       await updateOrganization(selectedNode.id, {
         name: values.name.trim(),
+        orgCode: selectedNode.code,
+        orgName: values.name.trim(),
+        parentId: selectedNode.parentId ?? null,
+        leaderUserId: values.leaderUserId?.trim() || null,
+        version: selectedNode.version ?? 0,
         sortOrder: values.sortOrder ?? selectedNode.sortOrder,
       })
       message.success('部门信息更新成功')
@@ -350,6 +356,7 @@ export default function OrganizationsPage() {
                           editForm.setFieldsValue({
                             name: selectedNode.name,
                             sortOrder: selectedNode.sortOrder,
+                            leaderUserId: selectedNode.leaderUserId ?? '',
                           })
                           setEditOpen(true)
                         }}
@@ -393,6 +400,13 @@ export default function OrganizationsPage() {
                   <Descriptions.Item label="排序号">{selectedNode.sortOrder}</Descriptions.Item>
                   <Descriptions.Item label="上级部门ID">
                     {selectedNode.parentId ? renderId(selectedNode.parentId) : <span className="text-slate-300">顶级部门</span>}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="部门负责人ID">
+                    {selectedNode.leaderUserId ? (
+                      renderId(selectedNode.leaderUserId)
+                    ) : (
+                      <span className="text-slate-400">未设置（逐级审批将按策略处理）</span>
+                    )}
                   </Descriptions.Item>
                   <Descriptions.Item label="子部门数量">
                     {selectedNode.children ? selectedNode.children.length : 0}
@@ -485,6 +499,13 @@ export default function OrganizationsPage() {
           >
             <Input placeholder="例如：研发中心" maxLength={128} />
           </Form.Item>
+          <Form.Item
+            name="leaderUserId"
+            label="部门负责人用户 ID（用于直属主管/逐级审批）"
+            rules={[{ pattern: /^$|^\d+$/, message: '请输入有效的数字用户 ID' }]}
+          >
+            <Input placeholder="可选，例如：20001" maxLength={32} />
+          </Form.Item>
         </Form>
       </Drawer>
 
@@ -524,6 +545,13 @@ export default function OrganizationsPage() {
           </Form.Item>
           <Form.Item name="sortOrder" label="排序号">
             <InputNumber min={0} max={9999} className="w-full" />
+          </Form.Item>
+          <Form.Item
+            name="leaderUserId"
+            label="部门负责人用户 ID（用于直属主管/逐级审批）"
+            rules={[{ pattern: /^$|^\d+$/, message: '请输入有效的数字用户 ID' }]}
+          >
+            <Input placeholder="留空表示清除部门负责人" maxLength={32} />
           </Form.Item>
         </Form>
       </Drawer>

@@ -1,0 +1,87 @@
+spring:
+  application:
+    name: iam-workflow-service
+  main:
+    banner-mode: "off"
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/iam_workflow?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
+    hikari:
+      pool-name: iam-workflow-service-pool
+      maximum-pool-size: ${DB_MAX_POOL_SIZE:15}
+      minimum-idle: ${DB_MIN_IDLE:2}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:3000}
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+    locations: classpath:db/migration
+    clean-disabled: true
+    validate-on-migrate: true
+    out-of-order: false
+    baseline-on-migrate: true
+
+flowable:
+  database-schema-update: true
+  async-executor-activate: ${FLOWABLE_ASYNC_EXECUTOR_ACTIVATE:true}
+  check-process-definitions: false
+  history-level: full
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true
+
+iam:
+  workflow:
+    enabled: ${IAM_WORKFLOW_ENABLED:true}
+    # Pluggable approval engine: "flowable" (Flowable 7.2.0 BPMN) or "native" (Self-developed multi-stage engine)
+    engine: ${IAM_WORKFLOW_ENGINE:flowable}
+    node-id: ${IAM_WORKFLOW_NODE_ID:1}
+    identity-base-url: ${IAM_IDENTITY_URI:http://localhost:8082}
+    organization-base-url: ${IAM_ORGANIZATION_URI:http://localhost:8083}
+    outbox-dispatch-interval-ms: ${IAM_WORKFLOW_OUTBOX_INTERVAL_MS:5000}
+    timeout-scan-interval-ms: ${IAM_WORKFLOW_TIMEOUT_SCAN_INTERVAL_MS:30000}
+    strict-directory-validation: ${IAM_WORKFLOW_STRICT_DIRECTORY_VALIDATION:true}
+  idempotency:
+    enabled: ${IAM_IDEMPOTENCY_ENABLED:false}
+    paths:
+      - /admin/v1/workflow/models
+      - /admin/v1/workflow/models/*/publish
+      - /admin/v1/workflow/routes
+      - /api/v1/workflow/tasks/*/approve
+      - /api/v1/workflow/tasks/*/reject
+      - /api/v1/workflow/tasks/*/return
+      - /api/v1/workflow/tasks/*/transfer
+      - /api/v1/workflow/tasks/*/add-sign
+  security:
+    delegation:
+      enabled: ${IAM_DELEGATION_ENABLED:false}
+      issuer: iam-gateway
+      audience: iam-workflow-service
+      protected-paths:
+        - /admin/v1/workflow/**
+        - /api/v1/workflow/**
+      maximum-ttl: 30s
+      clock-skew: 5s
+      jwks-cache-ttl: 5m
+      unknown-key-ttl: 30s
+      unknown-key-refresh-minimum-interval: 5s
+      jwks-uri: ${IAM_DELEGATION_JWKS_URI:}
+      jwks-allowed-hosts: ${IAM_DELEGATION_JWKS_ALLOWED_HOSTS:}
+      jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}
+
+server:
+  port: ${SERVER_PORT:8089}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never

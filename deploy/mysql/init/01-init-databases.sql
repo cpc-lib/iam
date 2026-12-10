@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- Enterprise IAM Platform 基础环境初始化脚本
--- 自动初始化 8 大微服务专用隔离数据库及权限配置
+-- 自动初始化 9 大微服务专用隔离数据库及权限配置
 -- ==============================================================================
 
 -- 1. 认证中心核心库 (iam-auth-service)
@@ -27,10 +27,13 @@ CREATE DATABASE IF NOT EXISTS `iam_audit` CHARACTER SET utf8mb4 COLLATE utf8mb4_
 -- 8. 分布式任务调度中心库 (iam-job-service)
 CREATE DATABASE IF NOT EXISTS `iam_job` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 
--- 9. Nacos 配置中心库 (可选 standalone)
+-- 9. Flowable 工作流引擎与多级审批库 (iam-workflow-service)
+CREATE DATABASE IF NOT EXISTS `iam_workflow` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+
+-- 10. Nacos 配置中心库 (可选 standalone)
 CREATE DATABASE IF NOT EXISTS `nacos_config` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 
--- 10. Seata 分布式事务协调库 (可选插件)
+-- 11. Seata 分布式事务协调库 (可选插件)
 CREATE DATABASE IF NOT EXISTS `seata` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 
 -- 授权 root 用户远程连接与全量库权限

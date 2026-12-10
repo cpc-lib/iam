@@ -31,6 +31,20 @@ public class SessionQueryUseCase {
         return sessionQueryRepository.revokeSession(tenantId, sessionId, safeReason);
     }
 
+    public int revokeUserSessions(long tenantId, long userId, String reason) {
+        String safeReason = (reason != null && !reason.isBlank()) ? reason.trim() : "USER_SESSION_REVOKED";
+        return sessionQueryRepository.revokeUserSessions(tenantId, userId, safeReason);
+    }
+
+    public int revokeTenantSessions(long tenantId, String reason) {
+        String safeReason = (reason != null && !reason.isBlank()) ? reason.trim() : "TENANT_DISABLED";
+        return sessionQueryRepository.revokeTenantSessions(tenantId, safeReason);
+    }
+
+    public void upsertPasswordCredentialAndRevoke(long tenantId, long userId, String passwordPhc) {
+        sessionQueryRepository.upsertPasswordCredentialAndRevoke(tenantId, userId, passwordPhc);
+    }
+
     public record SessionPageResult(
             List<ActiveSession> items,
             long total,

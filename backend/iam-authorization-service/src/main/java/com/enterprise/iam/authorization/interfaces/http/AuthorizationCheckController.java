@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -25,7 +24,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/internal/v1/authorization")
 @ConditionalOnProperty(prefix = "iam.authorization", name = "enabled", havingValue = "true")
 public class AuthorizationCheckController {
 
@@ -39,7 +37,7 @@ public class AuthorizationCheckController {
         this.explainDecisionUseCase = explainDecisionUseCase;
     }
 
-    @PostMapping("/check")
+    @PostMapping("/internal/v1/authorization/check")
     public ResponseEntity<ApiResponse<AuthorizationCheckResponse>> check(
             @Valid @RequestBody AuthorizationCheckRequest request) {
         String traceId = UUID.randomUUID().toString();
@@ -49,7 +47,7 @@ public class AuthorizationCheckController {
         return ResponseEntity.ok(ApiResponse.ok(response, traceId));
     }
 
-    @PostMapping("/batch-check")
+    @PostMapping("/internal/v1/authorization/batch-check")
     public ResponseEntity<ApiResponse<BatchAuthorizationCheckResponse>> batchCheck(
             @Valid @RequestBody BatchAuthorizationCheckRequest request) {
         String traceId = UUID.randomUUID().toString();
@@ -75,7 +73,10 @@ public class AuthorizationCheckController {
                 request.context());
     }
 
-    @GetMapping("/decisions/{decisionId}/explain")
+    @GetMapping({
+            "/internal/v1/authorization/decisions/{decisionId}/explain",
+            "/admin/v1/authorization/decisions/{decisionId}/explain"
+    })
     public ResponseEntity<ApiResponse<ExplainDecisionUseCase.ExplainResponse>> explain(
             @PathVariable long decisionId) {
         String traceId = UUID.randomUUID().toString();

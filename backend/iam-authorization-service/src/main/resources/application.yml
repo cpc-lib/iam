@@ -79,6 +79,8 @@ iam:
       issuer: iam-gateway
       audience: iam-authorization-service
       protected-paths:
+        - /admin/v1/**
+        - /api/v1/**
         - /internal/**
       maximum-ttl: 30s
       clock-skew: 5s

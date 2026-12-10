@@ -15,6 +15,16 @@ const ERROR_MESSAGES: Record<string, string> = {
   IAM_VALIDATION_FAILED: '请求参数有误，请检查后重试',
   IAM_NOT_FOUND: '请求的资源不存在',
   IAM_CONFLICT: '数据已变更，请刷新后重试',
+  IAM_APPROVAL_WORKFLOW_NOT_CONFIGURED: '未配置激活的审批流程，按安全策略禁止提交，请先在「审批流程配置」中发布流程并绑定路由',
+  IAM_APPROVAL_NO_ELIGIBLE_APPROVER: '审批节点未解析到可用审批人（已自动剔除申请人防自审），按 Fail-Closed 策略阻断',
+  IAM_APPROVAL_SELF_FORBIDDEN: '禁止自审、转办给自己或加签申请人本人',
+  IAM_APPROVAL_TASK_NOT_ASSIGNED: '当前用户不是该待办任务的指派审批人',
+  IAM_APPROVAL_ACTION_NOT_ALLOWED: '当前审批节点未开启此操作或目标节点不合法',
+  IAM_WORKFLOW_BPMN_SECURITY_VIOLATION: 'BPMN 流程定义未通过安全校验（请检查条件表达式与节点配置）',
+  IAM_WORKFLOW_ENGINE_UNAVAILABLE: '审批工作流引擎服务暂不可用，请稍后重试',
+  IAM_SOD_CONFLICT_VIOLATION: '触发职责分离（SoD）互斥策略冲突，已拒绝申请',
+  IAM_TENANT_CONTEXT_MISMATCH: '请求租户与当前认证上下文不一致，已被安全拦截',
+  IAM_SUBJECT_CONTEXT_MISMATCH: '操作人身份与当前认证上下文不一致，已被安全拦截',
 }
 
 /** 统一的业务/网络错误：携带 code / traceId / status，UI 层用 resolveErrorMessage 转成文案 */

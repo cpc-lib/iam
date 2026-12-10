@@ -58,10 +58,6 @@ public class JdbcTenantRepository implements TenantRepository {
         if (updated != 1) {
             throw new IllegalStateException("tenant status update conflict");
         }
-        if (status == TenantStatus.DISABLED) {
-            mapper.revokeAllTenantSessions(tenantId, now);
-            mapper.revokeAllTenantRefreshTokens(tenantId, now);
-        }
     }
 
     @Override

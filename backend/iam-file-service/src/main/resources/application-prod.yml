@@ -1,0 +1,11 @@
+# Production Fail-Closed defaults for iam-file-service (DEF-002 / DEF-015)
+iam:
+  file:
+    purge:
+      storage: ${IAM_FILE_PURGE_STORAGE:rustfs}
+  idempotency:
+    enabled: true
+  security:
+    delegation:
+      enabled: true
+      jwks-allow-http: false

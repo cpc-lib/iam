@@ -1,7 +1,7 @@
 # ==============================================================================
 # Enterprise IAM & Dynamic Authorization Platform
 # 基础中间件与数据基础设施 Docker Compose 编排文件
-# 包含：MySQL 8.4、Redis 7、RabbitMQ 3.13、MinIO 对象存储、Nacos 服务与配置中心
+# 包含：MySQL 8.4、Redis 7、RabbitMQ 3.13、RustFS 对象存储、Nacos 服务与配置中心
 # ==============================================================================
 
 name: enterprise-iam-infra
@@ -9,9 +9,9 @@ name: enterprise-iam-infra
 services:
   # ----------------------------------------------------------------------------
   # 1. 关系型数据库 (MySQL 8.4 LTS)
-  # 自动挂载初始化脚本，一键创建 8 大微服务专用独立物理库：
+  # 自动挂载初始化脚本，一键创建 9 大微服务专用独立物理库：
   # iam_auth, iam_identity, iam_organization, iam_authorization,
-  # iam_sharing, iam_file, iam_audit, iam_job
+  # iam_sharing, iam_file, iam_audit, iam_job, iam_workflow
   # ----------------------------------------------------------------------------
   mysql:
     image: mysql:8.4
@@ -90,49 +90,56 @@ services:
       - iam-network
 
   # ----------------------------------------------------------------------------
-  # 4. S3 兼容对象存储 (MinIO Object Storage)
+  # 4. S3 兼容对象存储 (RustFS — Apache-2.0 高性能对象存储，替代 MinIO，DEF-015)
   # 用于文件服务分块直传、秒传去重与审计日志 Parquet 冷归档存储
   # ----------------------------------------------------------------------------
-  minio:
-    image: ${MINIO_IMAGE:-minio/minio:RELEASE.2025-04-22T22-12-26Z}
-    container_name: iam-minio
+  rustfs:
+    image: ${RUSTFS_IMAGE:-rustfs/rustfs:latest}
+    container_name: iam-rustfs
     restart: unless-stopped
     ports:
-      - "${MINIO_PORT:-9000}:9000"
-      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+      - "${RUSTFS_PORT:-9000}:9000"
+      - "${RUSTFS_CONSOLE_PORT:-9001}:9001"
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
-    command: server /data --console-address ":9001"
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_VOLUMES: "/data"
     volumes:
-      - minio_data:/data
+      - rustfs_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health || exit 1"]
       interval: 5s
       timeout: 3s
-      retries: 5
+      retries: 10
       start_period: 5s
     networks:
       - iam-network
 
   # ----------------------------------------------------------------------------
-  # 4.1 MinIO 存储桶自动创建助手 (初始化任务容器)
-  # 复用 MinIO 镜像自带的 /usr/bin/mc 客户端，避免拉取 Docker Hub/Quay.io 已受限的 minio/mc
-  # 启动后自动检测 MinIO 就绪状态，自动创建专用存储桶：
+  # 4.1 RustFS 存储桶自动创建助手 (初始化任务容器，基于标准 S3 API)
+  # 启动后自动检测 RustFS 就绪状态，自动创建专用存储桶：
   # iam-files (文件服务), iam-audit-cold-archive (冷审计归档)
   # ----------------------------------------------------------------------------
-  minio-init:
-    image: ${MINIO_IMAGE:-minio/minio:RELEASE.2025-04-22T22-12-26Z}
-    container_name: iam-minio-init
+  rustfs-init:
+    image: ${AWS_CLI_IMAGE:-amazon/aws-cli:2.22.0}
+    container_name: iam-rustfs-init
     depends_on:
-      minio:
+      rustfs:
         condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
+      AWS_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
+      AWS_DEFAULT_REGION: ${RUSTFS_REGION:-us-east-1}
     entrypoint: >
       /bin/sh -c "
-      until (/usr/bin/mc alias set myminio http://minio:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-minioadmin}) do echo '...waiting for MinIO API...' && sleep 1; done;
-      /usr/bin/mc mb --ignore-existing myminio/iam-files;
-      /usr/bin/mc mb --ignore-existing myminio/iam-audit-cold-archive;
-      echo 'MinIO buckets [iam-files, iam-audit-cold-archive] verified and ready';
+      for bucket in iam-files iam-audit-cold-archive; do
+        aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket $$bucket 2>/dev/null ||
+        aws --endpoint-url http://rustfs:9000 s3api create-bucket --bucket $$bucket;
+      done;
+      echo 'RustFS buckets [iam-files, iam-audit-cold-archive] verified and ready';
       exit 0;
       "
     networks:
@@ -199,7 +206,7 @@ volumes:
     name: iam_redis_data
   rabbitmq_data:
     name: iam_rabbitmq_data
-  minio_data:
-    name: iam_minio_data
+  rustfs_data:
+    name: iam_rustfs_data
   nacos_data:
     name: iam_nacos_data

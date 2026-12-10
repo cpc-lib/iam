@@ -81,6 +81,66 @@ class TrustedDelegationFilterTest {
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
+    @Test
+    void rejectsConflictingTenantHeaderOrQueryParamWith403() throws Exception {
+        TrustedRequestContext context = new TrustedRequestContext(
+                10, 20, 30, "token-0001", "request-0001", Instant.parse("2026-08-12T12:00:30Z"));
+        TrustedDelegationFilter filter = filter(token -> DelegationValidationResult.valid(context));
+
+        MockHttpServletRequest spoofHeaderReq = new MockHttpServletRequest("GET", "/internal/v1/resource");
+        spoofHeaderReq.addHeader(TrustedDelegationFilter.DELEGATION_HEADER, "signed-token");
+        spoofHeaderReq.addHeader("X-Tenant-Id", "999");
+        MockHttpServletResponse spoofHeaderResp = new MockHttpServletResponse();
+        MockFilterChain spoofHeaderChain = new MockFilterChain();
+        filter.doFilter(spoofHeaderReq, spoofHeaderResp, spoofHeaderChain);
+
+        assertThat(spoofHeaderResp.getStatus()).isEqualTo(403);
+        assertThat(spoofHeaderResp.getContentAsString()).contains("IAM_TENANT_CONTEXT_MISMATCH");
+        assertThat(spoofHeaderChain.getRequest()).isNull();
+
+        MockHttpServletRequest spoofParamReq = new MockHttpServletRequest("GET", "/internal/v1/resource");
+        spoofParamReq.addHeader(TrustedDelegationFilter.DELEGATION_HEADER, "signed-token");
+        spoofParamReq.setParameter("tenantId", "999");
+        MockHttpServletResponse spoofParamResp = new MockHttpServletResponse();
+        MockFilterChain spoofParamChain = new MockFilterChain();
+        filter.doFilter(spoofParamReq, spoofParamResp, spoofParamChain);
+
+        assertThat(spoofParamResp.getStatus()).isEqualTo(403);
+        assertThat(spoofParamResp.getContentAsString()).contains("IAM_TENANT_CONTEXT_MISMATCH");
+        assertThat(spoofParamChain.getRequest()).isNull();
+    }
+
+    @Test
+    void rejectsConflictingUserIdentityHeaderWith403AndAllowsMatchingHeaders() throws Exception {
+        TrustedRequestContext context = new TrustedRequestContext(
+                10, 20, 30, "token-0001", "request-0001", Instant.parse("2026-08-12T12:00:30Z"));
+        TrustedDelegationFilter filter = filter(token -> DelegationValidationResult.valid(context));
+
+        MockHttpServletRequest spoofUserReq = new MockHttpServletRequest("POST", "/internal/v1/resource");
+        spoofUserReq.addHeader(TrustedDelegationFilter.DELEGATION_HEADER, "signed-token");
+        spoofUserReq.addHeader("X-Tenant-Id", "10");
+        spoofUserReq.addHeader("X-User-Id", "888");
+        MockHttpServletResponse spoofUserResp = new MockHttpServletResponse();
+        MockFilterChain spoofUserChain = new MockFilterChain();
+        filter.doFilter(spoofUserReq, spoofUserResp, spoofUserChain);
+
+        assertThat(spoofUserResp.getStatus()).isEqualTo(403);
+        assertThat(spoofUserResp.getContentAsString()).contains("IAM_SUBJECT_CONTEXT_MISMATCH");
+        assertThat(spoofUserChain.getRequest()).isNull();
+
+        MockHttpServletRequest validReq = new MockHttpServletRequest("POST", "/internal/v1/resource");
+        validReq.addHeader(TrustedDelegationFilter.DELEGATION_HEADER, "signed-token");
+        validReq.addHeader("X-Tenant-Id", "10");
+        validReq.setParameter("tenantId", "10");
+        validReq.addHeader("X-User-Id", "20");
+        MockHttpServletResponse validResp = new MockHttpServletResponse();
+        MockFilterChain validChain = new MockFilterChain();
+        filter.doFilter(validReq, validResp, validChain);
+
+        assertThat(validChain.getRequest()).isSameAs(validReq);
+        assertThat(validReq.getAttribute(TrustedDelegationFilter.TRUSTED_CONTEXT_ATTRIBUTE)).isEqualTo(context);
+    }
+
     private TrustedDelegationFilter filter(DelegationTokenDecoder decoder) {
         return new TrustedDelegationFilter(
                 decoder,

@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         classes = {SharingApplication.class, ShareIdempotencyEnforcementTest.ProbeEndpoints.class},
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
+                "iam.sharing.enabled=false",
                 "iam.idempotency.enabled=true",
                 "iam.idempotency.paths=/api/v1/shares",
                 "management.endpoints.access.default=none",

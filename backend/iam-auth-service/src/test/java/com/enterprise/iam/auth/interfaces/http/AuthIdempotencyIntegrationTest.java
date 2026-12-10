@@ -42,6 +42,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         classes = AuthApplication.class,
         properties = {
                 "management.endpoints.access.default=none",
+                "iam.auth.http.enabled=false",
+                "iam.auth.session-issuance.enabled=false",
                 "spring.autoconfigure.exclude="
                         + "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
                         + "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration"

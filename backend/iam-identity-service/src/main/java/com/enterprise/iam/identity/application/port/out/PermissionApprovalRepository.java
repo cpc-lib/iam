@@ -22,4 +22,18 @@ public interface PermissionApprovalRepository {
             long approverUserId,
             String comment,
             Instant decidedAt);
+
+    boolean updateWorkflowDecision(
+            long tenantId,
+            long id,
+            ApprovalStatus status,
+            Long approverUserId,
+            String comment,
+            Instant decidedAt);
+
+    boolean updateRevisionSubmission(
+            long tenantId,
+            long id,
+            String justification,
+            int durationHours);
 }

@@ -7,8 +7,8 @@ import org.slf4j.LoggerFactory;
 /**
  * DEV-ONLY {@link FileObjectStoragePort}: the purge worker logs the object it would delete
  * and reports success, letting the full DELETED -&gt; PURGING -&gt; PURGED lifecycle run end
- * to end without a remote object store. Production purge selects {@link MinioStorageAdapter}
- * via {@code iam.file.purge.storage=minio}.
+ * to end without a remote object store. Production purge selects {@link S3CompatibleStorageAdapter}
+ * targeting RustFS/S3 via {@code iam.file.purge.storage=rustfs} or {@code s3} (DEF-015).
  */
 public final class LoggingNoopStorageAdapter implements FileObjectStoragePort {
 
