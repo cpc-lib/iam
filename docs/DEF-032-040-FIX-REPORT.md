@@ -121,7 +121,7 @@
 
 **问题**：`GET /admin/v1/audit/logs` 中 `tenantId` 查询参数优先于可信请求头，并存在 `10001L` 兜底，任意用户可读取其他租户审计日志。
 
-**修复**：[AuditLogController.java](../backend/iam-audit-service/src/main/java/com/enterprise/iam/audit/interfaces/rest/AuditLogController.java#L76) 改为 `TrustedRequestContextResolver.resolveTenantId(httpRequest, queryTenantId)`：
+**修复**：[AuditLogController.java](../backend/iam-audit-service/src/main/java/cc/ivera/iam/audit/interfaces/rest/AuditLogController.java#L76) 改为 `TrustedRequestContextResolver.resolveTenantId(httpRequest, queryTenantId)`：
 - 委托上下文存在时以 `X-Tenant-Id` 为准，参数不一致返回 `403`；
 - 无委托上下文时保留显式租户参数（受网关鉴权保护）；
 - 移除 `10001L` 兜底。
@@ -138,7 +138,7 @@
 
 **修复**：
 - 删除全部魔法 ID 判定；
-- [UserRepository.java](../backend/iam-identity-service/src/main/java/com/enterprise/iam/identity/application/port/out/UserRepository.java#L59) 新增 `hasRoleCode` / `isPlatformAdmin` / `isTenantAdministrator`；
+- [UserRepository.java](../backend/iam-identity-service/src/main/java/cc/ivera/iam/identity/application/port/out/UserRepository.java#L59) 新增 `hasRoleCode` / `isPlatformAdmin` / `isTenantAdministrator`；
 - `IdentityPersistenceMapper.xml` 新增 `countUserRolesByCode`，按 `iam_user_role` + `iam_role` 实查角色编码；
 - 重置密码、绑定/解绑角色、导航查询改为基于角色的判权。
 
@@ -153,13 +153,13 @@
 **问题**：认证失败无计数、无锁定，`Slf4jAuthenticationAttemptSink` 只写日志；数据库已有 `login_failure_count` / `failure_window_start_at` / `lock_until` 字段但业务从未使用；网关对登录端点无限流。
 
 **修复**：
-- 新增 [JdbcAuthenticationAttemptSink.java](../backend/iam-auth-service/src/main/java/com/enterprise/iam/auth/infrastructure/persistence/JdbcAuthenticationAttemptSink.java)，替换原日志实现：
+- 新增 [JdbcAuthenticationAttemptSink.java](../backend/iam-auth-service/src/main/java/cc/ivera/iam/auth/infrastructure/persistence/JdbcAuthenticationAttemptSink.java)，替换原日志实现：
   - 15 分钟统计窗口；
   - 连续 5 次失败锁定 15 分钟；
   - 登录成功清零；
   - 成功/失败尝试均落库，支持审计溯源。
-- [AuthPersistenceMapper.java](../backend/iam-auth-service/src/main/java/com/enterprise/iam/auth/infrastructure/persistence/mapper/AuthPersistenceMapper.java#L280) 与 XML 新增 `insertSecurityStateIfAbsent` / `recordLoginFailure` / `resetLoginFailures`，全部 `#{}` 参数化。
-- 网关新增 `iam-auth-login` 路由与 [GatewayRateLimitConfiguration.java](../backend/iam-gateway/src/main/java/com/enterprise/iam/gateway/config/GatewayRateLimitConfiguration.java#L19) Redis 令牌桶（5 r/s，突发 10），并登记 `public-routes`。
+- [AuthPersistenceMapper.java](../backend/iam-auth-service/src/main/java/cc/ivera/iam/auth/infrastructure/persistence/mapper/AuthPersistenceMapper.java#L280) 与 XML 新增 `insertSecurityStateIfAbsent` / `recordLoginFailure` / `resetLoginFailures`，全部 `#{}` 参数化。
+- 网关新增 `iam-auth-login` 路由与 [GatewayRateLimitConfiguration.java](../backend/iam-gateway/src/main/java/cc/ivera/iam/gateway/config/GatewayRateLimitConfiguration.java#L19) Redis 令牌桶（5 r/s，突发 10），并登记 `public-routes`。
 
 **验证**：
 - `JdbcAuthenticationAttemptSinkTest` 4/4；
@@ -184,7 +184,7 @@
 
 **问题**：客户端 `limit` 直接透传数据库，`limit=100000000` 可触发全表扫描与内存放大，形成低成本 DoS。
 
-**修复**：[QueryAuditLogUseCase.java](../backend/iam-audit-service/src/main/java/com/enterprise/iam/audit/application/service/QueryAuditLogUseCase.java#L13) 增加 `MAX_LIMIT = 500`，执行 `Math.min(query.limit(), MAX_LIMIT)`；`limit <= 0` 使用默认值。
+**修复**：[QueryAuditLogUseCase.java](../backend/iam-audit-service/src/main/java/cc/ivera/iam/audit/application/service/QueryAuditLogUseCase.java#L13) 增加 `MAX_LIMIT = 500`，执行 `Math.min(query.limit(), MAX_LIMIT)`；`limit <= 0` 使用默认值。
 
 **验证**：`QueryAuditLogUseCaseTest` 2/2。
 
@@ -247,28 +247,28 @@
 ## 13. 主要涉及文件
 
 **安全框架**
-- `backend/iam-framework/iam-security-spring-boot-starter/src/main/java/com/enterprise/iam/security/permission/*`
-- `backend/iam-framework/iam-security-spring-boot-starter/src/main/java/com/enterprise/iam/security/autoconfigure/IamAuthorizationEnforcementAutoConfiguration.java`
-- `backend/iam-framework/iam-security-spring-boot-starter/src/main/java/com/enterprise/iam/security/delegation/PathPatternDelegationRequestMatcher.java`
+- `backend/iam-framework/iam-security-spring-boot-starter/src/main/java/cc/ivera/iam/security/permission/*`
+- `backend/iam-framework/iam-security-spring-boot-starter/src/main/java/cc/ivera/iam/security/autoconfigure/IamAuthorizationEnforcementAutoConfiguration.java`
+- `backend/iam-framework/iam-security-spring-boot-starter/src/main/java/cc/ivera/iam/security/delegation/PathPatternDelegationRequestMatcher.java`
 
 **授权服务**
-- `backend/iam-authorization-service/src/main/java/com/enterprise/iam/authorization/interfaces/http/AuthorizationCheckController.java`
-- `backend/iam-authorization-service/src/main/java/com/enterprise/iam/authorization/application/service/PermissionCodeCheckUseCase.java`
+- `backend/iam-authorization-service/src/main/java/cc/ivera/iam/authorization/interfaces/http/AuthorizationCheckController.java`
+- `backend/iam-authorization-service/src/main/java/cc/ivera/iam/authorization/application/service/PermissionCodeCheckUseCase.java`
 - `backend/iam-authorization-service/src/main/resources/mapper/**/AuthorizationPolicyMapper.xml`
 
 **认证 / 网关**
-- `backend/iam-auth-service/src/main/java/com/enterprise/iam/auth/interfaces/http/WebAuthnController.java`
-- `backend/iam-auth-service/src/main/java/com/enterprise/iam/auth/infrastructure/persistence/JdbcAuthenticationAttemptSink.java`
+- `backend/iam-auth-service/src/main/java/cc/ivera/iam/auth/interfaces/http/WebAuthnController.java`
+- `backend/iam-auth-service/src/main/java/cc/ivera/iam/auth/infrastructure/persistence/JdbcAuthenticationAttemptSink.java`
 - `backend/iam-auth-service/src/main/resources/application.yml`
-- `backend/iam-gateway/src/main/java/com/enterprise/iam/gateway/config/GatewayRateLimitConfiguration.java`
+- `backend/iam-gateway/src/main/java/cc/ivera/iam/gateway/config/GatewayRateLimitConfiguration.java`
 - `backend/iam-gateway/src/main/resources/application.yml`
 
 **身份 / 审计**
-- `backend/iam-identity-service/src/main/java/com/enterprise/iam/identity/application/port/out/UserRepository.java`
+- `backend/iam-identity-service/src/main/java/cc/ivera/iam/identity/application/port/out/UserRepository.java`
 - `backend/iam-identity-service/src/main/resources/mapper/**/IdentityPersistenceMapper.xml`
-- `backend/iam-identity-service/src/main/java/com/enterprise/iam/identity/interfaces/http/*.java`
-- `backend/iam-audit-service/src/main/java/com/enterprise/iam/audit/interfaces/rest/AuditLogController.java`
-- `backend/iam-audit-service/src/main/java/com/enterprise/iam/audit/application/service/QueryAuditLogUseCase.java`
+- `backend/iam-identity-service/src/main/java/cc/ivera/iam/identity/interfaces/http/*.java`
+- `backend/iam-audit-service/src/main/java/cc/ivera/iam/audit/interfaces/rest/AuditLogController.java`
+- `backend/iam-audit-service/src/main/java/cc/ivera/iam/audit/application/service/QueryAuditLogUseCase.java`
 
 **业务服务注解接入**
 - `iam-organization-service`、`iam-authorization-service`、`iam-sharing-service`、`iam-file-service`、`iam-audit-service`、`iam-job-service`、`iam-workflow-service` 各 `interfaces/**` 控制器及 `application.yml` / `application-prod.yml`

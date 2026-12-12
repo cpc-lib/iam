@@ -13,12 +13,12 @@ import type { UploadTask } from '../store/uploadQueue'
 import { hashFileSha256 } from '../utils/hash'
 import type { PartEtagInput } from '@/types/file'
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
 /** 开发模拟完成使用的合成 etag 前缀（仅用于本地走通流程，生产不会出现） */
 export const DEV_SIMULATED_ETAG_PREFIX = 'dev-simulated-etag-'
 /** 存储 PUT 成功但未返回 ETag 头时的占位 etag */
 const MISSING_ETAG_PREFIX = 'no-etag-part-'
+/** 追踪运行中的哈希 AbortController，确保取消时立即终止后台 SHA-256 Worker（DEF-127） */
+const activeHashControllers = new Map<string, AbortController>()
 
 function newTaskId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -62,38 +62,58 @@ async function finishSession(task: UploadTask, partCount: number): Promise<void>
   patchTask(task.id, { status: 'completed', progress: 100, fileId: result.fileId, result })
 }
 
+/** 正在执行中的任务 ID 集合，防止 resume/cancel 并发拉起重复状态机循环（DEF-099） */
+const activeTaskRuns = new Set<string>()
+
 /** 单个任务的状态机循环：hashing → creating → uploading → completed */
 async function runTask(taskId: string): Promise<void> {
+  if (activeTaskRuns.has(taskId)) return
+  activeTaskRuns.add(taskId)
   const { patchTask } = useUploadQueue.getState()
 
-  for (;;) {
-    const task = readTask(taskId)
-    if (!task) return
+  try {
+    for (;;) {
+      const task = readTask(taskId)
+      if (!task) return
 
-    if (task.status === 'canceled') {
-      if (task.uploadId && task.version !== undefined) {
-        try {
-          await abortUploadSession(task.uploadId, task.version)
-        } catch {
-          // 未成功终止的会话由服务端过期策略回收
+      if (task.status === 'canceled') {
+        if (task.uploadId && task.version !== undefined) {
+          try {
+            await abortUploadSession(task.uploadId, task.version)
+          } catch {
+            // 未成功终止的会话由服务端过期策略回收
+          }
         }
+        return
       }
-      return
-    }
-    if (task.status === 'paused') {
-      await sleep(300)
-      continue
-    }
+      if (task.status === 'paused') {
+        // 暂停时退出循环，避免后台空转及 resumeTask 并发启动重复循环
+        return
+      }
 
     if (task.status === 'hashing') {
+      const controller = new AbortController()
+      activeHashControllers.set(taskId, controller)
       try {
-        const sha256 = await hashFileSha256(task.file, (progress) =>
-          patchTask(taskId, { hashProgress: progress }),
+        const sha256 = await hashFileSha256(
+          task.file,
+          (progress) => patchTask(taskId, { hashProgress: progress }),
+          controller.signal,
         )
+        const latest = readTask(taskId)
+        if (!latest || latest.status === 'canceled') {
+          return
+        }
         patchTask(taskId, { status: 'creating', hashProgress: 100, sha256 })
       } catch (error) {
+        const latest = readTask(taskId)
+        if (!latest || latest.status === 'canceled') {
+          return
+        }
         patchTask(taskId, { status: 'failed', error: resolveErrorMessage(error) })
         return
+      } finally {
+        activeHashControllers.delete(taskId)
       }
       continue
     }
@@ -108,6 +128,13 @@ async function runTask(taskId: string): Promise<void> {
           resourceId: task.resourceId,
           resourceInstanceKey: task.resourceInstanceKey,
         })
+        const latest = readTask(taskId)
+        if (!latest || latest.status === 'canceled') {
+          if (session.mode === 'MULTIPART' && session.uploadId) {
+            await abortUploadSession(session.uploadId, session.version).catch(() => {})
+          }
+          return
+        }
         if (session.mode === 'INSTANT') {
           patchTask(taskId, {
             status: 'completed',
@@ -137,6 +164,10 @@ async function runTask(taskId: string): Promise<void> {
           etags: [],
         })
       } catch (error) {
+        const latest = readTask(taskId)
+        if (!latest || latest.status === 'canceled') {
+          return
+        }
         patchTask(taskId, { status: 'failed', error: resolveErrorMessage(error) })
         return
       }
@@ -187,8 +218,11 @@ async function runTask(taskId: string): Promise<void> {
       continue
     }
 
-    // failed / completed：等待用户操作
-    return
+      // failed / completed：等待用户操作
+      return
+    }
+  } finally {
+    activeTaskRuns.delete(taskId)
   }
 }
 
@@ -239,6 +273,7 @@ export function useFileUploader() {
     const task = readTask(id)
     if (task && ['hashing', 'creating', 'uploading', 'paused'].includes(task.status)) {
       useUploadQueue.getState().patchTask(id, { status: 'canceled' })
+      activeHashControllers.get(id)?.abort()
       void runTask(id)
     }
   }, [])
@@ -253,8 +288,11 @@ export function useFileUploader() {
     void runTask(id)
   }, [])
 
-  /** 开发模拟：跳过分片直传，用合成 etag 直接请求 complete 走通后续流程 */
+  /** 开发模拟：跳过分片直传，用合成 etag 直接请求 complete 走通后续流程（仅 DEV 模式允许） */
   const simulateComplete = useCallback(async (id: string): Promise<void> => {
+    if (!import.meta.env.DEV) {
+      throw new Error('生产环境禁止使用开发模拟完成')
+    }
     const task = readTask(id)
     if (!task || task.status !== 'failed' || !task.partCount) {
       throw new Error('当前任务不支持模拟完成')

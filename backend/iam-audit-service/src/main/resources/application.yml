@@ -19,6 +19,16 @@ spring:
     validate-on-migrate: true
     out-of-order: false
     baseline-on-migrate: false
+  rabbitmq:
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1000ms
+          multiplier: 2.0
+          max-interval: 10000ms
 
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
@@ -61,7 +71,16 @@ iam:
     virtual-host: ${IAM_MQ_VIRTUAL_HOST:/}
     username: ${IAM_MQ_USERNAME:guest}
     password: ${IAM_MQ_PASSWORD:guest}
-    exchange-name: ${IAM_MQ_EXCHANGE:iam.domain.events}
+    exchange-name: ${IAM_MQ_EXCHANGE:${IAM_MQ_EXCHANGE_NAME:iam.domain.events}}
+    # 死信控制台（spec §14.2.4）：把 DLQ 消息落库为可审计台账，并提供人工重投/丢弃入口。
+    dead-letter:
+      enabled: ${IAM_MQ_DEAD_LETTER_ENABLED:true}
+      queues: ${IAM_MQ_DEAD_LETTER_QUEUES:iam.audit.auth-login.dlq,iam.authz.share-acl.dlq}
+      depth-poll-interval: ${IAM_MQ_DLQ_DEPTH_POLL_INTERVAL:30s}
+      depth-alert-threshold: ${IAM_MQ_DLQ_DEPTH_ALERT_THRESHOLD:100}
+      retention-days: ${IAM_MQ_DLQ_RETENTION_DAYS:30}
+      cleanup-batch-size: ${IAM_MQ_DLQ_CLEANUP_BATCH_SIZE:200}
+      cleanup-cron: ${IAM_MQ_DLQ_CLEANUP_CRON:0 30 2 * * ?}
   security:
     delegation:
       enabled: ${IAM_DELEGATION_ENABLED:false}

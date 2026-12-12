@@ -17,9 +17,9 @@ export const BPMN_TEMPLATE_PRESETS: BpmnTemplatePreset[] = [
                   xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
                   xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
                   xmlns:flowable="http://flowable.org/bpmn"
-                  xmlns:iam="http://enterprise-iam.com/schema/bpmn"
+                  xmlns:iam="https://cpc-lib.github.io/iam/schema/bpmn"
                   id="Definitions_${processId}"
-                  targetNamespace="http://enterprise-iam.com/workflow">
+                  targetNamespace="https://cpc-lib.github.io/iam/workflow">
   <bpmn:process id="${processId}" name="${processName}" isExecutable="true">
     <bpmn:startEvent id="startEvent" name="发起申请"/>
     <bpmn:userTask id="deptLeaderTask" name="直属主管审批"
@@ -126,9 +126,9 @@ export const BPMN_TEMPLATE_PRESETS: BpmnTemplatePreset[] = [
                   xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
                   xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
                   xmlns:flowable="http://flowable.org/bpmn"
-                  xmlns:iam="http://enterprise-iam.com/schema/bpmn"
+                  xmlns:iam="https://cpc-lib.github.io/iam/schema/bpmn"
                   id="Definitions_${processId}"
-                  targetNamespace="http://enterprise-iam.com/workflow">
+                  targetNamespace="https://cpc-lib.github.io/iam/workflow">
   <bpmn:process id="${processId}" name="${processName}" isExecutable="true">
     <bpmn:startEvent id="startEvent" name="发起申请"/>
     <bpmn:userTask id="l1Leader" name="一级主管审批"
@@ -190,9 +190,9 @@ export const BPMN_TEMPLATE_PRESETS: BpmnTemplatePreset[] = [
                   xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
                   xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
                   xmlns:flowable="http://flowable.org/bpmn"
-                  xmlns:iam="http://enterprise-iam.com/schema/bpmn"
+                  xmlns:iam="https://cpc-lib.github.io/iam/schema/bpmn"
                   id="Definitions_${processId}"
-                  targetNamespace="http://enterprise-iam.com/workflow">
+                  targetNamespace="https://cpc-lib.github.io/iam/workflow">
   <bpmn:process id="${processId}" name="${processName}" isExecutable="true">
     <bpmn:startEvent id="startEvent" name="发起申请"/>
     <bpmn:userTask id="allCountersign" name="高危权限全票会签"

@@ -83,8 +83,13 @@ export async function updateUser(
   userId: string,
   tenantId: string,
   req: UpdateUserRequest,
-): Promise<UserDetail> {
-  const { data } = await http.put<UserDetail>(`/admin/v1/users/${userId}`, req, {
+): Promise<UserResponse> {
+  const payload = {
+    ...req,
+    displayName: req.displayName ?? req.realName ?? '',
+    version: req.version ?? 0,
+  }
+  const { data } = await http.put<UserResponse>(`/admin/v1/users/${userId}`, payload, {
     params: { tenantId },
     headers: { 'Idempotency-Key': newIdempotencyKey() },
   })
@@ -131,9 +136,9 @@ export async function disableUser(userId: string, req: DisableUserCommand, tenan
   return data
 }
 
-/** 强退用户所有会话（POST /admin/v1/users/{userId}/kick → 200） */
+/** 强退用户所有会话（POST /admin/v1/users/{userId}/sessions/kick → 200） */
 export async function kickUserSessions(userId: string, tenantId: string): Promise<void> {
-  await http.post(`/admin/v1/users/${userId}/kick`, null, {
+  await http.post(`/admin/v1/users/${userId}/sessions/kick`, null, {
     params: { tenantId },
     headers: { 'Idempotency-Key': newIdempotencyKey() },
   })

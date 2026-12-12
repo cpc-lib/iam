@@ -1,9 +1,9 @@
-# PowerShell Script: Check Enterprise IAM Infrastructure Status and Ports
+# PowerShell Script: Check IAM Platform Infrastructure Status and Ports
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DeployDir = Resolve-Path (Join-Path $ScriptDir "..")
 
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host " Enterprise IAM Infrastructure Health Check" -ForegroundColor Cyan
+Write-Host " IAM Platform Infrastructure Health Check" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 
 Push-Location $DeployDir

@@ -1,6 +1,12 @@
-# Production Fail-Closed security defaults for iam-auth-service (DEF-003).
+# Production Fail-Closed security defaults for iam-auth-service (DEF-003 / DEF-095).
 # Activate with: SPRING_PROFILES_ACTIVE=prod
 iam:
+  auth:
+    webauthn:
+      challenge-cleanup:
+        enabled: ${IAM_AUTH_WEBAUTHN_CHALLENGE_CLEANUP_ENABLED:true}
+    history-cleanup:
+      enabled: ${IAM_AUTH_HISTORY_CLEANUP_ENABLED:true}
   mq:
     enabled: true
   outbox:

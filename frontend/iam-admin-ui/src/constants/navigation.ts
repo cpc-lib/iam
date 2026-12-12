@@ -118,6 +118,8 @@ export const NAVIGATION_SCHEMA: NavSchema = [
   { key: 'system-sessions', path: '/system/sessions', title: '在线会话', icon: 'safety' },
   { key: 'system-dicts', path: '/system/dicts', title: '数据字典', icon: 'table' },
   { key: 'jobs', path: '/system/jobs', title: '调度中心', icon: 'schedule' },
+  { key: 'mq-dead-letters', path: '/system/dead-letters', title: 'MQ 死信管理', icon: 'audit' },
+  { key: 'outbox-events', path: '/system/outbox-events', title: 'Outbox 死信重投', icon: 'audit' },
   { key: 'tenant-management', path: '/system/tenants', title: '租户管理', icon: 'apartment' },
   { key: 'tenant-bootstrap', path: '/system/tenant-bootstrap', title: '租户初始化', icon: 'setting' },
 ]

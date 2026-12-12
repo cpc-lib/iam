@@ -32,7 +32,7 @@ iam:
     node-id: ${IAM_IDENTITY_NODE_ID:1}
     bootstrap-token: ${IAM_BOOTSTRAP_TOKEN:}
   workflow:
-    base-url: ${IAM_WORKFLOW_URI:http://localhost:8089}
+    base-url: ${IAM_WORKFLOW_URI:${IAM_WORKFLOW_BASE_URL:http://localhost:8089}}
     strict-required: ${IAM_APPROVAL_WORKFLOW_STRICT_REQUIRED:true}
   # SPEC47 D-4：租户内写命令强制 Idempotency-Key。
   # /admin/v1/tenants/bootstrap 刻意不纳入：它发生在租户上下文建立之前（无 X-Tenant-Id），
@@ -44,7 +44,6 @@ iam:
       - /admin/v1/users/*/disable
       - /admin/v1/users/*/roles/*
       - /admin/v1/roles
-      - /admin/v1/roles/*/permissions
       - /api/v1/approvals
       - /api/v1/approvals/**
   security:

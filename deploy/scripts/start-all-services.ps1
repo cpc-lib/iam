@@ -1,5 +1,5 @@
 ﻿# ==============================================================================
-# Enterprise IAM Platform - 启动全量微服务与网关
+# IAM Platform - 启动全量微服务与网关
 # 端口规划:
 # 8080 -> iam-gateway
 # 8081 -> iam-auth-service
@@ -33,7 +33,7 @@ $services = @(
 )
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  Enterprise IAM Backend - 启动 9 大微服务及网关 (Profile: $Profile)" -ForegroundColor Cyan
+Write-Host "  IAM Platform Backend - 启动 9 大微服务及网关 (Profile: $Profile)" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 foreach ($svc in $services) {

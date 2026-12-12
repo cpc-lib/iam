@@ -27,7 +27,7 @@ import {
 } from 'antd'
 import type { FormInstance, TableColumnsType } from 'antd'
 import type { Dayjs } from 'dayjs'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { resolveErrorMessage } from '@/api/client/errors'
 import {
   addTeamMember,
@@ -38,13 +38,16 @@ import {
   removeTeamMember,
   replaceTeamRolePermissions,
 } from '@/api/organization/teams'
+import { usePageSchema } from '@/hooks/useServerMetadata'
 import { dayjs } from '@/utils/dayjs'
+import { useAuthStore } from '@/stores/auth'
 import { loadSessionList, saveSessionList } from '@/pages/identity/sessionCache'
 
 const TEAMS_KEY = 'iam-session-teams'
 const TEAM_ROLES_KEY = 'iam-session-team-roles'
 
 const CODE_PATTERN = /^[A-Z][A-Z0-9_]{2,63}$/
+const TEAM_CODE_PATTERN = /^[a-z][a-z0-9-]{2,63}$/
 const ID_PATTERN = /^[1-9][0-9]{0,18}$/
 
 const STATUS_TAG: Record<string, { color: string; label: string }> = {
@@ -148,7 +151,14 @@ function renderParentId(value: string | null) {
 
 function useSessionList<T>(key: string) {
   const [items, setItems] = useState<T[]>(() => loadSessionList<T>(key))
+  const loadedKeyRef = useRef(key)
   useEffect(() => {
+    loadedKeyRef.current = key
+    setItems(loadSessionList<T>(key))
+  }, [key])
+  useEffect(() => {
+    // DEF-127: 仅当 items 归属当前 key 时才落盘，避免租户切换/登出时把旧租户列表污染到新租户 slot。
+    if (loadedKeyRef.current !== key) return
     saveSessionList(key, items)
   }, [key, items])
   return [items, setItems] as const
@@ -156,9 +166,16 @@ function useSessionList<T>(key: string) {
 
 export default function TeamsPage() {
   const { message } = App.useApp()
+  const { hasOperation } = usePageSchema('organization-teams')
+  const canCreateTeam = hasOperation('team:create')
+  const canMoveTeam = hasOperation('team:move')
+  const canAddTeamMember = hasOperation('team:add-member')
+  const canRemoveTeamMember = hasOperation('team:remove-member')
+  const canCreateTeamRole = hasOperation('team:create-role')
+  const tenantScope = useAuthStore((s) => s.user?.tenantId) || 'anon'
 
-  const [teams, setTeams] = useSessionList<SessionTeam>(TEAMS_KEY)
-  const [teamRoles, setTeamRoles] = useSessionList<SessionTeamRole>(TEAM_ROLES_KEY)
+  const [teams, setTeams] = useSessionList<SessionTeam>(`${TEAMS_KEY}:${tenantScope}`)
+  const [teamRoles, setTeamRoles] = useSessionList<SessionTeamRole>(`${TEAM_ROLES_KEY}:${tenantScope}`)
 
   const [activeModal, setActiveModal] = useState<ActiveModal>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -368,12 +385,7 @@ export default function TeamsPage() {
         version,
         permissionIds: (permissionIds ?? []).map((id) => id.trim()),
       })
-      setTeamRoles((prev) =>
-        prev.map((item) =>
-          item.id === teamRoleId ? { ...item, version: result.bindingVersion } : item,
-        ),
-      )
-      return `权限集已替换（权限版本：${result.permissionVersion}）`
+      return `权限集已替换（绑定版本：${result.bindingVersion}，权限版本：${result.permissionVersion}）`
     })
   }
 
@@ -504,43 +516,51 @@ export default function TeamsPage() {
                 styles={{ body: { paddingTop: 16 } }}
                 extra={
                   <Space wrap>
-                    <Button
-                      icon={<DragOutlined />}
-                      onClick={() => {
-                        openModal(moveForm)
-                        setActiveModal('move')
-                      }}
-                    >
-                      移动团队
-                    </Button>
-                    <Button
-                      icon={<UserAddOutlined />}
-                      onClick={() => {
-                        openModal(memberForm)
-                        setActiveModal('addMember')
-                      }}
-                    >
-                      添加成员
-                    </Button>
-                    <Button
-                      icon={<UserDeleteOutlined />}
-                      onClick={() => {
-                        openModal(removeMemberForm)
-                        setActiveModal('removeMember')
-                      }}
-                    >
-                      移除成员
-                    </Button>
-                    <Button
-                      type="primary"
-                      icon={<PlusOutlined />}
-                      onClick={() => {
-                        openModal(teamForm)
-                        setActiveModal('createTeam')
-                      }}
-                    >
-                      创建团队
-                    </Button>
+                    {canMoveTeam && (
+                      <Button
+                        icon={<DragOutlined />}
+                        onClick={() => {
+                          openModal(moveForm)
+                          setActiveModal('move')
+                        }}
+                      >
+                        移动团队
+                      </Button>
+                    )}
+                    {canAddTeamMember && (
+                      <Button
+                        icon={<UserAddOutlined />}
+                        onClick={() => {
+                          openModal(memberForm)
+                          setActiveModal('addMember')
+                        }}
+                      >
+                        添加成员
+                      </Button>
+                    )}
+                    {canRemoveTeamMember && (
+                      <Button
+                        icon={<UserDeleteOutlined />}
+                        onClick={() => {
+                          openModal(removeMemberForm)
+                          setActiveModal('removeMember')
+                        }}
+                      >
+                        移除成员
+                      </Button>
+                    )}
+                    {canCreateTeam && (
+                      <Button
+                        type="primary"
+                        icon={<PlusOutlined />}
+                        onClick={() => {
+                          openModal(teamForm)
+                          setActiveModal('createTeam')
+                        }}
+                      >
+                        创建团队
+                      </Button>
+                    )}
                   </Space>
                 }
               >
@@ -563,15 +583,17 @@ export default function TeamsPage() {
                         description="本次会话还没有创建团队"
                         className="py-8"
                       >
-                        <Button
-                          type="primary"
-                          onClick={() => {
-                            openModal(teamForm)
-                            setActiveModal('createTeam')
-                          }}
-                        >
-                          去创建
-                        </Button>
+                        {canCreateTeam && (
+                          <Button
+                            type="primary"
+                            onClick={() => {
+                              openModal(teamForm)
+                              setActiveModal('createTeam')
+                            }}
+                          >
+                            去创建
+                          </Button>
+                        )}
                       </Empty>
                     ),
                   }}
@@ -588,25 +610,29 @@ export default function TeamsPage() {
                 styles={{ body: { paddingTop: 16 } }}
                 extra={
                   <Space wrap>
-                    <Button
-                      icon={<UserSwitchOutlined />}
-                      onClick={() => {
-                        openModal(bindRoleForm)
-                        setActiveModal('bindRole')
-                      }}
-                    >
-                      绑定成员角色
-                    </Button>
-                    <Button
-                      type="primary"
-                      icon={<SafetyOutlined />}
-                      onClick={() => {
-                        openModal(teamRoleForm)
-                        setActiveModal('createRole')
-                      }}
-                    >
-                      创建团队角色
-                    </Button>
+                    {canAddTeamMember && (
+                      <Button
+                        icon={<UserSwitchOutlined />}
+                        onClick={() => {
+                          openModal(bindRoleForm)
+                          setActiveModal('bindRole')
+                        }}
+                      >
+                        绑定成员角色
+                      </Button>
+                    )}
+                    {canCreateTeamRole && (
+                      <Button
+                        type="primary"
+                        icon={<SafetyOutlined />}
+                        onClick={() => {
+                          openModal(teamRoleForm)
+                          setActiveModal('createRole')
+                        }}
+                      >
+                        创建团队角色
+                      </Button>
+                    )}
                   </Space>
                 }
               >
@@ -629,15 +655,17 @@ export default function TeamsPage() {
                         description="本次会话还没有创建团队角色"
                         className="py-8"
                       >
-                        <Button
-                          type="primary"
-                          onClick={() => {
-                            openModal(teamRoleForm)
-                            setActiveModal('createRole')
-                          }}
-                        >
-                          去创建
-                        </Button>
+                        {canCreateTeamRole && (
+                          <Button
+                            type="primary"
+                            onClick={() => {
+                              openModal(teamRoleForm)
+                              setActiveModal('createRole')
+                            }}
+                          >
+                            去创建
+                          </Button>
+                        )}
                       </Empty>
                     ),
                   }}
@@ -654,14 +682,6 @@ export default function TeamsPage() {
         onClose={() => setActiveModal(null)}
         width={520}
         destroyOnClose
-        extra={
-          <Space>
-            <Button onClick={() => setActiveModal(null)}>取消</Button>
-            <Button type="primary" loading={submitting} onClick={handleCreateTeam}>
-              创建
-            </Button>
-          </Space>
-        }
         footer={
           <div className="flex justify-end gap-2">
             <Button onClick={() => setActiveModal(null)}>取消</Button>
@@ -693,13 +713,13 @@ export default function TeamsPage() {
           <Form.Item
             name="teamCode"
             label="团队编码"
-            extra="大写字母开头，仅含大写字母 / 数字 / 下划线，3-64 位"
+            extra="小写字母开头，仅含小写字母 / 数字 / 连字符，3-64 位"
             rules={[
               { required: true, message: '请输入团队编码' },
-              { pattern: CODE_PATTERN, message: '格式：大写字母开头，3-64 位大写字母 / 数字 / 下划线' },
+              { pattern: TEAM_CODE_PATTERN, message: '格式：小写字母开头，3-64 位小写字母 / 数字 / 连字符' },
             ]}
           >
-            <Input placeholder="例如：OPS_FRONTLINE" maxLength={64} />
+            <Input placeholder="例如：ops-frontline" maxLength={64} />
           </Form.Item>
           <Form.Item
             name="teamName"

@@ -32,6 +32,7 @@ import {
 import type { ColumnsType } from 'antd/es/table'
 import type { Dayjs } from 'dayjs'
 import { ApiError, resolveErrorMessage } from '@/api/client/errors'
+import { usePageSchema } from '@/hooks/useServerMetadata'
 import { useUploadQueue } from '@/features/file-management/store/uploadQueue'
 import { useShallow } from 'zustand/react/shallow'
 import FilePreview from '@/features/file-management/components/FilePreview'
@@ -108,6 +109,7 @@ function renderStatusTag(
 
 export default function FileLibraryPage() {
   const { message } = App.useApp()
+  const { hasOperation } = usePageSchema('files')
 
   const [uploaderOpen, setUploaderOpen] = useState(false)
   const [demoFiles, setDemoFiles] = useState<DemoFileRecord[]>([])
@@ -129,6 +131,7 @@ export default function FileLibraryPage() {
   const [detailForm] = Form.useForm<DetailFormValues>()
 
   const [deleteTarget, setDeleteTarget] = useState<FileListItem | null>(null)
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false)
   const [deleteForm] = Form.useForm<DeleteFormValues>()
 
   // V2.0: 动态水印、DLP 检测、冷归档与 S204 容灾恢复演练
@@ -155,10 +158,9 @@ export default function FileLibraryPage() {
     try {
       const res = await inspectFileDlp(record.id, {
         tenantId: user.tenantId,
-        fileName: record.fileName,
         compressionRatio: 12,
         nestedArchiveDepth: 1,
-        contentSample: 'Enterprise IAM V2.0 Content Inspection Sample',
+        contentSample: record.fileName,
       })
       setDlpResult(res)
       message.success(`DLP 与压缩包炸弹深度检测完成：${res.dlpStatus}`)
@@ -192,8 +194,8 @@ export default function FileLibraryPage() {
     try {
       const list = await listFileDrDrills(user.tenantId)
       setDrDrills(list)
-    } catch {
-      // 忽略首次空列表或离线
+    } catch (error) {
+      message.warning(`容灾演练历史加载失败：${resolveErrorMessage(error)}`)
     } finally {
       setDrLoading(false)
     }
@@ -210,7 +212,11 @@ export default function FileLibraryPage() {
         targetRtoSeconds: 300,
       })
       setDrDrills((prev) => [record, ...prev])
-      message.success(`S204 容灾演练 (${scenarioCode}) 执行通过`)
+      if (record.status === 'FAILED') {
+        message.error(`S204 容灾演练 (${scenarioCode}) 未通过，状态：${record.status}`)
+      } else {
+        message.success(`S204 容灾演练 (${scenarioCode}) 执行通过`)
+      }
     } catch (error) {
       message.error(resolveErrorMessage(error))
     } finally {
@@ -392,6 +398,14 @@ export default function FileLibraryPage() {
     try {
       const access = await authorizeFileDownload(record.id, { ...context, requestedMode: 'AUTO' })
       if (access.accessUrl) {
+        const safeUrl =
+          access.accessUrl.startsWith('https://') ||
+          access.accessUrl.startsWith('http://') ||
+          (access.accessUrl.startsWith('/') && !access.accessUrl.startsWith('//'))
+        if (!safeUrl) {
+          message.error('下载地址协议不安全，已拦截打开')
+          return
+        }
         window.open(access.accessUrl, '_blank', 'noopener,noreferrer')
         message.success('下载授权成功，已在新窗口打开下载地址')
       } else {
@@ -424,6 +438,7 @@ export default function FileLibraryPage() {
 
   const handleDelete = async (values: DeleteFormValues): Promise<void> => {
     if (!deleteTarget) return
+    setDeleteSubmitting(true)
     try {
       const result = await deleteFile(deleteTarget.id, {
         version: deleteTarget.version ?? 0,
@@ -439,6 +454,8 @@ export default function FileLibraryPage() {
       } else {
         message.error(resolveErrorMessage(error))
       }
+    } finally {
+      setDeleteSubmitting(false)
     }
   }
 
@@ -502,12 +519,16 @@ export default function FileLibraryPage() {
           <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => openDetail(record)}>
             预览
           </Button>
-          <Button type="link" size="small" icon={<DownloadOutlined />} onClick={() => void handleDownload(record)}>
-            下载
-          </Button>
-          <Button type="link" size="small" danger icon={<DeleteOutlined />} onClick={() => setDeleteTarget(record)}>
-            删除
-          </Button>
+          {hasOperation('file:download') && (
+            <Button type="link" size="small" icon={<DownloadOutlined />} onClick={() => void handleDownload(record)}>
+              下载
+            </Button>
+          )}
+          {hasOperation('file:delete') && (
+            <Button type="link" size="small" danger icon={<DeleteOutlined />} onClick={() => setDeleteTarget(record)}>
+              删除
+            </Button>
+          )}
         </Space>
       ),
     },
@@ -525,9 +546,11 @@ export default function FileLibraryPage() {
           <Button icon={<ReloadOutlined />} onClick={() => void loadDemoFiles()}>
             刷新
           </Button>
-          <Button type="primary" icon={<CloudUploadOutlined />} onClick={() => setUploaderOpen(true)}>
-            上传文件
-          </Button>
+          {hasOperation('file:upload') && (
+            <Button type="primary" icon={<CloudUploadOutlined />} onClick={() => setUploaderOpen(true)}>
+              上传文件
+            </Button>
+          )}
         </Space>
       </div>
 
@@ -678,7 +701,12 @@ export default function FileLibraryPage() {
                 type={dlpResult.dlpStatus === 'BLOCKED' ? 'error' : 'success'}
                 showIcon
                 message={`DLP 检测状态: ${dlpResult.dlpStatus} · 压缩包炸弹: ${dlpResult.archiveBombDetected ? '已拦截' : '正常'}`}
-                description={dlpResult.detail}
+                description={
+                  dlpResult.detail
+                  ?? (dlpResult.matchedPatterns?.length
+                    ? `命中敏感规则: ${dlpResult.matchedPatterns.join(', ')}`
+                    : `压缩比: ${dlpResult.compressionRatio ?? 1}x · 嵌套层数: ${dlpResult.nestedArchiveDepth ?? 0}`)
+                }
               />
             )}
 
@@ -736,6 +764,7 @@ export default function FileLibraryPage() {
       <Modal
         title="删除文件"
         open={!!deleteTarget}
+        confirmLoading={deleteSubmitting}
         onCancel={() => setDeleteTarget(null)}
         onOk={() => deleteForm.submit()}
         okText="确认删除"

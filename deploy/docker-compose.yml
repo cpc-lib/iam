@@ -1,10 +1,10 @@
 # ==============================================================================
-# Enterprise IAM & Dynamic Authorization Platform
+# IAM Platform & Dynamic Authorization
 # 基础中间件与数据基础设施 Docker Compose 编排文件
 # 包含：MySQL 8.4、Redis 7、RabbitMQ 3.13、RustFS 对象存储、Nacos 服务与配置中心
 # ==============================================================================
 
-name: enterprise-iam-infra
+name: iam
 
 services:
   # ----------------------------------------------------------------------------
@@ -189,12 +189,20 @@ services:
     container_name: iam-seata-server
     restart: unless-stopped
     ports:
-      - "${SEATA_PORT:-8091}:8091"
-      - "${SEATA_CONSOLE_PORT:-7091}:7091"
+      - "127.0.0.1:${SEATA_PORT:-8091}:8091"
+      - "127.0.0.1:${SEATA_CONSOLE_PORT:-7091}:7091"
     environment:
       SEATA_IP: seata-server
       SEATA_PORT: 8091
       STORE_MODE: file
+    volumes:
+      - seata_data:/seata-server/sessionStore
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:7091/ > /dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     networks:
       - iam-network
 
@@ -213,6 +221,8 @@ volumes:
     name: iam_redis_data
   rabbitmq_data:
     name: iam_rabbitmq_data
+  seata_data:
+    name: iam_seata_data
   rustfs_data:
     name: iam_rustfs_data
   nacos_data:

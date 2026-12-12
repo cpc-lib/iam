@@ -12,6 +12,14 @@ const FAILURE_RETRY_TTL_MS = 15_000
 
 const pageSchemaCache = new Map<string, CacheEntry<PageSchema>>()
 const fieldSchemaCache = new Map<string, CacheEntry<FieldSchema>>()
+let cacheEpoch = 0
+
+/** 清除页面与字段元数据缓存（递增 epoch 以丢弃登出/切换前仍在途的旧请求响应，DEF-127）。 */
+export function clearMetadataCache(): void {
+  cacheEpoch += 1
+  pageSchemaCache.clear()
+  fieldSchemaCache.clear()
+}
 
 function getFreshCached<T>(cache: Map<string, CacheEntry<T>>, key: string, now = Date.now()): CacheEntry<T> | undefined {
   const entry = cache.get(key)
@@ -51,17 +59,21 @@ export function usePageSchema(pageKey: string) {
     }
 
     let isMounted = true
+    const capturedEpoch = cacheEpoch
     setLoading(true)
 
     fetchPageSchema(pageKey)
       .then((res) => {
-        pageSchemaCache.set(pageKey, { value: res, expiresAt: Date.now() + SUCCESS_CACHE_TTL_MS })
+        if (capturedEpoch !== cacheEpoch) return
+        const ttl = res ? SUCCESS_CACHE_TTL_MS : FAILURE_RETRY_TTL_MS
+        pageSchemaCache.set(pageKey, { value: res, expiresAt: Date.now() + ttl })
         if (isMounted) {
           setSchema(res)
           setLoading(false)
         }
       })
       .catch(() => {
+        if (capturedEpoch !== cacheEpoch) return
         pageSchemaCache.set(pageKey, { value: null, expiresAt: Date.now() + FAILURE_RETRY_TTL_MS })
         if (isMounted) {
           setSchema(null)
@@ -103,17 +115,21 @@ export function useFieldSchema(resourceType: string) {
     }
 
     let isMounted = true
+    const capturedEpoch = cacheEpoch
     setLoading(true)
 
     fetchFieldSchema(resourceType)
       .then((res) => {
-        fieldSchemaCache.set(resourceType, { value: res, expiresAt: Date.now() + SUCCESS_CACHE_TTL_MS })
+        if (capturedEpoch !== cacheEpoch) return
+        const ttl = res ? SUCCESS_CACHE_TTL_MS : FAILURE_RETRY_TTL_MS
+        fieldSchemaCache.set(resourceType, { value: res, expiresAt: Date.now() + ttl })
         if (isMounted) {
           setSchema(res)
           setLoading(false)
         }
       })
       .catch(() => {
+        if (capturedEpoch !== cacheEpoch) return
         fieldSchemaCache.set(resourceType, { value: null, expiresAt: Date.now() + FAILURE_RETRY_TTL_MS })
         if (isMounted) {
           setSchema(null)

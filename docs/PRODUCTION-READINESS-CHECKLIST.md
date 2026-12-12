@@ -1,7 +1,7 @@
 # 上线前配置检查清单
 
-> 适用范围：执行 DEF-001 ~ DEF-069 修复后的 `enterprise-iam` 生产部署。
-> 依据：`ISSUE.md` 第 4 ~ 11 章、`AGENTS.md` 安全红线、`deploy/docker-compose*.yml`、各服务 `application-prod.yml`。
+> 适用范围：执行 DEF-001 ~ DEF-127 修复后的 `iam` 生产部署。
+> 依据：`ISSUE.md` 第 4 ~ 20 章、`AGENTS.md` 安全红线、`deploy/docker-compose*.yml`、各服务 `application-prod.yml`。
 > 使用方式：逐项勾选；标注 **阻塞** 的条目未完成时不得上线。
 
 ---
@@ -88,6 +88,8 @@ Get-ChildItem backend -Recurse -Filter *.java |
 | `share` | `create/revoke/reshare` | 业务用户 |
 | `file` / `file-governance` | 以扫描结果为准 | 文件管理员 |
 | `job` | `execute/pause/resume` | 运维管理员 |
+| `outbox-event` | `read/replay/grant-budget/discard` | 运维管理员（`read` 供排查看板；`replay`、`grant-budget`、`discard` 三者风险递增，建议分别单授，`discard` 仅授予值班主管，见 spec §14.2.5/§14.2.6） |
+| `mq-dead-letter` | `read/replay/discard` | 运维管理员（MQ 消费死信人工介入，见 spec §14.2.4） |
 | `workflow-model` | `create/update/publish/disable/create-route/update-route/delete-route/validate/preview-route` | 流程管理员 |
 | `workflow-task` | 以扫描结果为准 | 审批人 |
 | `session` | `revoke` | 安全管理员 |
@@ -126,16 +128,23 @@ Get-ChildItem backend -Recurse -Filter *.java |
 - [ ] 刷新令牌重放触发会话族吊销
 - [ ] 文件上传/下载、分享创建/撤销、工作流提交/审批主链路可用
 - [ ] 审计日志可查询，`limit` 被钳制在 500 以内
+- [ ] Outbox 死信重投入口可用：`GET /admin/v1/auth/outbox-events` 与 `GET /admin/v1/sharing/outbox-events` 返回 200（无数据时为空列表，说明台账可访问）；无 `outbox-event:replay` 的用户调用 `POST .../{id}/replay` 返回 403；对同一 DEAD 事件重复重投超过预算（默认 3 次）返回 `409 IAM_OUTBOX_REPLAY_BUDGET_EXHAUSTED`
+- [ ] Outbox 追加额度入口可用：无 `outbox-event:grant-budget` 的用户调用 `POST .../{id}/budget-grant` 返回 403；`grantedReplays` 超过单次上限（默认 5）返回 400；累计追加超过单事件上限（默认 20）返回 `409 IAM_OUTBOX_REPLAY_BUDGET_CAP_EXCEEDED`
+- [ ] Outbox 放弃入口可用：无 `outbox-event:discard` 的用户调用 `POST .../{id}/discard` 返回 403；对同一事件重复放弃返回 `409 IAM_OUTBOX_EVENT_NOT_DEAD`；放弃后事件不再出现在 DEAD 列表且 `sys_outbox_event.event_status='DISCARDED'`
+- [ ] MQ 死信管理入口可用：`GET /admin/v1/audit/dead-letters` 返回 200；人为投递毒消息后可查到 `PENDING` 记录并成功 `POST .../{id}/discard`（spec §14.2.4）
+- [ ] 服务端页面元数据全覆盖：`GET /admin/v1/navigation/page-schemas/{pageKey}` 对 `identity-users`、`system-dicts`、`tenant-management`、`system-sessions`、`authz-data-scopes`、`authz-field-policies`、`organization-teams`、`workflow-models`、`outbox-events`、`mq-dead-letters` 均返回 200；用缺少对应权限的账号登录，这些页面的写按钮必须不可见（若可见说明 `hasOperation` 传的是 `btn-*` 而非 `resource:action`，见 spec §20 与 DEF-146/147）
 
 ---
 
 ## 5. 已知残余风险（需书面接受或排期）
 
-> ISSUE.md 中 DEF-001 ~ DEF-069 的**全部安全与工程缺陷已闭环**。本节记录生产前置运维确认事项。
+> ISSUE.md 中 DEF-001 ~ DEF-147 的**全部安全与工程缺陷已闭环**。本节记录生产前置运维确认事项。
 
 | 编号/事项 | 说明 | 建议 |
 | :--- | :--- | :--- |
 | 审计冷归档管线（原 DEF-052） | ✅ 已落地真实 Parquet→RustFS 导出管线；未配置时 Fail-Closed 返回 `503 IAM_AUDIT_ARCHIVE_NOT_CONFIGURED`，已配置时返回真实导出摘要（含 `exportedCount` 与 `storageTarget`） | 上线前确认 prod 的 RustFS `iam-audit-cold-archive` bucket 与 `RUSTFS_*` 凭据就绪；prod 默认 `iam.audit.archive.enabled=true`，可用 `IAM_AUDIT_ARCHIVE_ENABLED=false` 关闭 |
+| Outbox `DEAD` 人工处置闭环（DEF-138 ~ DEF-142 / `DEC-012`） | ✅ 四段式出口：`{id}/replay` 重投（预算默认 3 次）→ `{id}/budget-grant` 追加额度（单次 ≤5、单事件累计 ≤20）→ `{id}/discard` 放弃为终态 `DISCARDED`（保留审计、不删行） | 重投≠修根因：每次重投前必须先看 `lastErrorCode`；放弃是"承认 MQ 无法修复"，必须同步完成业务侧数据补偿，否则业务事实永久缺失。新增 Outbox 使用方须按 spec §14.2.5 检查清单同步迁移列/状态约束、三个写端点、网关路由与前端 `OUTBOX_SOURCES`；放弃端点的请求/响应/校验/审计细节见 spec §14.2.6 |
+| Outbox `DEAD` 无自动兜底 | `DEAD` 为终态，relay 不再扫描，也不会自动清理，只能人工重投；`PUBLISHED` 记录按保留期清理 | 需对 `iam.outbox.delivery{result="dead"}` 计数与 relay 侧 `dead` 日志配置告警（relay 已暴露 `iam.outbox.claimed` / `iam.outbox.delivery` / `iam.outbox.delivery.duration`），避免事件长期滞留无人处置 |
 
 - [x] 审计冷归档管线已实现并通过后端全量测试；如需关闭导出，设置 `IAM_AUDIT_ARCHIVE_ENABLED=false` 并重启审计服务
 

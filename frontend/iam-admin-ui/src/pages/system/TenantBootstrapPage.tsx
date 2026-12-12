@@ -135,7 +135,7 @@ export default function TenantBootstrapPage() {
           <Form.Item
             name="tenantName"
             label="租户名称"
-            rules={[{ required: true, message: '请输入租户名称' }]}
+            rules={[{ required: true, whitespace: true, message: '请输入租户名称' }]}
           >
             <Input placeholder="例如：Acme 集团" maxLength={128} />
           </Form.Item>
@@ -147,14 +147,14 @@ export default function TenantBootstrapPage() {
           <Form.Item
             name="identity"
             label="登录身份"
-            rules={[{ required: true, message: '请输入登录身份' }]}
+            rules={[{ required: true, whitespace: true, message: '请输入登录身份' }]}
           >
             <Input placeholder="用户名 / 邮箱 / 手机号" maxLength={320} />
           </Form.Item>
           <Form.Item
             name="displayName"
             label="管理员昵称"
-            rules={[{ required: true, message: '请输入管理员昵称' }]}
+            rules={[{ required: true, whitespace: true, message: '请输入管理员昵称' }]}
           >
             <Input placeholder="例如：超级管理员" maxLength={128} />
           </Form.Item>
@@ -183,14 +183,26 @@ export default function TenantBootstrapPage() {
           <Alert
             type="success"
             showIcon
-            message="租户已受理初始化（202 Accepted）"
-            description="租户正在异步初始化，可凭以下 ID 轮询租户资源状态。"
+            message={
+              result.status === 'ACTIVE'
+                ? '租户引导已完成并激活（ACTIVE）'
+                : '租户已受理初始化（202 Accepted）'
+            }
+            description={
+              result.status === 'ACTIVE'
+                ? '租户与初始管理员已就绪，可使用初始管理员凭据登录。'
+                : '租户正在异步初始化，可凭以下 ID 轮询租户资源状态。'
+            }
             className="rounded-xl"
           />
           <Descriptions column={1} className="mt-4" size="small" bordered>
             <Descriptions.Item label="租户ID">{renderId(result.tenantId)}</Descriptions.Item>
             <Descriptions.Item label="状态">
-              <Tag color="gold">初始化中（INITIALIZING）</Tag>
+              {result.status === 'ACTIVE' ? (
+                <Tag color="green">已激活（ACTIVE）</Tag>
+              ) : (
+                <Tag color="gold">初始化中（{result.status}）</Tag>
+              )}
             </Descriptions.Item>
             <Descriptions.Item label="操作ID">{renderId(result.operationId)}</Descriptions.Item>
           </Descriptions>

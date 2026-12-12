@@ -69,7 +69,7 @@ const REQUEST_TYPE_OPTIONS = [
 export default function WorkflowModelsPage() {
   const { message } = App.useApp()
   const user = useAuthStore((s) => s.user)
-  const tenantId = user?.tenantId || '1'
+  const tenantId = user?.tenantId ?? ''
   const { hasOperation } = usePageSchema('workflow-models')
 
   const [models, setModels] = useState<WorkflowModelItem[]>([])
@@ -94,7 +94,9 @@ export default function WorkflowModelsPage() {
   const designerRef = useRef<BpmnDesignerHandle | null>(null)
 
   // 路由规则弹窗
+  const [creatingModel, setCreatingModel] = useState(false)
   const [routeModalOpen, setRouteModalOpen] = useState(false)
+  const [savingRoute, setSavingRoute] = useState(false)
   const [editingRoute, setEditingRoute] = useState<WorkflowRouteItem | null>(null)
   const [routeForm] = Form.useForm<{
     routeName: string
@@ -108,6 +110,7 @@ export default function WorkflowModelsPage() {
 
   // 链路试运行预览
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [runningPreview, setRunningPreview] = useState(false)
   const [previewResult, setPreviewResult] = useState<RoutePreviewResult | null>(null)
   const [previewForm] = Form.useForm<{ requestType: string; durationHours: number; targetId?: string }>()
 
@@ -136,6 +139,7 @@ export default function WorkflowModelsPage() {
   const handleCreateModel = async () => {
     try {
       const values = await createForm.validateFields()
+      setCreatingModel(true)
       const preset =
         BPMN_TEMPLATE_PRESETS.find((p) => p.key === values.templateKey) ?? BPMN_TEMPLATE_PRESETS[0]
       const bpmnXml = preset.buildXml(values.modelKey.trim(), values.modelName.trim())
@@ -155,6 +159,8 @@ export default function WorkflowModelsPage() {
     } catch (error) {
       if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
+    } finally {
+      setCreatingModel(false)
     }
   }
 
@@ -234,6 +240,7 @@ export default function WorkflowModelsPage() {
   const handleSaveRoute = async () => {
     try {
       const values = await routeForm.validateFields()
+      setSavingRoute(true)
       const cond: Record<string, number> = {}
       if (values.minDurationHours && values.minDurationHours > 0) {
         cond.minDurationHours = values.minDurationHours
@@ -273,12 +280,15 @@ export default function WorkflowModelsPage() {
     } catch (error) {
       if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
+    } finally {
+      setSavingRoute(false)
     }
   }
 
   const handleRunPreview = async () => {
     try {
       const values = await previewForm.validateFields()
+      setRunningPreview(true)
       const res = await previewWorkflowRoute({
         tenantId,
         requestType: values.requestType,
@@ -287,7 +297,10 @@ export default function WorkflowModelsPage() {
       })
       setPreviewResult(res)
     } catch (error) {
+      if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
+    } finally {
+      setRunningPreview(false)
     }
   }
 
@@ -336,7 +349,7 @@ export default function WorkflowModelsPage() {
       width: 260,
       render: (_, record) => (
         <Space size="small">
-          {hasOperation('workflow:model:update') && (
+          {hasOperation('workflow-model:update') && (
             <Button
               size="small"
               icon={<EditOutlined />}
@@ -348,7 +361,7 @@ export default function WorkflowModelsPage() {
               设计流程图
             </Button>
           )}
-          {hasOperation('workflow:model:publish') && (
+          {hasOperation('workflow-model:publish') && (
             <Button
               size="small"
               type="primary"
@@ -359,7 +372,7 @@ export default function WorkflowModelsPage() {
               发布部署
             </Button>
           )}
-          {record.status === 'PUBLISHED' && (
+          {record.status === 'PUBLISHED' && hasOperation('workflow-model:publish') && (
             <Button
               size="small"
               danger
@@ -404,46 +417,53 @@ export default function WorkflowModelsPage() {
       title: '操作',
       key: 'actions',
       width: 160,
-      render: (_, r) => (
-        <Space size="small">
-          <Button
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => {
-              setEditingRoute(r)
-              let parsed: { minDurationHours?: number; maxDurationHours?: number } = {}
-              try {
-                if (r.matchConditionJson) parsed = JSON.parse(r.matchConditionJson)
-              } catch {
-                // ignore
-              }
-              routeForm.setFieldsValue({
-                routeName: r.routeName,
-                requestType: r.requestType,
-                priority: r.priority,
-                modelKey: r.modelKey,
-                status: r.status,
-                minDurationHours: parsed.minDurationHours,
-                maxDurationHours: parsed.maxDurationHours,
-              })
-              setRouteModalOpen(true)
-            }}
-          >
-            编辑
-          </Button>
-          <Popconfirm
-            title="确认删除该审批路由绑定？"
-            description="删除后若该申请类型无其余激活路由，按 Fail-Closed 策略将禁止提交申请。"
-            onConfirm={async () => {
-              await deleteWorkflowRoute(tenantId, r.id)
-              setRoutes((prev) => prev.filter((item) => item.id !== r.id))
-              message.success('路由已删除')
-            }}
-          >
-            <Button size="small" danger icon={<DeleteOutlined />} />
-          </Popconfirm>
-        </Space>
-      ),
+      render: (_, r) =>
+        hasOperation('workflow-model:update-route') ? (
+          <Space size="small">
+            <Button
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => {
+                setEditingRoute(r)
+                let parsed: { minDurationHours?: number; maxDurationHours?: number } = {}
+                try {
+                  if (r.matchConditionJson) parsed = JSON.parse(r.matchConditionJson)
+                } catch {
+                  // ignore
+                }
+                routeForm.setFieldsValue({
+                  routeName: r.routeName,
+                  requestType: r.requestType,
+                  priority: r.priority,
+                  modelKey: r.modelKey,
+                  status: r.status,
+                  minDurationHours: parsed.minDurationHours,
+                  maxDurationHours: parsed.maxDurationHours,
+                })
+                setRouteModalOpen(true)
+              }}
+            >
+              编辑
+            </Button>
+            <Popconfirm
+              title="确认删除该审批路由绑定？"
+              description="删除后若该申请类型无其余激活路由，按 Fail-Closed 策略将禁止提交申请。"
+              onConfirm={async () => {
+                try {
+                  await deleteWorkflowRoute(tenantId, r.id)
+                  setRoutes((prev) => prev.filter((item) => item.id !== r.id))
+                  message.success('路由已删除')
+                } catch (err) {
+                  message.error(resolveErrorMessage(err))
+                }
+              }}
+            >
+              <Button size="small" danger icon={<DeleteOutlined />} />
+            </Popconfirm>
+          </Space>
+        ) : (
+          <Typography.Text type="secondary">只读</Typography.Text>
+        ),
     },
   ]
 
@@ -483,7 +503,7 @@ export default function WorkflowModelsPage() {
           >
             试运行路由预览
           </Button>
-          {hasOperation('workflow:model:create') && (
+          {hasOperation('workflow-model:create') && (
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -539,20 +559,22 @@ export default function WorkflowModelsPage() {
               ),
               children: (
                 <div className="space-y-3">
-                  <div className="flex justify-end">
-                    <Button
-                      type="primary"
-                      icon={<PlusOutlined />}
-                      onClick={() => {
-                        setEditingRoute(null)
-                        routeForm.resetFields()
-                        routeForm.setFieldsValue({ priority: 100, status: 'ACTIVE', requestType: 'ROLE_ASSIGN' })
-                        setRouteModalOpen(true)
-                      }}
-                    >
-                      新增审批路由绑定
-                    </Button>
-                  </div>
+                  {hasOperation('workflow-model:update-route') && (
+                    <div className="flex justify-end">
+                      <Button
+                        type="primary"
+                        icon={<PlusOutlined />}
+                        onClick={() => {
+                          setEditingRoute(null)
+                          routeForm.resetFields()
+                          routeForm.setFieldsValue({ priority: 100, status: 'ACTIVE', requestType: 'ROLE_ASSIGN' })
+                          setRouteModalOpen(true)
+                        }}
+                      >
+                        新增审批路由绑定
+                      </Button>
+                    </div>
+                  )}
                   <Table<WorkflowRouteItem>
                     rowKey="id"
                     loading={loading}
@@ -574,6 +596,7 @@ export default function WorkflowModelsPage() {
       <Modal
         title="新建 BPMN 2.0 审批流程模型"
         open={createModalOpen}
+        confirmLoading={creatingModel}
         onCancel={() => setCreateModalOpen(false)}
         onOk={() => void handleCreateModel()}
         okText="创建并打开设计器"
@@ -664,6 +687,7 @@ export default function WorkflowModelsPage() {
       <Modal
         title={editingRoute ? '编辑审批路由绑定' : '新增审批路由绑定'}
         open={routeModalOpen}
+        confirmLoading={savingRoute}
         onCancel={() => {
           setRouteModalOpen(false)
           setEditingRoute(null)
@@ -718,6 +742,7 @@ export default function WorkflowModelsPage() {
       <Modal
         title="审批路由试运行预览（Fail-Closed 验证）"
         open={previewOpen}
+        confirmLoading={runningPreview}
         onCancel={() => setPreviewOpen(false)}
         onOk={() => void handleRunPreview()}
         okText="执行模拟匹配"

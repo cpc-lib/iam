@@ -1,4 +1,4 @@
-# PowerShell Script: Start Enterprise IAM Infrastructure
+# PowerShell Script: Start IAM Platform Infrastructure
 param (
     [switch]$ForceRecreate
 )
@@ -8,7 +8,7 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DeployDir = Resolve-Path (Join-Path $ScriptDir "..")
 
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host " Enterprise IAM Infrastructure Startup" -ForegroundColor Cyan
+Write-Host " IAM Platform Infrastructure Startup" -ForegroundColor Cyan
 Write-Host " Directory: $DeployDir" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 

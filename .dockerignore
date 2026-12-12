@@ -1,0 +1,13 @@
+# Prevent host build artifacts, secrets, and VCS metadata from entering Docker build context (DEF-102)
+.git
+.github
+.idea
+.vscode
+deploy/.env
+**/target/
+**/node_modules/
+**/dist/
+**/.vite/
+**/*.log
+**/*.tmp
+**/*.bak

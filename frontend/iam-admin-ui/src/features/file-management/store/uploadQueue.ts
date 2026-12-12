@@ -46,6 +46,7 @@ interface UploadQueueState {
   patchTask: (id: string, patch: Partial<Omit<UploadTask, 'id'>>) => void
   removeTask: (id: string) => void
   clearFinished: () => void
+  reset: () => void
 }
 
 /** 上传队列（全局）：暂停/取消用状态标记，运行中的循环在分片间隙响应 */
@@ -61,4 +62,5 @@ export const useUploadQueue = create<UploadQueueState>()((set) => ({
     set((state) => ({
       tasks: state.tasks.filter((task) => task.status !== 'completed' && task.status !== 'canceled'),
     })),
+  reset: () => set({ tasks: [] }),
 }))

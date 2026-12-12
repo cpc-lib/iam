@@ -1,5 +1,8 @@
-# Production Fail-Closed defaults for iam-authorization-service (DEF-002 / DEF-076 / DEF-077)
+# Production Fail-Closed defaults for iam-authorization-service (DEF-002 / DEF-076 / DEF-077 / DEF-095)
 iam:
+  authorization:
+    artifact-cleanup:
+      enabled: ${IAM_AUTHZ_ARTIFACT_CLEANUP_ENABLED:true}
   mq:
     enabled: ${IAM_MQ_ENABLED:true}
   idempotency:

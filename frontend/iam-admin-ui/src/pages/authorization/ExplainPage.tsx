@@ -117,7 +117,10 @@ export default function ExplainPage() {
           <Form.Item
             name="decisionId"
             label="决策 ID"
-            rules={[{ required: true, message: '请输入决策 ID' }]}
+            rules={[
+              { required: true, message: '请输入决策 ID' },
+              { pattern: /^[1-9]\d{0,18}$/, message: '决策 ID 需为正整数' },
+            ]}
           >
             <Input placeholder="请输入决策 ID" className="w-64" allowClear />
           </Form.Item>

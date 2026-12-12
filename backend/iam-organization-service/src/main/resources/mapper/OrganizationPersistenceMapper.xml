@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper">
+<mapper namespace="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper">
 
     <insert id="insertOrganization">
         INSERT INTO iam_organization (
@@ -12,7 +12,7 @@
     </insert>
 
     <select id="findOrganizationById"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$OrganizationRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$OrganizationRow">
         SELECT id, tenant_id, org_code, org_name, parent_id, leader_user_id, materialized_path, depth,
             status, version, created_at, updated_at
         FROM iam_organization
@@ -20,7 +20,7 @@
     </select>
 
     <select id="findOrganizationByCode"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$OrganizationRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$OrganizationRow">
         SELECT id, tenant_id, org_code, org_name, parent_id, leader_user_id, materialized_path, depth,
             status, version, created_at, updated_at
         FROM iam_organization
@@ -28,16 +28,17 @@
     </select>
 
     <select id="findAllOrganizations"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$OrganizationRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$OrganizationRow">
         SELECT id, tenant_id, org_code, org_name, parent_id, leader_user_id, materialized_path, depth,
             status, version, created_at, updated_at
         FROM iam_organization
         WHERE tenant_id = #{tenantId} AND delete_marker = 0
         ORDER BY depth ASC, org_code ASC
+        LIMIT 2000
     </select>
 
     <select id="findOrganizationsByIds"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$OrganizationRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$OrganizationRow">
         SELECT id, tenant_id, org_code, org_name, parent_id, leader_user_id, materialized_path, depth,
             status, version, created_at, updated_at
         FROM iam_organization
@@ -63,6 +64,26 @@
         WHERE tenant_id = #{tenantId} AND id = #{id} AND version = #{expectedVersion} AND delete_marker = 0
     </update>
 
+    <update id="updateOrganizationDescendantPaths">
+        UPDATE iam_organization
+        SET materialized_path = CONCAT(#{newPathPrefix}, SUBSTRING(materialized_path, LENGTH(#{oldPathPrefix}) + 1)),
+            depth = depth + #{depthDelta},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id &lt;&gt; #{organizationId}
+          AND delete_marker = 0
+          AND materialized_path LIKE CONCAT(#{oldPathPrefix}, '%')
+    </update>
+
+    <select id="findMaxDescendantOrganizationDepth" resultType="java.lang.Integer">
+        SELECT MAX(depth)
+        FROM iam_organization
+        WHERE tenant_id = #{tenantId}
+          AND delete_marker = 0
+          AND materialized_path LIKE CONCAT(#{pathPrefix}, '%')
+    </select>
+
     <select id="findActiveTeamMemberUserIds" resultType="java.lang.Long">
         SELECT user_id
         FROM iam_team_member
@@ -71,6 +92,7 @@
           AND membership_status = 'ACTIVE'
           AND active_slot = 1
         ORDER BY joined_at ASC, id ASC
+        LIMIT 2000
     </select>
 
     <update id="updateOrganizationStatus">
@@ -105,7 +127,7 @@
     </insert>
 
     <select id="findPositionById"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$PositionRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$PositionRow">
         SELECT id, tenant_id, position_code, position_name, organization_id, sort_order,
                description, status, version, created_at, updated_at
         FROM iam_position
@@ -113,7 +135,7 @@
     </select>
 
     <select id="findPositionByCode"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$PositionRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$PositionRow">
         SELECT id, tenant_id, position_code, position_name, organization_id, sort_order,
                description, status, version, created_at, updated_at
         FROM iam_position
@@ -121,7 +143,7 @@
     </select>
 
     <select id="listPositions"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$PositionRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$PositionRow">
         SELECT id, tenant_id, position_code, position_name, organization_id, sort_order,
                description, status, version, created_at, updated_at
         FROM iam_position
@@ -136,6 +158,7 @@
             AND (position_code LIKE CONCAT('%', #{keyword}, '%') OR position_name LIKE CONCAT('%', #{keyword}, '%'))
         </if>
         ORDER BY sort_order ASC, id ASC
+        LIMIT 2000
     </select>
 
     <update id="updatePosition">
@@ -176,7 +199,7 @@
     </insert>
 
     <select id="findTeamById"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$TeamRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$TeamRow">
         SELECT id, tenant_id, organization_id, parent_team_id, team_code, team_name,
             materialized_path, depth, status, version, created_at, updated_at
         FROM iam_team
@@ -184,7 +207,7 @@
     </select>
 
     <select id="findTeamByCode"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$TeamRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$TeamRow">
         SELECT id, tenant_id, organization_id, parent_team_id, team_code, team_name,
             materialized_path, depth, status, version, created_at, updated_at
         FROM iam_team
@@ -193,8 +216,25 @@
 
     <update id="moveTeam">
         UPDATE iam_team
-        SET parent_team_id = #{newParentTeamId}, version = version + 1, updated_at = NOW()
-        WHERE tenant_id = #{tenantId} AND id = #{teamId} AND version = #{expectedVersion}
+        SET parent_team_id = #{newParentTeamId},
+            materialized_path = #{materializedPath},
+            depth = #{depth},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND id = #{teamId}
+          AND version = #{expectedVersion} AND delete_marker = 0
+    </update>
+
+    <update id="updateTeamDescendantPaths">
+        UPDATE iam_team
+        SET materialized_path = CONCAT(#{newPathPrefix}, SUBSTRING(materialized_path, LENGTH(#{oldPathPrefix}) + 1)),
+            depth = depth + #{depthDelta},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id &lt;&gt; #{teamId}
+          AND delete_marker = 0
+          AND materialized_path LIKE CONCAT(#{oldPathPrefix}, '%')
     </update>
 
     <insert id="insertTeamMember">
@@ -207,7 +247,7 @@
     </insert>
 
     <select id="findActiveTeamMember"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$TeamMemberRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$TeamMemberRow">
         SELECT id, tenant_id, team_id, user_id, membership_status, joined_at, left_at, version
         FROM iam_team_member
         WHERE tenant_id = #{tenantId} AND team_id = #{teamId} AND user_id = #{userId}
@@ -224,8 +264,14 @@
 
     <update id="revokeTeamMemberRoles">
         UPDATE iam_team_member_role
-        SET status = 'REVOKED', active_slot = NULL, expire_time = NOW(),
-            version = version + 1, updated_at = NOW()
+        SET status = 'REVOKED',
+            active_slot = NULL,
+            expire_time = CASE
+                WHEN CURRENT_TIMESTAMP(3) &gt; start_time THEN CURRENT_TIMESTAMP(3)
+                ELSE DATE_ADD(start_time, INTERVAL 1 SECOND)
+            END,
+            version = version + 1,
+            updated_at = CURRENT_TIMESTAMP(3)
         WHERE tenant_id = #{tenantId} AND team_id = #{teamId} AND user_id = #{userId}
           AND status = 'ACTIVE'
     </update>
@@ -240,7 +286,7 @@
     </insert>
 
     <select id="findTeamRoleById"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$TeamRoleRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$TeamRoleRow">
         SELECT id, tenant_id, team_id, role_code, role_name, description,
             status, version, created_at, updated_at
         FROM iam_team_role
@@ -248,7 +294,7 @@
     </select>
 
     <select id="findTeamRoleByCode"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$TeamRoleRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$TeamRoleRow">
         SELECT id, tenant_id, team_id, role_code, role_name, description,
             status, version, created_at, updated_at
         FROM iam_team_role
@@ -262,11 +308,11 @@
             start_time, expire_time, version, created_at, updated_at)
         VALUES (
             #{id}, #{tenantId}, #{teamId}, #{userId}, #{teamRoleId}, 'ACTIVE', 1,
-            #{startTime}, NULL, 0, #{now}, #{now})
+            #{startTime}, #{expireTime}, 0, #{now}, #{now})
     </insert>
 
     <select id="findActiveTeamMemberRole"
-            resultType="com.enterprise.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$TeamMemberRoleRow">
+            resultType="cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper$TeamMemberRoleRow">
         SELECT id, tenant_id, team_id, user_id, team_role_id, status, start_time, expire_time, version
         FROM iam_team_member_role
         WHERE tenant_id = #{tenantId} AND team_id = #{teamId} AND user_id = #{userId}

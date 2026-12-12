@@ -88,7 +88,7 @@ export default function UploadProgress({
               重试
             </Button>
           )}
-          {task.status === 'failed' && task.mode === 'MULTIPART' && (
+          {import.meta.env.DEV && task.status === 'failed' && task.mode === 'MULTIPART' && (
             <Tooltip title="用合成 etag 直接请求合并，仅用于开发环境走通流程">
               <Button type="link" size="small" loading={simulating} onClick={() => onSimulate(task.id)}>
                 开发模拟完成

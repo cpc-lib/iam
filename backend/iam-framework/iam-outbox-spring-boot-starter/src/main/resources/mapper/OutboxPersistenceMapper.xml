@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.outbox.mapper.OutboxPersistenceMapper">
+<mapper namespace="cc.ivera.iam.outbox.mapper.OutboxPersistenceMapper">
 
     <insert id="insertOutboxEvent">
         INSERT INTO sys_outbox_event (
@@ -13,6 +13,96 @@
             #{event.schemaVersion}, 'iam.local', #{event.eventType}, #{event.payload},
             'PENDING', 0, #{event.occurredAt}, #{event.occurredAt}, 0)
     </insert>
+
+    <resultMap id="deadOutboxRecordResultMap" type="cc.ivera.iam.outbox.DeadOutboxRecord">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="event_id" javaType="_long"/>
+            <arg column="tenant_id" javaType="_long"/>
+            <arg column="event_status" javaType="string"/>
+            <arg column="aggregate_type" javaType="string"/>
+            <arg column="aggregate_id" javaType="_long"/>
+            <arg column="aggregate_version" javaType="_long"/>
+            <arg column="event_type" javaType="string"/>
+            <arg column="schema_version" javaType="_int"/>
+            <arg column="retry_count" javaType="_int"/>
+            <arg column="manual_replay_count" javaType="_int"/>
+            <arg column="manual_replay_budget" javaType="_int"/>
+            <arg column="last_error_code" javaType="string"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="adminOutboxColumns">
+        id, event_id, tenant_id, event_status, aggregate_type, aggregate_id, aggregate_version,
+        event_type, schema_version, retry_count, manual_replay_count, manual_replay_budget,
+        last_error_code, created_at
+    </sql>
+
+    <select id="selectDeadByTenant" resultMap="deadOutboxRecordResultMap">
+        SELECT <include refid="adminOutboxColumns"/>
+        FROM sys_outbox_event
+        WHERE tenant_id = #{tenantId}
+          AND event_status = 'DEAD'
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectByIdForTenant" resultMap="deadOutboxRecordResultMap">
+        SELECT <include refid="adminOutboxColumns"/>
+        FROM sys_outbox_event
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+    </select>
+
+    <!--
+      人工重投：DEAD → PENDING，重试计数归零交给 relay 重新投递。
+      CAS 保证只对 DEAD 生效；manual_replay_count < replayCap 是熔断条件（replayCap =
+      基础预算 iam.outbox.admin.max-manual-replays + 运维追加的 manual_replay_budget），
+      避免根因未修时被无限重投。manual_replay_count 累加用于运维追溯。
+    -->
+    <update id="replayDead">
+        UPDATE sys_outbox_event
+        SET event_status = 'PENDING', retry_count = 0, next_retry_at = #{now},
+            claim_owner = NULL, claim_until = NULL, last_error_code = 'MANUAL_REPLAY',
+            manual_replay_count = manual_replay_count + 1,
+            version = version + 1
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+          AND event_status = 'DEAD'
+          AND manual_replay_count &lt; #{replayCap}
+    </update>
+
+    <!--
+      受控追加人工重投额度：替代"DBA 手工重置 manual_replay_count"的最后一个外部依赖。
+      只对 DEAD 生效并受单事件追加总额 maxTotalGrantedBudget 约束（防滥用），
+      累加而非归零，保留"已被重投过几次"的审计事实。
+    -->
+    <update id="grantReplayBudget">
+        UPDATE sys_outbox_event
+        SET manual_replay_budget = manual_replay_budget + #{granted},
+            last_error_code = 'MANUAL_REPLAY_BUDGET_GRANTED',
+            version = version + 1
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+          AND event_status = 'DEAD'
+          AND manual_replay_budget + #{granted} &lt;= #{maxTotalGrantedBudget}
+    </update>
+
+    <!--
+      放弃（终态）：重投已无法修复该死信时的最后出口。DEAD → DISCARDED，不删除行，
+      保留 payload 与 last_error_code 供审计；业务侧需人工补偿（数据修复/对账）。
+      DISCARDED 不会被 relay 扫描，也不再出现在 DEAD 管理列表。
+    -->
+    <update id="discardDead">
+        UPDATE sys_outbox_event
+        SET event_status = 'DISCARDED', next_retry_at = NULL, claim_owner = NULL,
+            claim_until = NULL, last_error_code = 'MANUAL_DISCARD',
+            version = version + 1
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+          AND event_status = 'DEAD'
+    </update>
 
     <select id="claimableIds" resultType="long">
         SELECT id
@@ -27,8 +117,11 @@
 
     <update id="claimRows">
         UPDATE sys_outbox_event
-        SET event_status = 'CLAIMED', claim_owner = #{owner},
-            claim_until = #{claimUntil}, next_retry_at = NULL,
+        SET retry_count = CASE WHEN event_status = 'CLAIMED' THEN retry_count + 1 ELSE retry_count END,
+            event_status = 'CLAIMED',
+            claim_owner = #{owner},
+            claim_until = #{claimUntil},
+            next_retry_at = NULL,
             version = version + 1
         WHERE id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">
@@ -36,7 +129,7 @@
         </foreach>
     </update>
 
-    <select id="loadClaimedRows" resultType="com.enterprise.iam.outbox.OutboxEvent">
+    <select id="loadClaimedRows" resultType="cc.ivera.iam.outbox.OutboxEvent">
         SELECT id, event_id, tenant_id, aggregate_type, aggregate_id,
             aggregate_version, event_type, schema_version, payload,
             retry_count, created_at
@@ -72,4 +165,12 @@
             version = version + 1
         WHERE id = #{id} AND event_status = 'CLAIMED' AND claim_owner = #{owner}
     </update>
+
+    <delete id="deletePublishedBefore">
+        DELETE FROM sys_outbox_event
+        WHERE event_status = 'PUBLISHED'
+          AND published_at IS NOT NULL
+          AND published_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
 </mapper>

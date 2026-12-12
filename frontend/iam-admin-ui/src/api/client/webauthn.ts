@@ -17,7 +17,8 @@ export interface WebAuthnAuthenticationOptions {
   challenge: string
   rpId: string
   timeout: number
-  allowedCredentialIds: string[]
+  userVerification?: string
+  allowCredentials: string[]
 }
 
 export interface WebAuthnAuthenticationResult {
@@ -50,7 +51,8 @@ export async function verifyWebAuthnRegistration(params: {
   challengeId: string
   credentialId: string
   publicKeyCose: string
-  initialSignCount?: number
+  signCount?: number
+  aaguid?: string
   transports?: string
   deviceName: string
 }): Promise<WebAuthnCredentialItem> {
@@ -75,9 +77,10 @@ export async function verifyWebAuthnLogin(params: {
   tenantId: string
   challengeId: string
   credentialId: string
-  authenticatorSignCount: number
+  signCount: number
   clientDataJsonB64: string
   signatureB64: string
+  authenticatorDataB64?: string
 }): Promise<WebAuthnAuthenticationResult> {
   const { data } = await http.post<WebAuthnAuthenticationResult>('/api/v1/auth/webauthn/login/verify', params)
   return data

@@ -16,6 +16,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Popconfirm,
   Row,
   Select,
   Space,
@@ -236,15 +237,18 @@ export default function AbacPoliciesPage() {
       key: 'actions',
       width: 90,
       render: (_, record) => (
-        <Button
-          type="link"
-          danger
-          size="small"
-          icon={<DeleteOutlined />}
-          onClick={() => void handleDelete(record)}
+        <Popconfirm
+          title={`确认删除策略「${record.policyName}」？`}
+          description="删除后该 ABAC 条件策略将立即失效。"
+          okText="确认删除"
+          cancelText="取消"
+          okButtonProps={{ danger: true }}
+          onConfirm={() => void handleDelete(record)}
         >
-          删除
-        </Button>
+          <Button type="link" danger size="small" icon={<DeleteOutlined />}>
+            删除
+          </Button>
+        </Popconfirm>
       ),
     },
   ]
@@ -264,7 +268,7 @@ export default function AbacPoliciesPage() {
           <Button icon={<ReloadOutlined />} onClick={() => void fetchPolicies()} loading={loading}>
             刷新
           </Button>
-          {hasOperation('create') && (
+          {hasOperation('abac:create') && (
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -312,15 +316,17 @@ export default function AbacPoliciesPage() {
             title="Condition DSL 实时演练沙箱"
             className="rounded-2xl"
             extra={
-              <Button
-                type="primary"
-                size="small"
-                icon={<ExperimentOutlined />}
-                loading={evaluating}
-                onClick={() => void handleRunSandbox()}
-              >
-                执行求值
-              </Button>
+              hasOperation('abac:evaluate') ? (
+                <Button
+                  type="primary"
+                  size="small"
+                  icon={<ExperimentOutlined />}
+                  loading={evaluating}
+                  onClick={() => void handleRunSandbox()}
+                >
+                  执行求值
+                </Button>
+              ) : null
             }
           >
             <div className="space-y-3">

@@ -1,4 +1,8 @@
-# Production Fail-Closed defaults (DEF-002 / DEF-079)
+# Production Fail-Closed defaults (DEF-002 / DEF-079 / DEF-082)
+spring:
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+
 iam:
   job:
     scheduler:

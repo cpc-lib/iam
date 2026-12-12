@@ -4,7 +4,27 @@ import { immer } from 'zustand/middleware/immer'
 import * as authApi from '@/api/client/auth'
 import type { ChangePasswordParams, LoginParams } from '@/api/client/auth'
 import { resolveErrorMessage } from '@/api/client/errors'
+import { useUploadQueue } from '@/features/file-management/store/uploadQueue'
+import { clearMetadataCache } from '@/hooks/useServerMetadata'
 import { useNavigationStore } from '@/stores/navigation'
+
+function clearTenantSessionCaches(): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const keysToRemove: string[] = []
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i)
+        if (k && k.startsWith('iam-session-')) {
+          keysToRemove.push(k)
+        }
+      }
+      keysToRemove.forEach((k) => sessionStorage.removeItem(k))
+    }
+  } catch {
+    // ignore storage access errors
+  }
+  useUploadQueue.getState().reset()
+}
 
 export type AuthStatus = 'idle' | 'loading' | 'authenticated' | 'error'
 
@@ -32,7 +52,7 @@ interface AuthState {
   /** 使用 HttpOnly refresh cookie 静默恢复会话（仅当本地存在用户上下文时接受） */
   refresh: () => Promise<boolean>
   changePassword: (params: ChangePasswordParams) => Promise<PasswordChangeResult>
-  setAccessToken: (token: string) => void
+  setAccessToken: (token: string, sessionId?: string) => void
   clearAuth: () => void
 }
 
@@ -50,7 +70,14 @@ export const useAuthStore = create<AuthState>()(
         })
         try {
           const data = await authApi.login(params)
-          await authApi.confirmLoginDelivery(data.sessionId, data.tenantId)
+          await authApi.confirmLoginDelivery(
+            data.sessionId,
+            data.tenantId,
+            data.accessToken,
+            data.userId,
+          )
+          clearMetadataCache()
+          clearTenantSessionCaches()
           set((state) => {
             state.accessToken = data.accessToken
             state.user = {
@@ -79,6 +106,8 @@ export const useAuthStore = create<AuthState>()(
         } catch {
           // 登出接口失败也继续清理本地状态
         }
+        clearMetadataCache()
+        clearTenantSessionCaches()
         useNavigationStore.getState().reset()
         set((state) => {
           state.accessToken = null
@@ -88,13 +117,21 @@ export const useAuthStore = create<AuthState>()(
         })
       },
       refresh: async () => {
+        if (!get().user) {
+          set((state) => {
+            state.status = 'idle'
+          })
+          return false
+        }
         try {
           const data = await authApi.refresh()
           let restored = false
           set((state) => {
             if (state.user) {
               state.accessToken = data.accessToken
-              state.user.sessionId = data.sessionId
+              if (data.sessionId) {
+                state.user.sessionId = data.sessionId
+              }
               state.status = 'authenticated'
               restored = true
             } else {
@@ -126,7 +163,9 @@ export const useAuthStore = create<AuthState>()(
           set((state) => {
             if (state.user) {
               state.accessToken = data.accessToken
-              state.user.sessionId = data.sessionId
+              if (data.sessionId) {
+                state.user.sessionId = data.sessionId
+              }
               state.status = 'authenticated'
               state.error = null
               refreshed = true
@@ -139,6 +178,8 @@ export const useAuthStore = create<AuthState>()(
           // 密码已修改但当前 cookie 刷新失败，必须清空本地旧 access token。
         }
 
+        clearMetadataCache()
+        clearTenantSessionCaches()
         useNavigationStore.getState().reset()
         set((state) => {
           state.accessToken = null
@@ -148,11 +189,16 @@ export const useAuthStore = create<AuthState>()(
         })
         return { outcome: 'reauth-required' }
       },
-      setAccessToken: (token) =>
+      setAccessToken: (token, sessionId) =>
         set((state) => {
           state.accessToken = token
+          if (sessionId && state.user) {
+            state.user.sessionId = sessionId
+          }
         }),
       clearAuth: () => {
+        clearMetadataCache()
+        clearTenantSessionCaches()
         useNavigationStore.getState().reset()
         set((state) => {
           state.accessToken = null

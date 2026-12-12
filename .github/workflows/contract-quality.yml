@@ -4,6 +4,7 @@ name: contract-quality
   pull_request:
     paths:
       - 'backend/**'
+      - 'frontend/**'
       - 'deploy/**'
       - 'docs/**'
       - '.github/workflows/contract-quality.yml'
@@ -11,6 +12,7 @@ name: contract-quality
     branches: [main]
     paths:
       - 'backend/**'
+      - 'frontend/**'
       - 'deploy/**'
       - 'docs/**'
       - '.github/workflows/contract-quality.yml'
@@ -29,19 +31,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Enforce MyBatis XML security guardrails (zero ${} and zero cross-DB SQL)
+        shell: bash
         run: |
-          if grep -rnE '\$\{[^}]+\}' backend/**/src/main/resources/mapper/; then
+          shopt -s globstar nullglob
+          MAPPER_FILES=(backend/**/src/main/resources/mapper/**/*.xml)
+          if [ ${#MAPPER_FILES[@]} -eq 0 ]; then
+            echo "ERROR: No MyBatis XML mapper files found"
+            exit 1
+          fi
+          if grep -nE '\$\{[^}]+\}' "${MAPPER_FILES[@]}"; then
             echo "ERROR: Forbidden \${} interpolation found in MyBatis XML mapper"
             exit 1
           fi
-          if grep -rnE 'iam_(auth|identity|organization|authorization|sharing|file|audit|job|workflow)\.' backend/**/src/main/resources/mapper/; then
+          if grep -nE 'iam_(auth|identity|organization|authorization|sharing|file|audit|job|workflow)\.' "${MAPPER_FILES[@]}"; then
             echo "ERROR: Forbidden cross-database table prefix found in MyBatis XML mapper"
             exit 1
           fi
       - name: Enforce zero inline SQL annotations in production sources
+        shell: bash
         run: |
-          if grep -rnE '@(Select|Insert|Update|Delete)\(' backend/**/src/main/java/; then
+          shopt -s globstar nullglob
+          JAVA_FILES=(backend/**/src/main/java/**/*.java)
+          if grep -nE '@(Select|Insert|Update|Delete)\(' "${JAVA_FILES[@]}"; then
             echo "ERROR: Forbidden MyBatis SQL annotation found in production Java source"
+            exit 1
+          fi
+          if grep -nE '\b(NamedParameter)?JdbcTemplate\b' "${JAVA_FILES[@]}"; then
+            echo "ERROR: Forbidden Spring JdbcTemplate usage found in production Java source (AGENTS.md §3.1)"
             exit 1
           fi
       - name: Validate Docker Compose manifests

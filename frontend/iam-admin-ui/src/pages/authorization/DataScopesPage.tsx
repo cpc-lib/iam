@@ -25,6 +25,7 @@ import type { TableColumnsType } from 'antd'
 import { useState } from 'react'
 import { createDataScope, replaceRolePermissionDataScopes } from '@/api/authorization/dataScopes'
 import { resolveErrorMessage } from '@/api/client/errors'
+import { usePageSchema } from '@/hooks/useServerMetadata'
 import type { DataScopeMergeMode, DataScopeType } from '@/types/authorization'
 import { dayjs } from '@/utils/dayjs'
 
@@ -91,6 +92,9 @@ const ID_RULE = { pattern: ID_PATTERN, message: 'ID 必须为正整数' }
 
 export default function DataScopesPage() {
   const { message } = App.useApp()
+  const { hasOperation } = usePageSchema('authz-data-scopes')
+  const canCreateDataScope = hasOperation('data-scope:create')
+  const canBindDataScope = hasOperation('role-permission:replace')
   const [scopeRows, setScopeRows] = useState<DataScopeRow[]>([])
   const [bindingRows, setBindingRows] = useState<BindingRow[]>([])
   const [createOpen, setCreateOpen] = useState(false)
@@ -109,7 +113,7 @@ export default function DataScopesPage() {
         scopeCode: values.scopeCode,
         scopeName: values.scopeName,
         scopeType: values.scopeType,
-        customPolicyId: values.customPolicyId || null,
+        customPolicyId: values.scopeType === 'CUSTOM_POLICY' ? (values.customPolicyId || null) : null,
       })
       message.success(`数据范围创建成功（v${res.version}）`)
       setScopeRows((prev) => [
@@ -208,17 +212,21 @@ export default function DataScopesPage() {
           </div>
         </div>
         <Space>
-          <Button icon={<ApartmentOutlined />} onClick={() => setBindOpen(true)}>
-            数据范围绑定替换
-          </Button>
-          <Button
-            type="primary"
-            className="font-medium"
-            icon={<PlusOutlined />}
-            onClick={() => setCreateOpen(true)}
-          >
-            创建数据范围
-          </Button>
+          {canBindDataScope && (
+            <Button icon={<ApartmentOutlined />} onClick={() => setBindOpen(true)}>
+              数据范围绑定替换
+            </Button>
+          )}
+          {canCreateDataScope && (
+            <Button
+              type="primary"
+              className="font-medium"
+              icon={<PlusOutlined />}
+              onClick={() => setCreateOpen(true)}
+            >
+              创建数据范围
+            </Button>
+          )}
         </Space>
       </div>
 
@@ -237,13 +245,15 @@ export default function DataScopesPage() {
           locale={{
             emptyText: (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="尚未创建数据范围">
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  onClick={() => setCreateOpen(true)}
-                >
-                  创建数据范围
-                </Button>
+                {canCreateDataScope && (
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    onClick={() => setCreateOpen(true)}
+                  >
+                    创建数据范围
+                  </Button>
+                )}
               </Empty>
             ),
           }}
@@ -265,9 +275,11 @@ export default function DataScopesPage() {
           locale={{
             emptyText: (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="尚未执行绑定替换">
-                <Button icon={<ApartmentOutlined />} onClick={() => setBindOpen(true)}>
-                  数据范围绑定替换
-                </Button>
+                {canBindDataScope && (
+                  <Button icon={<ApartmentOutlined />} onClick={() => setBindOpen(true)}>
+                    数据范围绑定替换
+                  </Button>
+                )}
               </Empty>
             ),
           }}
@@ -377,7 +389,7 @@ export default function DataScopesPage() {
           form={bindForm}
           layout="vertical"
           className="pt-2"
-          initialValues={{ bindings: [{}] }}
+          initialValues={{ bindings: [{ mergeMode: 'UNION', teamIds: [], includeChildren: false }] }}
           onFinish={handleBind}
         >
           <Form.Item
@@ -458,6 +470,17 @@ export default function DataScopesPage() {
                         name={[field.name, 'teamIds']}
                         style={{ marginBottom: 0 }}
                         className="mt-3"
+                        rules={[
+                          {
+                            validator: (_, values?: string[]) => {
+                              if (!values?.length) return Promise.resolve()
+                              const invalid = values.find((v) => !ID_PATTERN.test(String(v).trim()))
+                              return invalid
+                                ? Promise.reject(new Error(`团队 ID「${invalid}」必须为正整数`))
+                                : Promise.resolve()
+                            },
+                          },
+                        ]}
                       >
                         <Select
                           mode="tags"

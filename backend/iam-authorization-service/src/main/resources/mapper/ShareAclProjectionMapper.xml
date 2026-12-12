@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.authorization.infrastructure.persistence.mapper.ShareAclProjectionMapper">
+<mapper namespace="cc.ivera.iam.authorization.infrastructure.persistence.mapper.ShareAclProjectionMapper">
 
     <select id="selectActiveGrants"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.ShareGrantRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ShareGrantRow">
         SELECT p.share_id, p.resource_instance_key, p.target_type, p.target_id,
             p.start_time, p.expire_time, p.projection_epoch, NULL AS team_id,
             p.scope_type, p.folder_path, p.collection_resource_ids_json
@@ -58,10 +58,11 @@
           AND p.target_type = 'TEAM_ROLE'
         </if>
         ORDER BY share_id
+        LIMIT 500
     </select>
 
     <select id="selectFieldGrants"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.ShareFieldGrantRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ShareFieldGrantRow">
         SELECT share_id, field_id, readable, writable, hidden, mask_strategy_id
         FROM iam_share_field_grant_projection
         WHERE tenant_id = #{tenantId} AND operation_id = #{operationId} AND share_id IN
@@ -70,7 +71,7 @@
     </select>
 
     <select id="selectEpoch"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.ShareEpochRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ShareEpochRow">
         SELECT expected_epoch, applied_epoch
         FROM iam_share_security_epoch
         WHERE tenant_id = #{tenantId} AND resource_id = #{resourceId}

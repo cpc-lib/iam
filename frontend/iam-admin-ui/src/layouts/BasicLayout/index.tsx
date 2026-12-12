@@ -174,15 +174,28 @@ export function BasicLayout() {
   useEffect(() => {
     if (flatItems.length > 0) {
       const hasDashboard = flatItems.some((item) => item.path === '/dashboard')
-      if (!hasDashboard && (location.pathname === '/' || location.pathname === '/dashboard')) {
-        navigate(flatItems[0].path, { replace: true })
+      const firstPath = flatItems[0]?.path
+      if (
+        !hasDashboard &&
+        firstPath &&
+        firstPath.startsWith('/') &&
+        !firstPath.startsWith('//') &&
+        (location.pathname === '/' || location.pathname === '/dashboard')
+      ) {
+        navigate(firstPath, { replace: true })
       }
     }
   }, [flatItems, location.pathname, navigate])
 
   const handleMenuClick: MenuProps['onClick'] = (info) => {
     const target = flatItems.find((item) => item.key === info.key)
-    if (target && target.path !== location.pathname) {
+    if (
+      target &&
+      target.path &&
+      target.path.startsWith('/') &&
+      !target.path.startsWith('//') &&
+      target.path !== location.pathname
+    ) {
       navigate(target.path)
     }
   }

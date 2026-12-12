@@ -178,6 +178,17 @@ export async function getWorkflowInstanceDetail(
   return data
 }
 
+export async function getMyWorkflowInstanceDetail(
+  tenantId: string,
+  businessKey: string,
+  userId?: string,
+): Promise<WorkflowInstanceDetail> {
+  const { data } = await http.get<WorkflowInstanceDetail>(`/api/v1/workflow/instances/my/${businessKey}`, {
+    params: { tenantId, userId },
+  })
+  return data
+}
+
 export async function listMyCcRecords(
   tenantId: string,
   userId: string,

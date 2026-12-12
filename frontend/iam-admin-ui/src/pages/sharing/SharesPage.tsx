@@ -162,7 +162,18 @@ function ShareFormFields() {
       <Form.Item
         name="operationIds"
         label="授权操作 ID"
-        rules={[{ required: true, message: '请至少输入一个操作 ID' }]}
+        rules={[
+          { required: true, message: '请至少输入一个操作 ID' },
+          {
+            validator: (_, values?: string[]) => {
+              if (!values?.length) return Promise.resolve()
+              const invalid = values.find((v) => !/^[1-9]\d{0,18}$/.test(String(v).trim()))
+              return invalid
+                ? Promise.reject(new Error(`操作 ID「${invalid}」必须为正整数`))
+                : Promise.resolve()
+            },
+          },
+        ]}
       >
         <Select
           mode="tags"
@@ -422,14 +433,16 @@ export default function SharesPage() {
             </p>
           </div>
         </div>
-        <Button
-          type="primary"
-          className="font-medium"
-          icon={<PlusOutlined />}
-          onClick={() => setCreateOpen(true)}
-        >
-          创建分享
-        </Button>
+        {hasOperation('share:create') && (
+          <Button
+            type="primary"
+            className="font-medium"
+            icon={<PlusOutlined />}
+            onClick={() => setCreateOpen(true)}
+          >
+            创建分享
+          </Button>
+        )}
       </div>
 
       <Card title="按 ID 查询分享" className="rounded-2xl">
@@ -512,13 +525,15 @@ export default function SharesPage() {
           locale={{
             emptyText: (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无分享记录">
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  onClick={() => setCreateOpen(true)}
-                >
-                  创建分享
-                </Button>
+                {hasOperation('share:create') && (
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    onClick={() => setCreateOpen(true)}
+                  >
+                    创建分享
+                  </Button>
+                )}
               </Empty>
             ),
           }}

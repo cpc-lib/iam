@@ -1,5 +1,5 @@
 /**
- * Enterprise IAM Performance Baseline Load Test (k6) — DEF-014
+ * IAM Platform Performance Baseline Load Test (k6) — DEF-014
  *
  * Usage:
  *   k6 run -e BASE_URL=http://localhost:8080 -e TENANT_ID=10001 -e USER_ID=100001 \

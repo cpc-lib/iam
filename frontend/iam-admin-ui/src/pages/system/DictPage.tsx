@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   CheckCircleOutlined,
   DeleteOutlined,
@@ -47,11 +47,13 @@ import type {
   DictDataItem,
   DictTypeItem,
 } from '@/api/identity/dict'
+import { usePageSchema } from '@/hooks/useServerMetadata'
 
 const { Text } = Typography
 
 export default function DictPage() {
   const { message } = App.useApp()
+  const { hasOperation } = usePageSchema('system-dicts')
 
   // 字典类型状态
   const [types, setTypes] = useState<DictTypeItem[]>([])
@@ -66,6 +68,7 @@ export default function DictPage() {
   const [dataLoading, setDataLoading] = useState(false)
   const [dataTotal, setDataTotal] = useState(0)
   const [dataPage, setDataPage] = useState(1)
+  const [dataPageSize, setDataPageSize] = useState(10)
   const [dataKeyword, setDataKeyword] = useState('')
 
   // 弹窗状态
@@ -76,6 +79,11 @@ export default function DictPage() {
   const [dataModalVisible, setDataModalVisible] = useState(false)
   const [editingData, setEditingData] = useState<DictDataItem | null>(null)
   const [dataForm] = Form.useForm<CreateDictDataRequest>()
+
+  const [typeSubmitting, setTypeSubmitting] = useState(false)
+  const [dataSubmitting, setDataSubmitting] = useState(false)
+  const selectedTypeRef = useRef<DictTypeItem | null>(selectedType)
+  selectedTypeRef.current = selectedType
 
   // 加载字典类型
   const loadDictTypes = useCallback(async () => {
@@ -88,7 +96,7 @@ export default function DictPage() {
       })
       setTypes(res.items || [])
       setTypeTotal(res.total || 0)
-      if (res.items && res.items.length > 0 && !selectedType) {
+      if (res.items && res.items.length > 0 && !selectedTypeRef.current) {
         setSelectedType(res.items[0])
       }
     } catch (err) {
@@ -96,7 +104,7 @@ export default function DictPage() {
     } finally {
       setTypesLoading(false)
     }
-  }, [typeKeyword, typePage, selectedType, message])
+  }, [typeKeyword, typePage, message])
 
   // 加载字典数据项
   const loadDictData = useCallback(async () => {
@@ -111,7 +119,7 @@ export default function DictPage() {
         dictType: selectedType.dictType,
         keyword: dataKeyword || undefined,
         page: dataPage,
-        pageSize: 10,
+        pageSize: dataPageSize,
       })
       setDataList(res.items || [])
       setDataTotal(res.total || 0)
@@ -120,7 +128,7 @@ export default function DictPage() {
     } finally {
       setDataLoading(false)
     }
-  }, [selectedType, dataKeyword, dataPage, message])
+  }, [selectedType, dataKeyword, dataPage, dataPageSize, message])
 
   useEffect(() => {
     loadDictTypes()
@@ -152,6 +160,7 @@ export default function DictPage() {
   const handleSaveType = async () => {
     try {
       const values = await typeForm.validateFields()
+      setTypeSubmitting(true)
       if (editingType) {
         await updateDictType(editingType.id, {
           dictName: values.dictName,
@@ -167,7 +176,10 @@ export default function DictPage() {
       setTypeModalVisible(false)
       loadDictTypes()
     } catch (err) {
+      if (err && typeof err === 'object' && 'errorFields' in err) return
       message.error(resolveErrorMessage(err))
+    } finally {
+      setTypeSubmitting(false)
     }
   }
 
@@ -217,6 +229,7 @@ export default function DictPage() {
   const handleSaveData = async () => {
     try {
       const values = await dataForm.validateFields()
+      setDataSubmitting(true)
       if (editingData) {
         await updateDictData(editingData.id, {
           dictLabel: values.dictLabel,
@@ -236,7 +249,10 @@ export default function DictPage() {
       setDataModalVisible(false)
       loadDictData()
     } catch (err) {
+      if (err && typeof err === 'object' && 'errorFields' in err) return
       message.error(resolveErrorMessage(err))
+    } finally {
+      setDataSubmitting(false)
     }
   }
 
@@ -283,37 +299,45 @@ export default function DictPage() {
       title: '操作',
       key: 'action',
       width: 90,
-      render: (_, record) => (
-        <Space size="small">
-          <Button
-            type="text"
-            size="small"
-            icon={<EditOutlined />}
-            onClick={(e) => {
-              e.stopPropagation()
-              handleOpenEditType(record)
-            }}
-          />
-          <Popconfirm
-            title="删除确认"
-            description="确定删除此字典类型及其数据吗？"
-            onConfirm={(e) => {
-              e?.stopPropagation()
-              handleDeleteType(record.id)
-            }}
-            okText="删除"
-            cancelText="取消"
-          >
-            <Button
-              type="text"
-              danger
-              size="small"
-              icon={<DeleteOutlined />}
-              onClick={(e) => e.stopPropagation()}
-            />
-          </Popconfirm>
-        </Space>
-      ),
+      render: (_, record) => {
+        const canUpdate = hasOperation('dict:update')
+        const canDelete = hasOperation('dict:delete')
+        return (
+          <Space size="small">
+            {canUpdate && (
+              <Button
+                type="text"
+                size="small"
+                icon={<EditOutlined />}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleOpenEditType(record)
+                }}
+              />
+            )}
+            {canDelete && (
+              <Popconfirm
+                title="删除确认"
+                description="确定删除此字典类型及其数据吗？"
+                onConfirm={(e) => {
+                  e?.stopPropagation()
+                  handleDeleteType(record.id)
+                }}
+                okText="删除"
+                cancelText="取消"
+              >
+                <Button
+                  type="text"
+                  danger
+                  size="small"
+                  icon={<DeleteOutlined />}
+                  onClick={(e) => e.stopPropagation()}
+                />
+              </Popconfirm>
+            )}
+          </Space>
+        )
+      },
     },
   ]
 
@@ -380,25 +404,33 @@ export default function DictPage() {
       title: '操作',
       key: 'action',
       width: 100,
-      render: (_, record) => (
-        <Space size="small">
-          <Button
-            type="text"
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => handleOpenEditData(record)}
-          />
-          <Popconfirm
-            title="删除字典项确认"
-            description={`确定删除字典项 ${record.dictLabel} 吗？`}
-            onConfirm={() => handleDeleteData(record.id)}
-            okText="删除"
-            cancelText="取消"
-          >
-            <Button type="text" danger size="small" icon={<DeleteOutlined />} />
-          </Popconfirm>
-        </Space>
-      ),
+      render: (_, record) => {
+        const canUpdate = hasOperation('dict:update')
+        const canDelete = hasOperation('dict:delete')
+        return (
+          <Space size="small">
+            {canUpdate && (
+              <Button
+                type="text"
+                size="small"
+                icon={<EditOutlined />}
+                onClick={() => handleOpenEditData(record)}
+              />
+            )}
+            {canDelete && (
+              <Popconfirm
+                title="删除字典项确认"
+                description={`确定删除字典项 ${record.dictLabel} 吗？`}
+                onConfirm={() => handleDeleteData(record.id)}
+                okText="删除"
+                cancelText="取消"
+              >
+                <Button type="text" danger size="small" icon={<DeleteOutlined />} />
+              </Popconfirm>
+            )}
+          </Space>
+        )
+      },
     },
   ]
 
@@ -415,9 +447,11 @@ export default function DictPage() {
               </Space>
             }
             extra={
-              <Button type="primary" size="small" icon={<PlusOutlined />} onClick={handleOpenCreateType}>
-                新增分类
-              </Button>
+              hasOperation('dict:create') && (
+                <Button type="primary" size="small" icon={<PlusOutlined />} onClick={handleOpenCreateType}>
+                  新增分类
+                </Button>
+              )
             }
             size="small"
             bordered={false}
@@ -490,15 +524,17 @@ export default function DictPage() {
                 >
                   刷新
                 </Button>
-                <Button
-                  type="primary"
-                  size="small"
-                  icon={<PlusOutlined />}
-                  disabled={!selectedType}
-                  onClick={handleOpenCreateData}
-                >
-                  新增字典项
-                </Button>
+                {hasOperation('dict:create') && (
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={<PlusOutlined />}
+                    disabled={!selectedType}
+                    onClick={handleOpenCreateData}
+                  >
+                    新增字典项
+                  </Button>
+                )}
               </Space>
             }
             size="small"
@@ -533,13 +569,16 @@ export default function DictPage() {
                   dataSource={dataList}
                   pagination={{
                     current: dataPage,
-                    pageSize: 10,
+                    pageSize: dataPageSize,
                     defaultPageSize: 10,
                     total: dataTotal,
                     showSizeChanger: true,
                     pageSizeOptions: ['10', '20', '50', '100'],
                     showTotal: (t) => `共 ${t} 项`,
-                    onChange: (p) => setDataPage(p),
+                    onChange: (p, size) => {
+                      setDataPage(p)
+                      setDataPageSize(size)
+                    },
                   }}
                 />
               </>
@@ -560,7 +599,7 @@ export default function DictPage() {
         extra={
           <Space>
             <Button onClick={() => setTypeModalVisible(false)}>取消</Button>
-            <Button type="primary" onClick={handleSaveType}>
+            <Button type="primary" loading={typeSubmitting} onClick={handleSaveType}>
               保存
             </Button>
           </Space>
@@ -606,7 +645,7 @@ export default function DictPage() {
         extra={
           <Space>
             <Button onClick={() => setDataModalVisible(false)}>取消</Button>
-            <Button type="primary" onClick={handleSaveData}>
+            <Button type="primary" loading={dataSubmitting} onClick={handleSaveData}>
               保存
             </Button>
           </Space>

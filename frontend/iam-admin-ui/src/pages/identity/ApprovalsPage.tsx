@@ -23,6 +23,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Popconfirm,
   Radio,
   Select,
   Space,
@@ -42,6 +43,7 @@ import {
 import {
   addSignWorkflowTask,
   approveWorkflowTask,
+  getMyWorkflowInstanceDetail,
   getWorkflowInstanceDetail,
   listHandledWorkflowTasks,
   listMyCcRecords,
@@ -111,7 +113,7 @@ const ACTION_LABELS: Record<string, { color: string; label: string }> = {
 export default function ApprovalsPage() {
   const { message } = App.useApp()
   const user = useAuthStore((s) => s.user)
-  const tenantId = user?.tenantId || '1'
+  const tenantId = user?.tenantId ?? ''
   const currentUserId = user?.userId || ''
   const { hasOperation } = usePageSchema('identity-approvals')
 
@@ -150,24 +152,33 @@ export default function ApprovalsPage() {
 
   // 发起人重提弹窗
   const [resubmitTarget, setResubmitTarget] = useState<WorkflowInstanceItem | null>(null)
+  const [resubmitSubmitting, setResubmitSubmitting] = useState(false)
   const [resubmitForm] = Form.useForm<{ justification: string; durationHours: number }>()
 
   const fetchAll = useCallback(async () => {
     if (!tenantId || !currentUserId) return
     setLoading(true)
     try {
-      const [pTasks, hTasks, submitted, cc, allReq] = await Promise.all([
-        listPendingWorkflowTasks(tenantId, currentUserId).catch(() => []),
-        listHandledWorkflowTasks(tenantId, currentUserId).catch(() => []),
-        listMySubmittedInstances(tenantId, currentUserId).catch(() => []),
-        listMyCcRecords(tenantId, currentUserId).catch(() => []),
-        listApprovalRequests(tenantId).catch(() => []),
+      const results = await Promise.allSettled([
+        listPendingWorkflowTasks(tenantId, currentUserId),
+        listHandledWorkflowTasks(tenantId, currentUserId),
+        listMySubmittedInstances(tenantId, currentUserId),
+        listMyCcRecords(tenantId, currentUserId),
+        listApprovalRequests(tenantId),
       ])
-      setPendingTasks(pTasks)
-      setHandledTasks(hTasks)
-      setMySubmitted(submitted)
-      setMyCc(cc)
-      setAllRequests(allReq)
+      const [pRes, hRes, sRes, cRes, aRes] = results
+      if (pRes.status === 'fulfilled') setPendingTasks(pRes.value)
+      if (hRes.status === 'fulfilled') setHandledTasks(hRes.value)
+      if (sRes.status === 'fulfilled') setMySubmitted(sRes.value)
+      if (cRes.status === 'fulfilled') setMyCc(cRes.value)
+      if (aRes.status === 'fulfilled') setAllRequests(aRes.value)
+
+      const firstRejected = results.find(
+        (r): r is PromiseRejectedResult => r.status === 'rejected',
+      )
+      if (firstRejected) {
+        message.warning(`部分审批工作台数据加载失败：${resolveErrorMessage(firstRejected.reason)}`)
+      }
     } catch (error) {
       message.error(resolveErrorMessage(error))
     } finally {
@@ -220,11 +231,14 @@ export default function ApprovalsPage() {
     }
   }
 
-  const openDetail = async (businessKey: string) => {
+  const openDetail = async (businessKey: string, scope: 'participant' | 'admin' = 'participant') => {
     setDetailOpen(true)
     setDetailLoading(true)
     try {
-      const detail = await getWorkflowInstanceDetail(tenantId, businessKey)
+      const detail =
+        scope === 'admin'
+          ? await getWorkflowInstanceDetail(tenantId, businessKey)
+          : await getMyWorkflowInstanceDetail(tenantId, businessKey, currentUserId)
       setInstanceDetail(detail)
     } catch (error) {
       message.error(resolveErrorMessage(error))
@@ -324,6 +338,7 @@ export default function ApprovalsPage() {
     if (!resubmitTarget || !currentUserId) return
     try {
       const values = await resubmitForm.validateFields()
+      setResubmitSubmitting(true)
       await resubmitApprovalRequest(resubmitTarget.businessKey, {
         tenantId,
         applicantUserId: currentUserId,
@@ -336,6 +351,8 @@ export default function ApprovalsPage() {
     } catch (error) {
       if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
+    } finally {
+      setResubmitSubmitting(false)
     }
   }
 
@@ -513,14 +530,18 @@ export default function ApprovalsPage() {
             </Button>
           )}
           {(r.status === 'IN_PROGRESS' || r.status === 'RETURNED_FOR_REVISION') && (
-            <Button
-              size="small"
-              danger
-              icon={<StopOutlined />}
-              onClick={() => void handleCancelSubmitted(r.businessKey)}
+            <Popconfirm
+              title="确认撤回该审批申请？"
+              description="撤回后当前审批流程将立即终止。"
+              okText="确认撤回"
+              cancelText="取消"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => void handleCancelSubmitted(r.businessKey)}
             >
-              撤回
-            </Button>
+              <Button size="small" danger icon={<StopOutlined />}>
+                撤回
+              </Button>
+            </Popconfirm>
           )}
         </Space>
       ),
@@ -579,10 +600,14 @@ export default function ApprovalsPage() {
             <Button
               size="small"
               onClick={async () => {
-                await markCcRecordRead(tenantId, r.id, currentUserId)
-                setMyCc((prev) =>
-                  prev.map((item) => (item.id === r.id ? { ...item, readStatus: 'READ' } : item)),
-                )
+                try {
+                  await markCcRecordRead(tenantId, r.id, currentUserId)
+                  setMyCc((prev) =>
+                    prev.map((item) => (item.id === r.id ? { ...item, readStatus: 'READ' } : item)),
+                  )
+                } catch (err) {
+                  message.error(resolveErrorMessage(err))
+                }
               }}
             >
               标为已读
@@ -635,7 +660,7 @@ export default function ApprovalsPage() {
       width: 110,
       render: (_, r) =>
         r.processInstanceId ? (
-          <Button size="small" icon={<EyeOutlined />} onClick={() => void openDetail(r.id)}>
+          <Button size="small" icon={<EyeOutlined />} onClick={() => void openDetail(r.id, 'admin')}>
             进度图
           </Button>
         ) : (
@@ -1021,6 +1046,7 @@ export default function ApprovalsPage() {
       <Modal
         title="修改申请并重新提交审批"
         open={Boolean(resubmitTarget)}
+        confirmLoading={resubmitSubmitting}
         onCancel={() => setResubmitTarget(null)}
         onOk={() => void handleConfirmResubmit()}
       >

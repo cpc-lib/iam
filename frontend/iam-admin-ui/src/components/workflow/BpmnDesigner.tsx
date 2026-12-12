@@ -181,14 +181,22 @@ export const BpmnDesigner = forwardRef<BpmnDesignerHandle, BpmnDesignerProps>(
         syncPanelFromElement(next)
       })
 
+      let cancelled = false
       if (initialXml) {
-        void modeler.importXML(initialXml).then(() => {
-          const canvas = modeler.get('canvas') as CanvasService
-          canvas.zoom('fit-viewport')
-        })
+        void modeler
+          .importXML(initialXml)
+          .then(() => {
+            if (cancelled) return
+            const canvas = modeler.get('canvas') as CanvasService
+            canvas.zoom('fit-viewport')
+          })
+          .catch(() => {
+            // 组件已卸载或初始 XML 解析异常时避免未捕获拒绝
+          })
       }
 
       return () => {
+        cancelled = true
         modeler.destroy()
         modelerRef.current = null
       }

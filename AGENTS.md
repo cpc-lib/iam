@@ -1,6 +1,6 @@
 # AGENTS.md — AI Coding Agent 协作规范与架构红线
 
-本文档为在 `enterprise-iam` 仓库中工作的 AI 编码助手提供权威架构约束、代码分层铁律、持久化规范、测试约定与构建验证指南。任何代码修改均不得违反以下规则。
+本文档为在 `iam` 仓库中工作的 AI 编码助手提供权威架构约束、代码分层铁律、持久化规范、测试约定与构建验证指南。任何代码修改均不得违反以下规则。
 
 ---
 
@@ -8,18 +8,18 @@
 
 ### 1.1 权威优先级
 
-[`docs/spec/spec.md`](file:///d:/release/enterprise-iam/docs/spec/spec.md)（含 SPEC 01 ~ SPEC 47）具有最高优先级，裁决链为：
+[`docs/spec/spec.md`](file:///d:/release/iam/docs/spec/spec.md)（含 SPEC 01 ~ SPEC 47）具有最高优先级，裁决链为：
 
 ```
 SPEC 47 > SPEC 46 > SPEC 45 > ... > SPEC 37 > SPEC 36 > SPEC 24~35 > SPEC 01~23
 ```
 
-已闭环的 25 项架构裁决（D-1 ~ D-25）与生产准入开放决策（DEC-001 ~ DEC-014）见 [`ISSUE.md`](file:///d:/release/enterprise-iam/ISSUE.md)。在生产环境未接入外部 KMS/HSM 或定制阈值前，代码必须保持 **Fail-Closed 安全默认值**。
+已闭环的 25 项架构裁决（D-1 ~ D-25）与生产准入开放决策（DEC-001 ~ DEC-014）见 [`ISSUE.md`](file:///d:/release/iam/ISSUE.md)。在生产环境未接入外部 KMS/HSM 或定制阈值前，代码必须保持 **Fail-Closed 安全默认值**。
 
 ### 1.2 契约先行（Contract-First）
 
 - 所有对外或内部 HTTP 端点的契约定义于 `docs/spec/spec.md` 的各 SPEC 章节；新增或变更端点必须先在 spec 中明确请求/响应结构、错误码与幂等语义，再落地实现。
-- 网关路由表集中维护于 [`backend/iam-gateway/src/main/resources/application.yml`](file:///d:/release/enterprise-iam/backend/iam-gateway/src/main/resources/application.yml)，新增端点须同步登记路由谓词。
+- 网关路由表集中维护于 [`backend/iam-gateway/src/main/resources/application.yml`](file:///d:/release/iam/backend/iam-gateway/src/main/resources/application.yml)，新增端点须同步登记路由谓词。
 - 新增或变更错误码须同步登记至各服务 DTO 层的错误码常量与 spec 文档，不得散落硬编码。
 
 ---
@@ -29,7 +29,7 @@ SPEC 47 > SPEC 46 > SPEC 45 > ... > SPEC 37 > SPEC 36 > SPEC 24~35 > SPEC 01~23
 每个业务微服务（`iam-auth-service`、`iam-identity-service`、`iam-organization-service`、`iam-authorization-service`、`iam-sharing-service`、`iam-file-service`、`iam-audit-service`、`iam-job-service`、`iam-workflow-service`）与网关均严格划分为四个顶层包：
 
 ```text
-com.enterprise.iam.<service>
+cc.ivera.iam.<service>
 ├── domain          # 领域层：聚合根、实体、值对象、枚举、纯内存领域服务（如 ConditionDslEvaluator）
 ├── application     # 应用层：用例服务 (*UseCase)、入站命令/查询对象、出站端口接口 (port.out.*)
 ├── infrastructure  # 基础设施层：MyBatis-Plus Mapper 接口、持久化行对象 (*Row)、仓储适配器 (Jdbc*Repository)、MQ/Redis/RustFS(S3) 适配器、Spring @Configuration
@@ -42,7 +42,7 @@ com.enterprise.iam.<service>
 - **`application` 层**：仅依赖 `domain` 与自身定义的出站端口（`port.out.*`），严禁直接依赖 `infrastructure` 实现类、MyBatis Mapper 或 Spring MVC 注解。
 - **`interfaces` 层**：调用 `application` 层的 `*UseCase`，严禁跨越应用层直接调用 `infrastructure` 仓储或 Mapper。
 
-分层约束由 `iam-test-support` 中的 [`LayeredArchitectureRules`](file:///d:/release/enterprise-iam/backend/iam-test-support/src/main/java/com/enterprise/iam/testsupport/architecture/LayeredArchitectureRules.java) 在各服务的 `LayeredArchitectureTest` 中强制校验，违规将导致构建失败。
+分层约束由 `iam-test-support` 中的 [`LayeredArchitectureRules`](file:///d:/release/iam/backend/iam-test-support/src/main/java/cc/ivera/iam/testsupport/architecture/LayeredArchitectureRules.java) 在各服务的 `LayeredArchitectureTest` 中强制校验，违规将导致构建失败。
 
 ### 2.2 命名约定
 
@@ -83,7 +83,7 @@ JSON 响应中的所有 64 位业务 ID（`userId`、`tenantId`、`roleId`、`sh
 
 ### 4.3 前端安全定位
 
-前端（[`frontend/iam-admin-ui`](file:///d:/release/enterprise-iam/frontend/iam-admin-ui/package.json)）仅作为用户体验层，严禁在前端硬编码 `role === 'ADMIN'` 等角色字面量判断或权限字符串。页面导航、按钮可见性与表格列定义统一通过 [`useServerMetadata.ts`](file:///d:/release/enterprise-iam/frontend/iam-admin-ui/src/hooks/useServerMetadata.ts) 从服务端 `/admin/v1/navigation/*` 元数据端点获取并支持离线平滑降级。
+前端（[`frontend/iam-admin-ui`](file:///d:/release/iam/frontend/iam-admin-ui/package.json)）仅作为用户体验层，严禁在前端硬编码 `role === 'ADMIN'` 等角色字面量判断或权限字符串。页面导航、按钮可见性与表格列定义统一通过 [`useServerMetadata.ts`](file:///d:/release/iam/frontend/iam-admin-ui/src/hooks/useServerMetadata.ts) 从服务端 `/admin/v1/navigation/*` 元数据端点获取并支持离线平滑降级。
 
 ---
 

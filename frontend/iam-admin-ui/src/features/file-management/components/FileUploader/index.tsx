@@ -39,6 +39,20 @@ export default function FileUploader({ open, onClose, onUploaded }: FileUploader
     if (open && completedSignature) onUploaded?.()
   }, [open, completedSignature, onUploaded])
 
+  // 当队列任务被取消或清理时同步释放去重键，允许重新上传同名文件（DEF-099）
+  useEffect(() => {
+    const activeKeys = new Set(
+      tasks
+        .filter((t) => t.status !== 'canceled')
+        .map((t) => `${t.file.name}-${t.file.size}-${t.file.lastModified}`),
+    )
+    for (const key of enqueuedKeys.current) {
+      if (!activeKeys.has(key)) {
+        enqueuedKeys.current.delete(key)
+      }
+    }
+  }, [tasks])
+
   const handleUploadChange: NonNullable<UploadProps['onChange']> = (info) => {
     setFileList(info.fileList)
     const values = form.getFieldsValue()
@@ -72,12 +86,14 @@ export default function FileUploader({ open, onClose, onUploaded }: FileUploader
       footer={[<Button key="close" onClick={onClose}>关闭</Button>]}
     >
       <div className="space-y-4">
-        <Alert
-          type="info"
-          showIcon
-          message="开发环境提示"
-          description="存储网关未接入时分片直传会失败并标记为「失败」；可点击「开发模拟完成」，用合成 etag 走通合并与安全扫描流程。"
-        />
+        {import.meta.env.DEV && (
+          <Alert
+            type="info"
+            showIcon
+            message="开发环境提示"
+            description="存储网关未接入时分片直传会失败并标记为「失败」；可点击「开发模拟完成」，用合成 etag 走通合并与安全扫描流程。"
+          />
+        )}
         <Form<UploaderFormValues>
           form={form}
           layout="inline"

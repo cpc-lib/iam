@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.authorization.infrastructure.persistence.mapper.AuthorizationArtifactMapper">
+<mapper namespace="cc.ivera.iam.authorization.infrastructure.persistence.mapper.AuthorizationArtifactMapper">
 
     <sql id="artifactColumns">
         ref, tenant_id, subject_id, resource_id, operation_id,
@@ -12,10 +12,13 @@
             (<include refid="artifactColumns" />)
         VALUES (#{ref}, #{tenantId}, #{subjectId}, #{resourceId}, #{operationId},
             #{permissionVersion}, #{decisionId}, #{payloadJson}, #{expiresAt})
+        ON DUPLICATE KEY UPDATE
+            payload_json = #{payloadJson},
+            expires_at = #{expiresAt}
     </insert>
 
     <select id="selectActiveDataPredicateArtifact"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.ArtifactRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ArtifactRow">
         SELECT <include refid="artifactColumns" />
         FROM iam_data_predicate_artifact
         WHERE ref = #{ref} AND expires_at &gt; #{now}
@@ -26,10 +29,13 @@
             (<include refid="artifactColumns" />)
         VALUES (#{ref}, #{tenantId}, #{subjectId}, #{resourceId}, #{operationId},
             #{permissionVersion}, #{decisionId}, #{payloadJson}, #{expiresAt})
+        ON DUPLICATE KEY UPDATE
+            payload_json = #{payloadJson},
+            expires_at = #{expiresAt}
     </insert>
 
     <select id="selectActiveFieldReadPlanArtifact"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.ArtifactRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ArtifactRow">
         SELECT <include refid="artifactColumns" />
         FROM iam_field_read_plan_artifact
         WHERE ref = #{ref} AND expires_at &gt; #{now}
@@ -40,12 +46,33 @@
             (<include refid="artifactColumns" />)
         VALUES (#{ref}, #{tenantId}, #{subjectId}, #{resourceId}, #{operationId},
             #{permissionVersion}, #{decisionId}, #{payloadJson}, #{expiresAt})
+        ON DUPLICATE KEY UPDATE
+            payload_json = #{payloadJson},
+            expires_at = #{expiresAt}
     </insert>
 
     <select id="selectActiveFieldWritePlanArtifact"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.ArtifactRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ArtifactRow">
         SELECT <include refid="artifactColumns" />
         FROM iam_field_write_plan_artifact
         WHERE ref = #{ref} AND expires_at &gt; #{now}
     </select>
+
+    <delete id="deleteExpiredDataPredicateArtifacts">
+        DELETE FROM iam_data_predicate_artifact
+        WHERE expires_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
+
+    <delete id="deleteExpiredFieldReadPlanArtifacts">
+        DELETE FROM iam_field_read_plan_artifact
+        WHERE expires_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
+
+    <delete id="deleteExpiredFieldWritePlanArtifacts">
+        DELETE FROM iam_field_write_plan_artifact
+        WHERE expires_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
 </mapper>

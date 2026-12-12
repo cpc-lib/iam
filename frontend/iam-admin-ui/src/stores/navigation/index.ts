@@ -16,32 +16,48 @@ interface NavigationState {
   reset: () => void
 }
 
+const SAFE_ROUTE_PATH_PATTERN = /^\/[A-Za-z0-9/_-]*$/
+
+let navEpoch = 0
+
+export function isSafeRoutePath(path: unknown): path is string {
+  return typeof path === 'string' && SAFE_ROUTE_PATH_PATTERN.test(path)
+}
+
 export const useNavigationStore = create<NavigationState>()((set, get) => ({
   schema: [],
   status: 'idle',
-  reset: () => set({ schema: [], status: 'idle' }),
+  reset: () => {
+    navEpoch += 1
+    set({ schema: [], status: 'idle' })
+  },
   load: async (force = false) => {
     const { status } = get()
     if (!force && (status === 'loading' || status === 'ready')) return
+    const capturedEpoch = navEpoch
     set({ status: 'loading' })
     try {
       const schema = await fetchNavigationSchema()
+      if (capturedEpoch !== navEpoch) return
       set({ schema, status: 'ready' })
     } catch {
+      if (capturedEpoch !== navEpoch) return
       set({ status: 'error' })
     }
   },
 }))
 
-/** 展平导航树（用于面包屑与 activeKey 匹配） */
+/** 展平导航树（仅保留合法站内路径，防止空目录 path 缺失或非法协议导致异常，DEF-127） */
 export function flattenNavItems(schema: NavSchema): MenuListItem[] {
   const result: MenuListItem[] = []
   for (const node of schema) {
-    if ('items' in node) {
+    if ('items' in node && Array.isArray(node.items)) {
       for (const item of node.items) {
-        result.push({ ...item, groupTitle: node.title })
+        if (isSafeRoutePath(item.path)) {
+          result.push({ ...item, groupTitle: node.title })
+        }
       }
-    } else {
+    } else if (!('items' in node) && isSafeRoutePath(node.path)) {
       result.push({ ...node })
     }
   }

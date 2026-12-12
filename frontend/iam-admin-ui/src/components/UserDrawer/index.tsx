@@ -117,9 +117,9 @@ export function UserDrawer({
   useEffect(() => {
     if (open && currentMode === 'create') {
       createForm.resetFields()
-      if (isSuperAdmin) {
+      if (isSuperAdmin && tenantId) {
         createForm.setFieldsValue({
-          formTenantId: tenantId || '10001',
+          formTenantId: tenantId,
           identityType: 'USERNAME',
         })
       } else {
@@ -158,14 +158,24 @@ export function UserDrawer({
   useEffect(() => {
     const targetUserId = currentUser?.userId || user?.userId || userId
     const targetTenantId = currentUser?.tenantId || user?.tenantId || tenantId
+    let cancelled = false
     if (open && currentMode === 'detail' && targetUserId && targetTenantId) {
       setRolesLoading(true)
       getUserRoles(targetUserId, targetTenantId)
-        .then((roles) => setUserRoles(roles))
-        .catch(() => setUserRoles([]))
-        .finally(() => setRolesLoading(false))
+        .then((roles) => {
+          if (!cancelled) setUserRoles(roles)
+        })
+        .catch(() => {
+          if (!cancelled) setUserRoles([])
+        })
+        .finally(() => {
+          if (!cancelled) setRolesLoading(false)
+        })
     } else if (!open) {
       setUserRoles([])
+    }
+    return () => {
+      cancelled = true
     }
   }, [open, currentMode, currentUser?.userId, currentUser?.tenantId, user?.userId, user?.tenantId, userId, tenantId])
 
@@ -185,10 +195,14 @@ export function UserDrawer({
     try {
       const values = await createForm.validateFields()
       const targetTenant = isSuperAdmin
-        ? (values.formTenantId || tenantId || '10001')
-        : (tenantId || '10001')
-      if (isSuperAdmin && String(targetTenant) !== '10001') {
-        message.warning('超级系统管理员不能在业务租户下创建或修改用户数据，只能查看')
+        ? (values.formTenantId || tenantId || '')
+        : (tenantId || '')
+      if (!targetTenant) {
+        message.warning('缺少有效租户上下文，请重新登录后再试')
+        return
+      }
+      if (isSuperAdmin && tenantId && String(targetTenant) !== String(tenantId)) {
+        message.warning('跨租户用户创建受安全策略保护，请在当前管理租户下操作')
         return
       }
       setSubmitting(true)
@@ -203,6 +217,7 @@ export function UserDrawer({
       onSuccess?.()
       onClose()
     } catch (err) {
+      if (err && typeof err === 'object' && 'errorFields' in err) return
       message.error(resolveErrorMessage(err))
     } finally {
       setSubmitting(false)
@@ -212,31 +227,31 @@ export function UserDrawer({
   // 处理编辑保存提交
   const handleEditSubmit = async () => {
     if (!currentUser) return
-    const isTargetAdmin = currentUser.isTenantAdmin ?? (
-      currentUser.userId === '200001' ||
-      currentUser.username === 'tenant_admin' ||
-      currentUser.username.endsWith('_admin')
-    )
-    if (isSuperAdmin && String(currentUser.tenantId ?? '') !== '10001' && !isTargetAdmin) {
-      message.warning('超级系统管理员只能管理租户管理员，不能修改租户下的其他普通用户数据')
+    const isTargetAdmin = currentUser.isTenantAdmin === true
+    if (isSuperAdmin && tenantId && String(currentUser.tenantId ?? '') !== String(tenantId) && !isTargetAdmin) {
+      message.warning('平台管理员仅可管理跨租户管理员，不能修改其他租户普通用户数据')
       return
     }
     try {
       const values = await editForm.validateFields()
       setSubmitting(true)
-      const targetTenant = currentUser.tenantId || tenantId || '10001'
+      const targetTenant = currentUser.tenantId || tenantId || ''
+      const trimmedName = values.realName?.trim() || currentUser.username
       const req: UpdateUserRequest = {
+        displayName: trimmedName,
         realName: values.realName?.trim() || undefined,
         email: values.email?.trim() || undefined,
         phone: values.phone?.trim() || undefined,
+        version: currentUser.version ?? 0,
       }
-      await updateUser(currentUser.userId, targetTenant, req)
+      const res = await updateUser(currentUser.userId, targetTenant, req)
       message.success('用户资料更新成功')
       const updatedUser: UserDetail = {
         ...currentUser,
         realName: req.realName ?? null,
         email: req.email ?? null,
         phone: req.phone ?? null,
+        version: res.version ?? (currentUser.version ?? 0) + 1,
         updatedAt: new Date().toISOString(),
       }
       setCurrentUser(updatedUser)
@@ -247,22 +262,15 @@ export function UserDrawer({
         setCurrentMode('detail')
       }
     } catch (err) {
+      if (err && typeof err === 'object' && 'errorFields' in err) return
       message.error(resolveErrorMessage(err))
     } finally {
       setSubmitting(false)
     }
   }
 
-  const isSuper =
-    currentUser?.userId === '100001' ||
-    currentUser?.username === 'superadmin' ||
-    currentUser?.tenantId === '10001'
-
-  const isTenantAdmin =
-    !isSuper &&
-    (currentUser?.username === 'tenant_admin' ||
-      currentUser?.userId === '200001' ||
-      currentUser?.username?.endsWith('_admin'))
+  const isTenantAdmin = currentUser?.isTenantAdmin === true
+  const isCurrentTenantMember = Boolean(tenantId && currentUser?.tenantId === tenantId)
 
   const drawerTitle = (
     <div className="flex items-center gap-2">
@@ -398,8 +406,8 @@ export function UserDrawer({
                     placeholder="请选择所属租户"
                     options={tenantList.map((t) => ({
                       value: t.id,
-                      label: `${t.tenantName} (${t.id})${t.id !== '10001' ? ' [业务租户-超管只读]' : ''}`,
-                      disabled: t.id !== '10001',
+                      label: `${t.tenantName} (${t.id})${tenantId && t.id !== tenantId ? ' [跨租户只读]' : ''}`,
+                      disabled: Boolean(tenantId && t.id !== tenantId),
                     }))}
                   />
                 </Form.Item>
@@ -426,8 +434,22 @@ export function UserDrawer({
               >
                 <Input placeholder="与凭据类型对应，如用户名/邮箱/手机号" maxLength={128} />
               </Form.Item>
-              <Form.Item name="initialPassword" label="初始密码（可选）">
-                <Input.Password placeholder="留空则由系统生成临时初始密码" />
+              <Form.Item
+                name="initialPassword"
+                label="初始密码（可选）"
+                rules={[
+                  {
+                    validator: (_, value?: string) => {
+                      if (!value) return Promise.resolve()
+                      if (value.length < 15 || value.length > 128) {
+                        return Promise.reject(new Error('自定义初始密码长度需在 15-128 位之间'))
+                      }
+                      return Promise.resolve()
+                    },
+                  },
+                ]}
+              >
+                <Input.Password placeholder="留空则由系统生成临时初始密码（填写时至少 15 位）" maxLength={128} />
               </Form.Item>
             </Form>
           </div>
@@ -458,12 +480,10 @@ export function UserDrawer({
                         ) : (
                           <Tag color="blue">{currentUser.status || '正常'}</Tag>
                         )}
-                        {isSuper ? (
-                          <Tag color="gold">系统超管</Tag>
-                        ) : isTenantAdmin ? (
+                        {isTenantAdmin ? (
                           <Tag color="geekblue">租户管理员</Tag>
                         ) : (
-                          <Tag color="default">企业普通成员</Tag>
+                          <Tag color="default">企业成员</Tag>
                         )}
                       </div>
                       <p className="mt-1 mb-0 text-xs text-slate-500 font-mono">
@@ -496,7 +516,7 @@ export function UserDrawer({
                     )}
                   </Descriptions.Item>
                   <Descriptions.Item label="所属租户">
-                    <Tag color={currentUser.tenantId === '10001' ? 'gold' : 'geekblue'}>
+                    <Tag color={isCurrentTenantMember ? 'gold' : 'geekblue'}>
                       租户 {currentUser.tenantId}
                     </Tag>
                   </Descriptions.Item>

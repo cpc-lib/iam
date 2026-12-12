@@ -56,13 +56,13 @@ function newRequestId(): string {
 // 请求拦截：附加 Authorization / X-Tenant-Id / X-User-Id / X-Request-Id / X-Trace-Id / W3C traceparent
 http.interceptors.request.use((config) => {
   const { accessToken, user } = useAuthStore.getState()
-  if (accessToken) {
+  if (accessToken && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${accessToken}`
   }
-  if (user?.tenantId) {
+  if (user?.tenantId && !config.headers['X-Tenant-Id']) {
     config.headers['X-Tenant-Id'] = user.tenantId
   }
-  if (user?.userId) {
+  if (user?.userId && !config.headers['X-User-Id']) {
     config.headers['X-User-Id'] = user.userId
   }
   const traceId = randomHex(16)
@@ -84,7 +84,7 @@ http.interceptors.request.use((config) => {
   return config
 })
 
-// 响应拦截：解包统一 envelope { success, code, data, traceId }
+// 响应拦截：解包统一 envelope { success, code, message?, data?, traceId }（null 成员由后端省略）
 http.interceptors.response.use(
   (response) => {
     const body = response.data as ApiResponse<unknown> | undefined
@@ -92,7 +92,7 @@ http.interceptors.response.use(
       if (!body.success) {
         throw ApiError.fromEnvelope(body, response.status)
       }
-      response.data = body.data
+      response.data = body.data ?? null
     }
     return response
   },
@@ -113,33 +113,62 @@ http.interceptors.response.use(
     if (canRetry && config) {
       config._retry = true
       try {
-        const accessToken = await refreshAccessToken()
-        useAuthStore.getState().setAccessToken(accessToken)
-        config.headers.Authorization = `Bearer ${accessToken}`
+        // DEF-127: If another concurrent request already rotated accessToken, retry directly with the newer token
+        // instead of issuing a redundant refresh that exhausts Gateway rate limits.
+        const currentToken = useAuthStore.getState().accessToken
+        const sentAuth =
+          typeof config.headers?.Authorization === 'string' ? config.headers.Authorization : undefined
+        if (currentToken && sentAuth && sentAuth !== `Bearer ${currentToken}`) {
+          config.headers.Authorization = `Bearer ${currentToken}`
+          return http.request(config)
+        }
+        const refreshed = await refreshAccessToken()
+        useAuthStore.getState().setAccessToken(refreshed.accessToken, refreshed.sessionId)
+        config.headers.Authorization = `Bearer ${refreshed.accessToken}`
         return http.request(config)
       } catch {
         // 刷新失败：清空本地会话并回到登录页
         handleSessionExpired()
       }
+    } else if (
+      status === 401 &&
+      config?._retry &&
+      typeof body?.code === 'string' &&
+      body.code.startsWith('IAM_AUTH')
+    ) {
+      handleSessionExpired()
     }
     throw ApiError.fromAxiosError(error)
   },
 )
 
-let refreshPromise: Promise<string> | null = null
+export interface SilentRefreshPayload {
+  accessToken: string
+  tokenType?: 'Bearer'
+  expiresIn?: number
+  sessionId?: string
+}
 
-/** 静默刷新（HttpOnly refresh cookie），并发 401 共享同一次刷新 */
-function refreshAccessToken(): Promise<string> {
+let refreshPromise: Promise<SilentRefreshPayload> | null = null
+
+/** 静默刷新（HttpOnly refresh cookie），全应用共享单飞 Promise 并强制 15s 超时（DEF-127） */
+export function refreshAccessToken(): Promise<SilentRefreshPayload> {
   refreshPromise ??= axios
-    .post<ApiResponse<{ accessToken: string }>>(AUTH_REFRESH_URL, undefined, {
+    .post<ApiResponse<SilentRefreshPayload>>(AUTH_REFRESH_URL, undefined, {
       withCredentials: true,
+      timeout: 15_000,
     })
     .then((res) => {
       const body = res.data
       if (!body?.success || !body.data?.accessToken) {
         throw new ApiError(body?.code ?? 'IAM_AUTH_REFRESH_FAILED', '会话刷新失败，请重新登录')
       }
-      return body.data.accessToken
+      return {
+        accessToken: body.data.accessToken,
+        tokenType: body.data.tokenType,
+        expiresIn: body.data.expiresIn,
+        sessionId: body.data.sessionId,
+      }
     })
     .finally(() => {
       refreshPromise = null

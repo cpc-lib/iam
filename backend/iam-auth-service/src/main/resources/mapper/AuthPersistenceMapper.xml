@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper">
+<mapper namespace="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper">
 
     <select id="findCredential"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$CredentialRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$CredentialRow">
         SELECT c.tenant_id, c.user_id, c.password_phc, c.status, s.lock_until
         FROM iam_password_credential c
         LEFT JOIN iam_user_security_state s ON s.tenant_id = c.tenant_id AND s.user_id = c.user_id
@@ -16,7 +16,7 @@
     </select>
 
     <select id="findLoginIdentity"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$LoginIdentityRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$LoginIdentityRow">
         SELECT t.id AS tenant_id, u.id AS user_id, u.status AS user_status
         FROM iam_tenant t
         JOIN iam_user u ON u.tenant_id = t.id
@@ -32,13 +32,116 @@
     </select>
 
     <update id="revokeSession">
-        UPDATE iam_login_session SET status = 'REVOKED', updated_at = #{now}
+        UPDATE iam_login_session
+        SET status = 'REVOKED',
+            session_version = session_version + 1,
+            revoked_at = #{now},
+            revoke_reason = 'USER_LOGOUT',
+            updated_at = #{now}
         WHERE tenant_id = #{tenantId} AND session_id = #{sessionId} AND status = 'ACTIVE'
     </update>
 
     <update id="revokeSessionRefreshTokens">
-        UPDATE iam_refresh_token SET status = 'REVOKED', updated_at = #{now}
-        WHERE tenant_id = #{tenantId} AND session_id = #{sessionId} AND status = 'ACTIVE'
+        UPDATE iam_refresh_token
+        SET status = 'REVOKED',
+            revoked_at = #{now},
+            revoke_reason = 'USER_LOGOUT',
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND session_id = #{sessionId} AND status IN ('ACTIVE', 'ROTATED')
+    </update>
+
+    <select id="findActiveSessionForRevoke"
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$RevocableSessionRow">
+        SELECT s.session_id,
+               s.user_id,
+               s.idle_expire_at,
+               s.absolute_expire_at,
+               s.session_version,
+               COALESCE(st.token_version, 1) AS token_version
+        FROM iam_login_session s
+        LEFT JOIN iam_user_security_state st
+               ON st.tenant_id = s.tenant_id AND st.user_id = s.user_id
+        WHERE s.tenant_id = #{tenantId}
+          AND s.session_id = #{sessionId}
+          AND s.status = 'ACTIVE'
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <select id="findActiveUserSessionsForRevoke"
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$RevocableSessionRow">
+        SELECT s.session_id,
+               s.user_id,
+               s.idle_expire_at,
+               s.absolute_expire_at,
+               s.session_version,
+               COALESCE(st.token_version, 1) AS token_version
+        FROM iam_login_session s
+        LEFT JOIN iam_user_security_state st
+               ON st.tenant_id = s.tenant_id AND st.user_id = s.user_id
+        WHERE s.tenant_id = #{tenantId}
+          AND s.user_id = #{userId}
+          AND s.status = 'ACTIVE'
+        ORDER BY s.session_id ASC
+        FOR UPDATE
+    </select>
+
+    <select id="findActiveTenantSessionsForRevoke"
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$RevocableSessionRow">
+        SELECT s.session_id,
+               s.user_id,
+               s.idle_expire_at,
+               s.absolute_expire_at,
+               s.session_version,
+               COALESCE(st.token_version, 1) AS token_version
+        FROM iam_login_session s
+        LEFT JOIN iam_user_security_state st
+               ON st.tenant_id = s.tenant_id AND st.user_id = s.user_id
+        WHERE s.tenant_id = #{tenantId}
+          AND s.status = 'ACTIVE'
+        ORDER BY s.session_id ASC
+        LIMIT #{limit}
+        FOR UPDATE
+    </select>
+
+    <update id="revokeSessionsByIdsWithReason">
+        UPDATE iam_login_session
+        SET status = 'REVOKED',
+            session_version = session_version + 1,
+            revoked_at = #{now},
+            revoke_reason = #{reason},
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND status = 'ACTIVE'
+          AND session_id IN
+          <foreach collection="sessionIds" item="sid" open="(" separator="," close=")">
+              #{sid}
+          </foreach>
+    </update>
+
+    <update id="revokeSessionRefreshTokensByIdsWithReason">
+        UPDATE iam_refresh_token
+        SET status = 'REVOKED',
+            revoked_at = #{now},
+            revoke_reason = #{reason},
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND status IN ('ACTIVE', 'ROTATED')
+          AND session_id IN
+          <foreach collection="sessionIds" item="sid" open="(" separator="," close=")">
+              #{sid}
+          </foreach>
+    </update>
+
+    <update id="syncSecurityStatePasswordVersionToCredential">
+        UPDATE iam_user_security_state s
+        JOIN iam_password_credential c
+          ON c.tenant_id = s.tenant_id AND c.user_id = s.user_id
+        SET s.password_version = c.password_version,
+            s.updated_at = #{now}
+        WHERE s.tenant_id = #{tenantId}
+          AND s.user_id = #{userId}
+          AND s.password_version &lt;&gt; c.password_version
     </update>
 
     <select id="lockTokenVersion" resultType="long">
@@ -49,7 +152,7 @@
     </select>
 
     <select id="findSecurityStateForUpdate"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$LockedSecurityStateRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$LockedSecurityStateRow">
         SELECT token_version, password_version
         FROM iam_user_security_state
         WHERE tenant_id = #{tenantId} AND user_id = #{userId}
@@ -57,7 +160,7 @@
     </select>
 
     <select id="findCredentialForUpdate"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$LockedCredentialRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$LockedCredentialRow">
         SELECT password_phc, password_version, status
         FROM iam_password_credential
         WHERE tenant_id = #{tenantId} AND user_id = #{userId}
@@ -65,7 +168,7 @@
     </select>
 
     <select id="findActiveSessionsForPasswordChange"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$PasswordChangeSessionRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$PasswordChangeSessionRow">
         SELECT session_id, idle_expire_at, absolute_expire_at, session_version
         FROM iam_login_session
         WHERE tenant_id = #{tenantId} AND user_id = #{userId} AND status = 'ACTIVE'
@@ -107,14 +210,14 @@
     </insert>
 
     <select id="findRefreshTokenByHash"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$StoredRefreshTokenRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$StoredRefreshTokenRow">
         SELECT id, tenant_id, user_id, session_id, token_family_id, status, expire_at
         FROM iam_refresh_token
         WHERE token_hash = #{tokenHash}
     </select>
 
     <select id="findRefreshTokenByHashForUpdate"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$StoredRefreshTokenRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$StoredRefreshTokenRow">
         SELECT id, tenant_id, user_id, session_id, token_family_id, status, expire_at
         FROM iam_refresh_token
         WHERE token_hash = #{tokenHash}
@@ -122,7 +225,7 @@
     </select>
 
     <select id="findLoginDeliveryForUpdate"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$StoredLoginDeliveryRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$StoredLoginDeliveryRow">
         SELECT tenant_id, user_id, session_id, request_id, delivery_status, confirm_before
         FROM iam_login_delivery
         WHERE tenant_id = #{tenantId} AND session_id = #{sessionId}
@@ -138,7 +241,7 @@
     </update>
 
     <select id="findNextExpiredLoginDeliveryForUpdate"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$StoredLoginDeliveryRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$StoredLoginDeliveryRow">
         SELECT tenant_id, user_id, session_id, request_id, delivery_status, confirm_before
         FROM iam_login_delivery
         WHERE delivery_status = 'PENDING' AND confirm_before &lt;= #{now}
@@ -174,7 +277,7 @@
     </update>
 
     <select id="findSessionForUpdate"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$StoredSessionRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$StoredSessionRow">
         SELECT user_id, status, idle_expire_at, absolute_expire_at, session_version
         FROM iam_login_session
         WHERE tenant_id = #{tenantId} AND session_id = #{sessionId}
@@ -277,7 +380,7 @@
     </insert>
 
     <select id="findPendingWebAuthnChallenge"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$WebAuthnChallengeRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$WebAuthnChallengeRow">
         SELECT challenge_id, tenant_id, user_id, username, ceremony_type,
                challenge_b64, rp_id, status, expires_at, created_at
         FROM iam_webauthn_challenge
@@ -306,7 +409,7 @@
     </insert>
 
     <select id="findWebAuthnCredentialByTenantAndCredentialId"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$WebAuthnCredentialRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$WebAuthnCredentialRow">
         SELECT id, tenant_id, user_id, credential_id, public_key_cose,
                sign_count, aaguid, transports, device_name, status,
                created_at, last_used_at
@@ -316,7 +419,7 @@
     </select>
 
     <select id="findWebAuthnCredentialsByUser"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$WebAuthnCredentialRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$WebAuthnCredentialRow">
         SELECT id, tenant_id, user_id, credential_id, public_key_cose,
                sign_count, aaguid, transports, device_name, status,
                created_at, last_used_at
@@ -328,7 +431,10 @@
     <update id="updateWebAuthnCredentialSignCount">
         UPDATE iam_webauthn_credential
         SET sign_count = #{signCount}, last_used_at = #{lastUsedAt}
-        WHERE tenant_id = #{tenantId} AND id = #{id} AND status = 'ACTIVE'
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+          AND status = 'ACTIVE'
+          AND (sign_count = 0 OR sign_count &lt; #{signCount})
     </update>
 
     <update id="revokeWebAuthnCredential">
@@ -338,7 +444,7 @@
     </update>
 
     <select id="selectSessionsPage"
-            resultType="com.enterprise.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$ActiveSessionRow">
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper$ActiveSessionRow">
         SELECT
             id,
             tenant_id,
@@ -507,4 +613,38 @@
             updated_at = #{now}
         WHERE tenant_id = #{tenantId} AND user_id = #{userId}
     </update>
+
+    <delete id="deleteExpiredWebAuthnChallenges">
+        DELETE FROM iam_webauthn_challenge
+        WHERE expires_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
+
+    <delete id="deleteExpiredRefreshTokensBefore">
+        DELETE FROM iam_refresh_token
+        WHERE status IN ('ROTATED', 'REVOKED', 'REUSED', 'EXPIRED', 'ACTIVE')
+          AND expire_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
+
+    <delete id="deleteExpiredLoginSessionsBefore">
+        DELETE FROM iam_login_session
+        WHERE status IN ('REVOKED', 'EXPIRED')
+          AND updated_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
+
+    <delete id="deleteExpiredActiveLoginSessionsBefore">
+        DELETE FROM iam_login_session
+        WHERE status = 'ACTIVE'
+          AND absolute_expire_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
+
+    <delete id="deleteTerminalLoginDeliveriesBefore">
+        DELETE FROM iam_login_delivery
+        WHERE delivery_status IN ('CONFIRMED', 'RECONCILED')
+          AND updated_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
 </mapper>

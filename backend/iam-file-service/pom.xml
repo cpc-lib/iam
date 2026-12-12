@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>com.enterprise.iam</groupId>
+        <groupId>cc.ivera.iam</groupId>
         <artifactId>backend</artifactId>
         <version>1.10.1-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
@@ -22,12 +22,21 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.enterprise.iam</groupId>
+            <groupId>cc.ivera.iam</groupId>
             <artifactId>iam-common-observability</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.enterprise.iam</groupId>
+            <groupId>cc.ivera.iam</groupId>
+            <artifactId>iam-common-lock</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>cc.ivera.iam</groupId>
             <artifactId>iam-common-mybatis</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -45,22 +54,22 @@
             <scope>runtime</scope>
         </dependency>
         <dependency>
-            <groupId>com.enterprise.iam</groupId>
+            <groupId>cc.ivera.iam</groupId>
             <artifactId>iam-common-core</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.enterprise.iam</groupId>
+            <groupId>cc.ivera.iam</groupId>
             <artifactId>iam-common-web</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.enterprise.iam</groupId>
+            <groupId>cc.ivera.iam</groupId>
             <artifactId>iam-idempotent-spring-boot-starter</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.enterprise.iam</groupId>
+            <groupId>cc.ivera.iam</groupId>
             <artifactId>iam-security-spring-boot-starter</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -78,7 +87,7 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>com.enterprise.iam</groupId>
+            <groupId>cc.ivera.iam</groupId>
             <artifactId>iam-test-support</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>

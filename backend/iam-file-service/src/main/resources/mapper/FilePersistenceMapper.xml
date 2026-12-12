@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper">
+<mapper namespace="cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper">
 
     <insert id="insertFileObject">
         INSERT INTO iam_file_object (id, sha256, file_size, bucket_name, object_key, storage_version,
@@ -9,11 +9,19 @@
             #{storageTier}, #{status}, #{referenceCount}, #{now}, #{now})
     </insert>
 
-    <select id="findFileObjectById" resultType="com.enterprise.iam.file.application.model.FileObject">
+    <select id="findFileObjectById" resultType="cc.ivera.iam.file.application.model.FileObject">
         SELECT id, LOWER(HEX(sha256)) AS sha256Hex, file_size, bucket_name, object_key,
             storage_version, storage_tier, status, reference_count
         FROM iam_file_object
         WHERE id = #{objectId}
+    </select>
+
+    <select id="findFileObjectBySha256AndSize" resultType="cc.ivera.iam.file.application.model.FileObject">
+        SELECT id, LOWER(HEX(sha256)) AS sha256Hex, file_size, bucket_name, object_key,
+            storage_version, storage_tier, status, reference_count
+        FROM iam_file_object
+        WHERE sha256 = UNHEX(#{sha256Hex}) AND file_size = #{fileSize} AND status = 'ACTIVE'
+        LIMIT 1
     </select>
 
     <update id="incrementFileObjectReferenceCount">
@@ -29,7 +37,7 @@
         WHERE id = #{objectId}
     </update>
 
-    <select id="findPurgeCandidates" resultType="com.enterprise.iam.file.application.model.PurgeCandidate">
+    <select id="findPurgeCandidates" resultType="cc.ivera.iam.file.application.model.PurgeCandidate">
         SELECT f.tenant_id, f.id AS fileId, f.object_id, o.bucket_name, o.object_key, f.version
         FROM iam_file f
         JOIN iam_file_object o ON o.id = f.object_id
@@ -47,6 +55,14 @@
         FROM iam_file_reference
         WHERE tenant_id = #{tenantId} AND file_id = #{fileId}
           AND status = 'ACTIVE' AND active_slot = 1
+    </select>
+
+    <select id="countOtherNonPurgedFilesForObject" resultType="int">
+        SELECT COUNT(*)
+        FROM iam_file
+        WHERE object_id = #{objectId}
+          AND id &lt;&gt; #{excludingFileId}
+          AND status &lt;&gt; 'PURGED'
     </select>
 
     <update id="markFilePurging">
@@ -95,7 +111,7 @@
             #{now}, #{now})
     </insert>
 
-    <select id="findFileReferenceById" resultType="com.enterprise.iam.file.application.model.FileReferenceRow">
+    <select id="findFileReferenceById" resultType="cc.ivera.iam.file.application.model.FileReferenceRow">
         SELECT id, tenant_id, file_id, resource_id, resource_instance_key, reference_type,
             field_id, sort_order, status, active_slot, version
         FROM iam_file_reference
@@ -112,7 +128,7 @@
             #{file.legalHold}, #{file.deleteMarker}, #{file.version}, #{now}, #{now})
     </insert>
 
-    <select id="findFileById" resultType="com.enterprise.iam.file.application.model.FileAggregate">
+    <select id="findFileById" resultType="cc.ivera.iam.file.application.model.FileAggregate">
         SELECT id, tenant_id, object_id, file_name, declared_content_type, file_size,
             LOWER(HEX(sha256)) AS sha256Hex, owner_user_id, status, scan_status,
             legal_hold, delete_marker, version
@@ -120,7 +136,7 @@
         WHERE tenant_id = #{tenantId} AND id = #{fileId}
     </select>
 
-    <select id="findFilesByTenant" resultType="com.enterprise.iam.file.application.model.FileAggregate">
+    <select id="findFilesByTenant" resultType="cc.ivera.iam.file.application.model.FileAggregate">
         SELECT id, tenant_id, object_id, file_name, declared_content_type, file_size,
             LOWER(HEX(sha256)) AS sha256Hex, owner_user_id, status, scan_status,
             legal_hold, delete_marker, version
@@ -133,7 +149,10 @@
     <update id="deleteFileLogical">
         UPDATE iam_file
         SET status = 'DELETED', delete_marker = #{deleteMarker}, version = version + 1, updated_at = #{now}
-        WHERE tenant_id = #{tenantId} AND id = #{fileId} AND version = #{expectedVersion}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{fileId}
+          AND version = #{expectedVersion}
+          AND status NOT IN ('DELETED','PURGING','PURGED')
     </update>
 
     <select id="findPendingScanIds" resultType="long">
@@ -169,7 +188,7 @@
     </sql>
 
     <select id="findRetryCandidates"
-            resultType="com.enterprise.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper$RetryCandidateRow">
+            resultType="cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper$RetryCandidateRow">
         SELECT f.id AS fileId, f.tenant_id, f.file_name, f.declared_content_type, f.file_size,
             LOWER(HEX(f.sha256)) AS sha256Hex, f.version, r.scan_attempt AS lastAttempt,
             r.completed_at AS lastCompletedAt
@@ -184,7 +203,7 @@
         AND r.scan_attempt >= #{maxAttempts}
     </select>
 
-    <select id="findClaimedScan" resultType="com.enterprise.iam.file.application.model.ClaimedScan">
+    <select id="findClaimedScan" resultType="cc.ivera.iam.file.application.model.ClaimedScan">
         SELECT tenant_id, id AS fileId, #{attempt} AS attempt, file_name, declared_content_type,
             file_size, LOWER(HEX(sha256)) AS sha256Hex, version
         FROM iam_file
@@ -228,7 +247,7 @@
             version = version + 1, updated_at = VALUES(updated_at)
     </insert>
 
-    <select id="findUploadParts" resultType="com.enterprise.iam.file.application.model.FileUploadPartRow">
+    <select id="findUploadParts" resultType="cc.ivera.iam.file.application.model.FileUploadPartRow">
         SELECT id, tenant_id, upload_session_id, part_number, part_size,
             LOWER(HEX(part_sha256)) AS partSha256Hex, storage_etag, status, uploaded_at, version
         FROM iam_file_upload_part
@@ -236,7 +255,7 @@
         ORDER BY part_number
     </select>
 
-    <select id="findUploadPart" resultType="com.enterprise.iam.file.application.model.FileUploadPartRow">
+    <select id="findUploadPart" resultType="cc.ivera.iam.file.application.model.FileUploadPartRow">
         SELECT id, tenant_id, upload_session_id, part_number, part_size,
             LOWER(HEX(part_sha256)) AS partSha256Hex, storage_etag, status, uploaded_at, version
         FROM iam_file_upload_part
@@ -258,7 +277,7 @@
     </insert>
 
     <select id="findUploadSession"
-            resultType="com.enterprise.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper$UploadSessionRow">
+            resultType="cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper$UploadSessionRow">
         SELECT id, tenant_id, user_id, file_name, file_size, LOWER(HEX(whole_sha256)) AS wholeSha256Hex,
             declared_content_type, storage_upload_id, bucket_name, object_key, part_size, part_count,
             uploaded_part_count, status, expire_at, completed_file_id, quota_reservation_bytes, version
@@ -278,16 +297,21 @@
         SET uploaded_part_count = uploaded_part_count + 1,
             status = CASE WHEN status = 'INIT' THEN 'UPLOADING' ELSE status END,
             version = version + 1, updated_at = #{now}
-        WHERE tenant_id = #{tenantId} AND id = #{uploadId}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{uploadId}
+          AND status IN ('INIT','UPLOADING','VERIFYING')
     </update>
 
     <update id="abortUploadSession">
         UPDATE iam_file_upload_session
         SET status = 'ABORTED', version = version + 1, updated_at = #{now}
-        WHERE tenant_id = #{tenantId} AND id = #{uploadId} AND version = #{expectedVersion}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{uploadId}
+          AND version = #{expectedVersion}
+          AND status IN ('INIT','UPLOADING','VERIFYING','MERGING')
     </update>
 
-    <select id="findAllTenantQuotas" resultType="com.enterprise.iam.file.application.model.TenantQuotaRow">
+    <select id="findAllTenantQuotas" resultType="cc.ivera.iam.file.application.model.TenantQuotaRow">
         SELECT tenant_id, quota_bytes, used_logical_bytes, reserved_bytes, version
         FROM iam_file_tenant_quota
     </select>
@@ -312,7 +336,7 @@
           AND (#{usedLogicalBytes} + #{reservedBytes}) &lt;= quota_bytes
     </update>
 
-    <select id="findExpiredSessions" resultType="com.enterprise.iam.file.application.model.ExpiredSession">
+    <select id="findExpiredSessions" resultType="cc.ivera.iam.file.application.model.ExpiredSession">
         SELECT tenant_id, id AS sessionId, quota_reservation_bytes, version
         FROM iam_file_upload_session
         WHERE status IN ('INIT','UPLOADING','VERIFYING','MERGING') AND expire_at &lt; #{now}
@@ -327,6 +351,25 @@
           AND status IN ('INIT','UPLOADING','VERIFYING','MERGING')
     </update>
 
+    <delete id="deleteUploadPartsForTerminalSessionsBefore">
+        DELETE FROM iam_file_upload_part
+        WHERE upload_session_id IN (
+            SELECT id FROM (
+                SELECT id FROM iam_file_upload_session
+                WHERE status IN ('EXPIRED','ABORTED','FAILED','COMPLETED')
+                  AND updated_at &lt; #{cutoff}
+                LIMIT #{limit}
+            ) AS stale_sessions
+        )
+    </delete>
+
+    <delete id="deleteTerminalUploadSessionsBefore">
+        DELETE FROM iam_file_upload_session
+        WHERE status IN ('EXPIRED','ABORTED','FAILED','COMPLETED')
+          AND updated_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
+
     <update id="releaseQuotaReservation">
         UPDATE iam_file_tenant_quota
         SET reserved_bytes = CASE WHEN reserved_bytes >= #{bytes} THEN reserved_bytes - #{bytes} ELSE 0 END,
@@ -337,13 +380,17 @@
     <update id="updateFileDlpOutcome">
         UPDATE iam_file
         SET dlp_status = #{dlpStatus}, status = #{status}, version = version + 1, updated_at = #{now}
-        WHERE tenant_id = #{tenantId} AND id = #{fileId}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{fileId}
+          AND status NOT IN ('DELETED','PURGING','PURGED')
     </update>
 
     <update id="updateFileStorageTier">
         UPDATE iam_file
         SET storage_tier = #{storageTier}, status = #{status}, version = version + 1, updated_at = #{now}
-        WHERE tenant_id = #{tenantId} AND id = #{fileId}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{fileId}
+          AND status IN ('AVAILABLE','ARCHIVED')
     </update>
 
     <insert id="insertDrDrillLog">
@@ -353,7 +400,7 @@
             #{actualRpoSeconds}, #{targetRtoSeconds}, #{actualRtoSeconds}, #{verifiedObjects}, #{status}, #{executedAt})
     </insert>
 
-    <select id="findDrDrillsByTenant" resultType="com.enterprise.iam.file.domain.model.FileDrDrillRecord">
+    <select id="findDrDrillsByTenant" resultType="cc.ivera.iam.file.domain.model.FileDrDrillRecord">
         SELECT id, tenant_id, scenario_code, target_rpo_seconds, actual_rpo_seconds,
             target_rto_seconds, actual_rto_seconds, verified_objects, status, executed_at
         FROM iam_file_dr_drill_log
@@ -361,4 +408,59 @@
         ORDER BY executed_at DESC, id DESC
         LIMIT 50
     </select>
+
+    <select id="countTenantQuota" resultType="int">
+        SELECT COUNT(*)
+        FROM iam_file_tenant_quota
+        WHERE tenant_id = #{tenantId}
+    </select>
+
+    <update id="reserveTenantQuota">
+        UPDATE iam_file_tenant_quota
+        SET reserved_bytes = reserved_bytes + #{bytes},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND #{bytes} &lt;= max_file_bytes
+          AND (used_logical_bytes + reserved_bytes + #{bytes}) &lt;= quota_bytes
+    </update>
+
+    <update id="commitReservedTenantQuota">
+        UPDATE iam_file_tenant_quota
+        SET reserved_bytes = CASE WHEN reserved_bytes &gt;= #{bytes} THEN reserved_bytes - #{bytes} ELSE 0 END,
+            used_logical_bytes = used_logical_bytes + #{bytes},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+    </update>
+
+    <update id="commitInstantTenantQuota">
+        UPDATE iam_file_tenant_quota
+        SET used_logical_bytes = used_logical_bytes + #{bytes},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND #{bytes} &lt;= max_file_bytes
+          AND (used_logical_bytes + reserved_bytes + #{bytes}) &lt;= quota_bytes
+    </update>
+
+    <update id="releaseUsedTenantQuota">
+        UPDATE iam_file_tenant_quota
+        SET used_logical_bytes = CASE WHEN used_logical_bytes &gt;= #{bytes} THEN used_logical_bytes - #{bytes} ELSE 0 END,
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+    </update>
+
+    <update id="requeueStaleScanningFiles">
+        UPDATE iam_file
+        SET status = 'VERIFYING',
+            scan_status = 'PENDING',
+            version = version + 1,
+            updated_at = #{now}
+        WHERE status = 'SCANNING'
+          AND scan_status = 'SCANNING'
+          AND updated_at &lt; #{staleCutoff}
+        LIMIT #{limit}
+    </update>
 </mapper>

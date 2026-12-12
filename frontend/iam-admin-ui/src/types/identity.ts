@@ -86,10 +86,10 @@ export interface TenantBootstrapRequest {
   }
 }
 
-/** POST /admin/v1/tenants/bootstrap 响应（202 已受理，ID 归一化为字符串） */
+/** POST /admin/v1/tenants/bootstrap 响应（ID 归一化为字符串） */
 export interface TenantBootstrapResponse {
   tenantId: string
-  status: 'INITIALIZING'
+  status: 'ACTIVE' | 'INITIALIZING' | string
   operationId: string
 }
 
@@ -216,11 +216,13 @@ export interface UserDetail {
 }
 
 export interface UpdateUserRequest {
+  displayName: string
   realName?: string
   email?: string
   phone?: string
   departmentId?: string | null
   positionId?: string | null
+  version: number
 }
 
 export interface UserListPage {

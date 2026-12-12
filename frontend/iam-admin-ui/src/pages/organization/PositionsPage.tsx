@@ -62,7 +62,7 @@ function renderId(value: string) {
 export default function PositionsPage() {
   const { message } = App.useApp()
   const user = useAuthStore((s) => s.user)
-  const tenantId = user?.tenantId || '1'
+  const tenantId = user?.tenantId ?? ''
   const { hasOperation } = usePageSchema('organization-positions')
 
   const [positions, setPositions] = useState<PositionItem[]>([])
@@ -139,6 +139,7 @@ export default function PositionsPage() {
       createForm.resetFields()
       void fetchPositions()
     } catch (error) {
+      if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
     } finally {
       setSubmitting(false)
@@ -151,14 +152,19 @@ export default function PositionsPage() {
       const values = await editForm.validateFields()
       setSubmitting(true)
       await updatePosition(editingPosition.id, {
+        code: editingPosition.code,
         name: values.name.trim(),
+        organizationId: editingPosition.organizationId ?? null,
+        description: editingPosition.description ?? null,
         sortOrder: values.sortOrder ?? editingPosition.sortOrder,
+        version: editingPosition.version ?? 0,
       })
       message.success('岗位更新成功')
       setEditOpen(false)
       setEditingPosition(null)
       void fetchPositions()
     } catch (error) {
+      if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
     } finally {
       setSubmitting(false)
@@ -168,10 +174,10 @@ export default function PositionsPage() {
   const handleToggleStatus = async (record: PositionItem) => {
     try {
       if (record.status === 'ACTIVE') {
-        await disablePosition(record.id, tenantId)
+        await disablePosition(record.id, tenantId, record.version ?? 0)
         message.success(`岗位「${record.name}」已停用`)
       } else {
-        await enablePosition(record.id, tenantId)
+        await enablePosition(record.id, tenantId, record.version ?? 0)
         message.success(`岗位「${record.name}」已启用`)
       }
       void fetchPositions()
@@ -182,7 +188,7 @@ export default function PositionsPage() {
 
   const handleDelete = async (record: PositionItem) => {
     try {
-      await deletePosition(record.id, tenantId)
+      await deletePosition(record.id, tenantId, record.version ?? 0)
       message.success(`岗位「${record.name}」已删除`)
       void fetchPositions()
     } catch (error) {
@@ -345,9 +351,11 @@ export default function PositionsPage() {
                 description="暂无岗位数据"
                 className="py-8"
               >
-                <Button type="primary" onClick={() => setCreateOpen(true)}>
-                  新建岗位
-                </Button>
+                {hasOperation('position:create') && (
+                  <Button type="primary" onClick={() => setCreateOpen(true)}>
+                    新建岗位
+                  </Button>
+                )}
               </Empty>
             ),
           }}

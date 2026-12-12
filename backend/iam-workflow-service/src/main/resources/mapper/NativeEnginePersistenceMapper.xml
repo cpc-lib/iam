@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper">
+<mapper namespace="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper">
 
     <!-- ===== Definition ===== -->
     <select id="selectMaxDefinitionVersion" resultType="java.lang.Integer">
@@ -19,7 +19,7 @@
     </insert>
 
     <select id="selectDefinitionById"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeDefinitionRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeDefinitionRow">
         SELECT id, tenant_id, process_def_id, process_def_key, model_name, def_version,
                deployment_id, bpmn_xml, created_at
         FROM iam_wf_native_definition
@@ -28,7 +28,7 @@
     </select>
 
     <select id="selectLatestDefinitionByKey"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeDefinitionRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeDefinitionRow">
         SELECT id, tenant_id, process_def_id, process_def_key, model_name, def_version,
                deployment_id, bpmn_xml, created_at
         FROM iam_wf_native_definition
@@ -50,7 +50,7 @@
     </insert>
 
     <select id="selectInstanceByPid"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeInstanceRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeInstanceRow">
         SELECT id, tenant_id, process_instance_id, process_def_id, process_def_key, def_version,
                business_key, applicant_user_id, status, variables_json, completed_flows_json,
                started_at, completed_at, version
@@ -82,17 +82,18 @@
     </insert>
 
     <select id="selectNodeInstanceById"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeNodeInstanceRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeNodeInstanceRow">
         SELECT id, tenant_id, process_instance_id, activity_id, activity_name, node_type,
                approval_mode, quorum_threshold, total_tasks, approved_count, rejected_count,
                next_activity_override, status, loop_round, started_at, completed_at, version
         FROM iam_wf_native_node_instance
         WHERE tenant_id = #{tenantId} AND id = #{id}
         LIMIT 1
+        FOR UPDATE
     </select>
 
     <select id="selectNodeInstancesByPid"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeNodeInstanceRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeNodeInstanceRow">
         SELECT id, tenant_id, process_instance_id, activity_id, activity_name, node_type,
                approval_mode, quorum_threshold, total_tasks, approved_count, rejected_count,
                next_activity_override, status, loop_round, started_at, completed_at, version
@@ -116,7 +117,7 @@
             status = #{status},
             completed_at = COALESCE(#{completedAt}, completed_at),
             version = version + 1
-        WHERE tenant_id = #{tenantId} AND id = #{id}
+        WHERE tenant_id = #{tenantId} AND id = #{id} AND status = 'ACTIVE'
     </update>
 
     <update id="cancelActiveNodesByPid">
@@ -140,7 +141,7 @@
     </insert>
 
     <select id="selectTaskByTaskId"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
         SELECT id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
                assignee_user_id, owner_user_id, delegation_state, task_kind, status, comment,
                created_at, completed_at, version
@@ -150,7 +151,7 @@
     </select>
 
     <select id="selectPendingTasksByAssignee"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
         SELECT id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
                assignee_user_id, owner_user_id, delegation_state, task_kind, status, comment,
                created_at, completed_at, version
@@ -163,7 +164,7 @@
     </select>
 
     <select id="selectHandledTasksByAssignee"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
         SELECT id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
                assignee_user_id, owner_user_id, delegation_state, task_kind, status, comment,
                created_at, completed_at, version
@@ -176,7 +177,7 @@
     </select>
 
     <select id="selectPendingTasksByPid"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
         SELECT id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
                assignee_user_id, owner_user_id, delegation_state, task_kind, status, comment,
                created_at, completed_at, version
@@ -242,7 +243,7 @@
     </insert>
 
     <select id="selectUnconsumedAfterAddSigns"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeAfterAddSignRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeAfterAddSignRow">
         SELECT id, tenant_id, process_instance_id, source_node_inst_id, seq_no,
                injected_activity_id, injected_name, assignee_user_id, consumed, created_at
         FROM iam_wf_native_after_queue
@@ -260,7 +261,7 @@
     </update>
 
     <select id="selectOverduePendingTasks"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeOverdueTaskRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeOverdueTaskRow">
         SELECT t.tenant_id, t.task_id, t.process_instance_id, i.business_key,
                t.activity_id, t.activity_name, t.assignee_user_id, t.due_at, t.timeout_action
         FROM iam_wf_native_task t
@@ -276,7 +277,7 @@
     <update id="clearTaskDueAt">
         UPDATE iam_wf_native_task
         SET due_at = NULL
-        WHERE tenant_id = #{tenantId} AND task_id = #{taskId} AND status = 'PENDING'
+        WHERE tenant_id = #{tenantId} AND task_id = #{taskId} AND status = 'PENDING' AND due_at IS NOT NULL
     </update>
 
     <update id="updateTaskDeadline">

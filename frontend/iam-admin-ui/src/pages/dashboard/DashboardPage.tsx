@@ -89,34 +89,38 @@ export default function DashboardPage() {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const today = dayjs().format('YYYY年MM月DD日 dddd')
-  const [statsCount, setStatsCount] = useState<Record<string, number>>({
-    users: 0,
-    roles: 0,
-    teams: 0,
-    shares: 0,
+  const [statsCount, setStatsCount] = useState<Record<string, number | string>>({
+    users: '—',
+    roles: '—',
+    teams: '—',
+    shares: '—',
   })
 
   useEffect(() => {
+    let cancelled = false
     async function loadStats() {
       const tenantId = user?.tenantId
       if (!tenantId) return
       try {
-        const isSuperAdmin = tenantId === '10001'
-        const targetTenant = isSuperAdmin ? undefined : tenantId
+        // 服务端依据可信身份自动裁定跨租户或本租户统计范围（AGENTS.md §4.3）
         const [usersCount, rolesList] = await Promise.allSettled([
-          getUserCount(targetTenant),
-          getRoles(targetTenant),
+          getUserCount(),
+          getRoles(),
         ])
+        if (cancelled) return
         setStatsCount((prev) => ({
           ...prev,
-          users: usersCount.status === 'fulfilled' ? usersCount.value : prev.users,
-          roles: rolesList.status === 'fulfilled' ? rolesList.value.length : prev.roles,
+          users: usersCount.status === 'fulfilled' ? usersCount.value : '—',
+          roles: rolesList.status === 'fulfilled' ? rolesList.value.length : '—',
         }))
       } catch {
         // safe fallback
       }
     }
     void loadStats()
+    return () => {
+      cancelled = true
+    }
   }, [user?.tenantId])
 
   return (
@@ -131,7 +135,7 @@ export default function DashboardPage() {
       <Row gutter={[16, 16]}>
         {STATS.map((stat) => {
           const Icon = stat.icon
-          const count = statsCount[stat.key] ?? 0
+          const count = statsCount[stat.key] ?? '—'
           return (
             <Col key={stat.key} xs={24} sm={12} lg={6}>
               <Card

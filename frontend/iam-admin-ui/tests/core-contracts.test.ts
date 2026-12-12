@@ -106,3 +106,122 @@ test('Frontend auto-injects Idempotency-Key on write requests and sends logout h
   assert.match(fileApi, /item\.declaredContentType \?\? item\.contentType/)
   assert.match(fileApi, /item\.fileSize \?\? item\.size/)
 })
+
+test('Frontend API contracts align with backend users, organizations, positions, and metadata retry TTL (DEF-090 / DEF-091)', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+
+  const usersApi = fs.readFileSync(path.resolve('src/api/identity/users.ts'), 'utf8')
+  assert.match(usersApi, /\/admin\/v1\/users\/\$\{userId\}\/sessions\/kick/)
+  assert.doesNotMatch(usersApi, /\/admin\/v1\/users\/\$\{userId\}\/kick['"`]/)
+  assert.match(usersApi, /displayName:/)
+
+  const orgApi = fs.readFileSync(path.resolve('src/api/organization/organizations.ts'), 'utf8')
+  assert.match(orgApi, /raw\.orgCode \?\? raw\.code/)
+  assert.match(orgApi, /raw\.orgName \?\? raw\.name/)
+  assert.match(orgApi, /raw\.displayName \?\? raw\.realName/)
+  assert.match(orgApi, /\/disable`,\s*\{ version \}/)
+  assert.match(orgApi, /\/enable`,\s*\{ version \}/)
+
+  const posApi = fs.readFileSync(path.resolve('src/api/organization/positions.ts'), 'utf8')
+  assert.match(posApi, /raw\.positionCode \?\? raw\.code/)
+  assert.match(posApi, /raw\.positionName \?\? raw\.name/)
+  assert.match(posApi, /positionCode: req\.code/)
+  assert.match(posApi, /positionName: req\.name/)
+  assert.match(posApi, /params: \{ tenantId, version \}/)
+
+  const metadataHook = fs.readFileSync(path.resolve('src/hooks/useServerMetadata.ts'), 'utf8')
+  assert.match(metadataHook, /res \? SUCCESS_CACHE_TTL_MS : FAILURE_RETRY_TTL_MS/)
+})
+
+test('Frontend source contains zero hardcoded demo tenant/admin literals (DEF-094 / AGENTS.md §4.3)', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+
+  const forbidden = [
+    /'10001'/,
+    /'20001'/,
+    /'100001'/,
+    /'200001'/,
+    /superadmin@enterprise\.com/,
+    /admin@acme\.com/,
+    /'tenant_admin'/,
+    /\.endsWith\('_admin'\)/,
+    /tenantId \|\| '1'/,
+  ]
+
+  function walk(dir: string): string[] {
+    const out: string[] = []
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) out.push(...walk(full))
+      else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) out.push(full)
+    }
+    return out
+  }
+
+  for (const file of walk(path.resolve('src'))) {
+    const content = fs.readFileSync(file, 'utf8')
+    for (const pattern of forbidden) {
+      assert.doesNotMatch(content, pattern, `Forbidden hardcoded demo literal ${pattern} found in ${file}`)
+    }
+  }
+})
+
+test('DEF-096: login delivery confirm passes accessToken explicitly and auth store clears metadata cache', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const authStoreSrc = fs.readFileSync(path.resolve('src/stores/auth/index.ts'), 'utf8')
+  const authApiSrc = fs.readFileSync(path.resolve('src/api/client/auth.ts'), 'utf8')
+  assert.match(
+    authStoreSrc,
+    /confirmLoginDelivery\(\s*data\.sessionId,\s*data\.tenantId,\s*data\.accessToken/,
+    'useAuthStore.login must pass data.accessToken to confirmLoginDelivery so prod gateway accepts the Bearer token',
+  )
+  assert.match(authStoreSrc, /clearMetadataCache\(\)/, 'auth store must clear server metadata cache on login/logout')
+  assert.match(
+    authApiSrc,
+    /headers\.Authorization\s*=\s*`Bearer \$\{accessToken\}`/,
+    'confirmLoginDelivery must attach Authorization Bearer header when accessToken is provided',
+  )
+})
+
+test('DEF-097: MenusPage and PositionsPage preserve parentId/organizationId/description on edit', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const menusSrc = fs.readFileSync(path.resolve('src/pages/identity/MenusPage.tsx'), 'utf8')
+  const positionsSrc = fs.readFileSync(path.resolve('src/pages/organization/PositionsPage.tsx'), 'utf8')
+  assert.match(menusSrc, /parentId:\s*editingMenu\.parentId\s*\?\?\s*null/)
+  assert.match(positionsSrc, /organizationId:\s*editingPosition\.organizationId\s*\?\?\s*null/)
+  assert.match(positionsSrc, /description:\s*editingPosition\.description\s*\?\?\s*null/)
+})
+
+test('DEF-113: LoginPage blocks protocol-relative open redirects and ResourceFieldsPage disallows wildcard paths', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const loginSrc = fs.readFileSync(path.resolve('src/pages/auth/LoginPage.tsx'), 'utf8')
+  const resourceFieldsSrc = fs.readFileSync(
+    path.resolve('src/pages/authorization/ResourceFieldsPage.tsx'),
+    'utf8',
+  )
+  assert.match(loginSrc, /!redirect\.startsWith\('\/\/'\)/)
+  assert.match(loginSrc, /!redirect\.startsWith\('\/login'\)/)
+  assert.doesNotMatch(resourceFieldsSrc, /\|\*\\?\)/)
+})
+
+test('DEF-127: single refresh coordinator, TeamsPage teamCode regex, UsersPage validator, and Fail-Closed empty nav', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const httpSrc = fs.readFileSync(path.resolve('src/api/client/http.ts'), 'utf8')
+  const authApiSrc = fs.readFileSync(path.resolve('src/api/client/auth.ts'), 'utf8')
+  const navApiSrc = fs.readFileSync(path.resolve('src/api/client/navigation.ts'), 'utf8')
+  const teamsSrc = fs.readFileSync(path.resolve('src/pages/organization/TeamsPage.tsx'), 'utf8')
+  const usersSrc = fs.readFileSync(path.resolve('src/pages/identity/UsersPage.tsx'), 'utf8')
+
+  assert.match(httpSrc, /export function refreshAccessToken\(\)/)
+  assert.match(httpSrc, /timeout:\s*15_000/)
+  assert.match(authApiSrc, /refreshAccessToken\(\)/)
+  assert.match(navApiSrc, /if\s*\(Array\.isArray\(res\.data\)\)\s*\{\s*return res\.data/)
+  assert.match(teamsSrc, /TEAM_CODE_PATTERN\s*=\s*\/\^\[a-z\]\[a-z0-9-\]\{2,63\}\$\//)
+  assert.match(usersSrc, /新密码长度须为 8–128 个字符[\s\S]*?return Promise\.resolve\(\)/)
+})

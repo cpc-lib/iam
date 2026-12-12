@@ -27,11 +27,22 @@ export default function LoginPage() {
   const login = useAuthStore((s) => s.login)
 
   const handleFinish = async (values: LoginFormValues) => {
-    const ok = await login(values)
+    const ok = await login({
+      ...values,
+      tenantCode: values.tenantCode.trim(),
+      identity: values.identity.trim(),
+    })
     if (ok) {
       message.success('登录成功')
       const redirect = searchParams.get('redirect')
-      navigate(redirect && redirect.startsWith('/') ? redirect : '/dashboard', { replace: true })
+      // DEF-113: Reject protocol-relative (//evil.com), backslash (/\evil.com), and /login loop redirects.
+      const isSafeRedirect =
+        !!redirect &&
+        redirect.startsWith('/') &&
+        !redirect.startsWith('//') &&
+        !redirect.startsWith('/\\') &&
+        !redirect.startsWith('/login')
+      navigate(isSafeRedirect ? redirect : '/dashboard', { replace: true })
     } else {
       message.error(useAuthStore.getState().error ?? '登录失败，请稍后重试')
     }
@@ -48,7 +59,13 @@ export default function LoginPage() {
       <Form.Item
         name="tenantCode"
         label="租户编码"
-        rules={[{ required: true, message: '请输入租户编码' }]}
+        rules={[
+          { required: true, whitespace: true, message: '请输入租户编码' },
+          {
+            pattern: /^[a-z][a-z0-9-]{2,63}$/,
+            message: '租户编码需以小写字母开头，3-64 位小写字母/数字/连字符',
+          },
+        ]}
       >
         <Input
           prefix={<ApartmentOutlined className="text-slate-300" />}
@@ -63,7 +80,7 @@ export default function LoginPage() {
       <Form.Item
         name="identity"
         label="登录账号"
-        rules={[{ required: true, message: '请输入登录账号' }]}
+        rules={[{ required: true, whitespace: true, message: '请输入登录账号' }]}
       >
         <Input
           prefix={<UserOutlined className="text-slate-300" />}
@@ -85,10 +102,8 @@ export default function LoginPage() {
           登 录
         </Button>
       </Form.Item>
-      <div className="mt-2 text-center">
-        <Button type="link" size="small" disabled>
-          注册新账号（请联系企业管理员开通）
-        </Button>
+      <div className="mt-2 text-center text-xs text-slate-400">
+        如需开通企业账号，请联系所属租户管理员
       </div>
     </Form>
   )

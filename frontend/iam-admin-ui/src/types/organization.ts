@@ -97,8 +97,11 @@ export interface PositionItem {
   tenantId: string
   code: string
   name: string
+  organizationId?: string | null
+  description?: string | null
   sortOrder: number
   status: string
+  version?: number
   createdAt: string
   updatedAt?: string | null
 }
@@ -106,10 +109,16 @@ export interface PositionItem {
 export interface CreatePositionRequest {
   code: string
   name: string
+  organizationId?: string | null
+  description?: string | null
   sortOrder?: number
 }
 
 export interface UpdatePositionRequest {
+  code?: string
   name: string
+  organizationId?: string | null
+  description?: string | null
   sortOrder?: number
+  version?: number
 }

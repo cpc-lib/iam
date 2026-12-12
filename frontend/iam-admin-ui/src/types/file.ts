@@ -130,10 +130,17 @@ export interface DynamicWatermarkSpec {
 
 export interface FileDlpInspectionResult {
   fileId: FileId
+  tenantId?: FileId
   dlpStatus: FileDlpStatus
   archiveBombDetected: boolean
-  matchedRules: string[]
-  detail: string
+  compressionRatio?: number
+  nestedArchiveDepth?: number
+  matchedPatterns: string[]
+  fileStatus?: FileState
+  inspectedAt?: string
+  /** 兼容历史字段 */
+  matchedRules?: string[]
+  detail?: string
 }
 
 export interface FileDrDrillRecord {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   CheckCircleOutlined,
   DisconnectOutlined,
@@ -87,16 +88,18 @@ function renderId(value: string) {
 export default function UsersPage() {
   const { message } = App.useApp()
   const user = useAuthStore((s) => s.user)
-  const isSuperAdmin = user?.tenantId === '10001'
-  const [draftTenantId, setDraftTenantId] = useState<string | undefined>(undefined)
+  const [searchParams] = useSearchParams()
+  const initialTenantParam = searchParams.get('tenantId') || undefined
+  const [draftTenantId, setDraftTenantId] = useState<string | undefined>(initialTenantParam)
   const [draftKeyword, setDraftKeyword] = useState('')
   const [draftStatus, setDraftStatus] = useState<string | undefined>(undefined)
 
-  const [appliedTenantId, setAppliedTenantId] = useState<string | undefined>(undefined)
+  const [appliedTenantId, setAppliedTenantId] = useState<string | undefined>(initialTenantParam)
   const [appliedKeyword, setAppliedKeyword] = useState<string | undefined>(undefined)
   const [appliedStatus, setAppliedStatus] = useState<string | undefined>(undefined)
 
   const [tenantList, setTenantList] = useState<TenantItem[]>([])
+  const isSuperAdmin = tenantList.length > 1
   const { hasOperation } = usePageSchema('identity-users')
 
   const [users, setUsers] = useState<UserDetail[]>([])
@@ -133,27 +136,15 @@ export default function UsersPage() {
   const [resetForm] = Form.useForm<ResetPasswordFormValues>()
 
   const isSuperAdminUser = (record?: UserDetail | null) =>
-    !record
-      ? false
-      : record.userId === '100001' ||
-        record.username === 'superadmin' ||
-        record.email === 'superadmin@enterprise.com' ||
-        record.tenantId === '10001'
+    Boolean(record && isSuperAdmin && user?.tenantId && record.tenantId === user.tenantId && record.isTenantAdmin === true)
 
   const isTenantAdminUser = (record?: UserDetail | null) =>
-    !record
-      ? false
-      : !isSuperAdminUser(record) &&
-        (record.isTenantAdmin === true ||
-          record.username === 'tenant_admin' ||
-          record.userId === '200001' ||
-          record.email === 'admin@acme.com' ||
-          record.username.endsWith('_admin'))
+    Boolean(record && record.isTenantAdmin === true)
 
   const isReadOnlyNonAdminTenantUser = (record?: UserDetail | null) =>
     !record
       ? false
-      : isSuperAdmin && String(record.tenantId ?? '') !== '10001' && !isTenantAdminUser(record)
+      : isSuperAdmin && Boolean(user?.tenantId) && String(record.tenantId ?? '') !== String(user?.tenantId) && !isTenantAdminUser(record)
 
   const handleOpenCreate = () => {
     setSelectedUser(null)
@@ -178,12 +169,11 @@ export default function UsersPage() {
   }
 
   useEffect(() => {
-    if (isSuperAdmin) {
-      getTenants()
-        .then((data) => setTenantList(data))
-        .catch(() => {})
-    }
-  }, [isSuperAdmin])
+    if (!user?.tenantId) return
+    getTenants()
+      .then((data) => setTenantList(data))
+      .catch(() => setTenantList([]))
+  }, [user?.tenantId])
 
   const fetchUsers = useCallback(async () => {
     setLoading(true)
@@ -191,7 +181,7 @@ export default function UsersPage() {
       const targetTenant = isSuperAdmin ? appliedTenantId : user?.tenantId
       const res = await listUsers({
         tenantId: targetTenant,
-        page: page - 1,
+        page,
         size: pageSize,
         keyword: appliedKeyword,
         status: appliedStatus,
@@ -232,7 +222,7 @@ export default function UsersPage() {
       return
     }
     try {
-      const targetTenant = record.tenantId || (isSuperAdmin ? (appliedTenantId || '10001') : (user?.tenantId || '10001'))
+      const targetTenant = record.tenantId || (isSuperAdmin ? (appliedTenantId || user?.tenantId || '') : (user?.tenantId || ''))
       await enableUser(record.userId, targetTenant, {
         version: Number(record.version ?? 0),
         reason: '管理员启用账号',
@@ -257,7 +247,7 @@ export default function UsersPage() {
     try {
       const values = await disableForm.validateFields()
       setSubmitting(true)
-      const targetTenant = disablingUser.tenantId || (isSuperAdmin ? (appliedTenantId || '10001') : (user?.tenantId || '10001'))
+      const targetTenant = disablingUser.tenantId || (isSuperAdmin ? (appliedTenantId || user?.tenantId || '') : (user?.tenantId || ''))
       const cmd: DisableUserCommand = {
         version: Number(disablingUser.version ?? 0),
         reason: values.reason.trim(),
@@ -268,6 +258,7 @@ export default function UsersPage() {
       setDisablingUser(null)
       void fetchUsers()
     } catch (error) {
+      if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
     } finally {
       setSubmitting(false)
@@ -284,7 +275,7 @@ export default function UsersPage() {
       return
     }
     try {
-      const targetTenant = record.tenantId || (isSuperAdmin ? (appliedTenantId || '10001') : (user?.tenantId || '10001'))
+      const targetTenant = record.tenantId || (isSuperAdmin ? (appliedTenantId || user?.tenantId || '') : (user?.tenantId || ''))
       await kickUserSessions(record.userId, targetTenant)
       message.success(`用户「${record.username}」所有活跃会话已强制下线`)
     } catch (error) {
@@ -301,7 +292,7 @@ export default function UsersPage() {
     try {
       const values = await resetForm.validateFields()
       setSubmitting(true)
-      const targetTenant = resettingUser.tenantId || (isSuperAdmin ? (appliedTenantId || '10001') : (user?.tenantId || '10001'))
+      const targetTenant = resettingUser.tenantId || (isSuperAdmin ? (appliedTenantId || user?.tenantId || '') : (user?.tenantId || ''))
       const res = await resetUserPassword(resettingUser.userId, targetTenant, {
         newPassword: values.newPassword?.trim() || undefined,
         reason: values.reason?.trim() || undefined,
@@ -317,6 +308,7 @@ export default function UsersPage() {
       setResetSuccessModalOpen(true)
       message.success('密码重置成功')
     } catch (error) {
+      if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
     } finally {
       setSubmitting(false)
@@ -335,7 +327,7 @@ export default function UsersPage() {
     setBindOpen(true)
     setRolesLoading(true)
     try {
-      const targetTenantId = record.tenantId || (isSuperAdmin ? (appliedTenantId || '10001') : (user?.tenantId || '10001'))
+      const targetTenantId = record.tenantId || (isSuperAdmin ? (appliedTenantId || user?.tenantId || '') : (user?.tenantId || ''))
       const [roles, assigned] = await Promise.all([
         getRoles(targetTenantId),
         getUserRoles(record.userId, targetTenantId).catch(() => []),
@@ -362,7 +354,7 @@ export default function UsersPage() {
     try {
       const values = await bindForm.validateFields()
       setSubmitting(true)
-      const targetTenant = bindingUser?.tenantId || (isSuperAdmin ? (appliedTenantId || '10001') : (user?.tenantId || '10001'))
+      const targetTenant = bindingUser?.tenantId || (isSuperAdmin ? (appliedTenantId || user?.tenantId || '') : (user?.tenantId || ''))
       await bindUserRole(bindingUserId, String(values.roleId).trim(), { version: 0 }, targetTenant)
       message.success('角色绑定成功')
       setBindOpen(false)
@@ -370,6 +362,7 @@ export default function UsersPage() {
       setBindingUser(null)
       void fetchUsers()
     } catch (error) {
+      if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
     } finally {
       setSubmitting(false)
@@ -387,7 +380,7 @@ export default function UsersPage() {
             render: (v: string) => {
               const tenant = tenantList.find((t) => t.id === v)
               return (
-                <Tag color={v === '10001' ? 'gold' : 'geekblue'}>
+                <Tag color={user?.tenantId && v === user.tenantId ? 'gold' : 'geekblue'}>
                   {tenant ? `${tenant.tenantName} (${v})` : `租户 ${v || '-'}`}
                 </Tag>
               )
@@ -477,7 +470,7 @@ export default function UsersPage() {
                   绑角色
                 </Button>
               ))}
-            {(() => {
+            {hasOperation('user:reset-password') && (() => {
               // 是否允许重置密码判断：
               // 1. 系统管理员：可重置系统超级管理员自身和各租户的租户管理员，不能重置租户下的普通用户
               // 2. 租户管理员：只能重置本租户下的普通用户，不能重置任何租户管理员与超管
@@ -724,9 +717,11 @@ export default function UsersPage() {
                 description="暂无用户数据"
                 className="py-8"
               >
-                <Button type="primary" onClick={handleOpenCreate}>
-                  新建用户
-                </Button>
+                {hasOperation('user:create') && (
+                  <Button type="primary" onClick={handleOpenCreate}>
+                    新建用户
+                  </Button>
+                )}
               </Empty>
             ),
           }}
@@ -908,6 +903,7 @@ export default function UsersPage() {
                   if (value.length < 8 || value.length > 128) {
                     return Promise.reject(new Error('新密码长度须为 8–128 个字符'))
                   }
+                  return Promise.resolve()
                 },
               },
             ]}

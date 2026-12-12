@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper">
+<mapper namespace="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper">
 
     <insert id="insertShare">
         INSERT INTO iam_resource_share (
@@ -18,7 +18,7 @@
     </insert>
 
     <select id="findShareById"
-            resultType="com.enterprise.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareRow">
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareRow">
         SELECT id, tenant_id, resource_id, resource_instance_key, target_type, target_id,
             creator_user_id, parent_share_id, root_share_id, share_depth, status, start_time,
             expire_time, can_reshare, active_slot, revoke_reason, revoked_by, revoked_at,
@@ -28,17 +28,71 @@
         WHERE tenant_id = #{tenantId} AND id = #{shareId}
     </select>
 
+    <select id="findShareByIdForUpdate"
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareRow">
+        SELECT id, tenant_id, resource_id, resource_instance_key, target_type, target_id,
+            creator_user_id, parent_share_id, root_share_id, share_depth, status, start_time,
+            expire_time, can_reshare, active_slot, revoke_reason, revoked_by, revoked_at,
+            version, created_at, updated_at,
+            scope_type, folder_path, collection_resource_ids_json
+        FROM iam_resource_share
+        WHERE tenant_id = #{tenantId} AND id = #{shareId}
+        FOR UPDATE
+    </select>
+
+    <select id="findActiveChildrenByParentIdForUpdate"
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareRow">
+        SELECT id, tenant_id, resource_id, resource_instance_key, target_type, target_id,
+            creator_user_id, parent_share_id, root_share_id, share_depth, status, start_time,
+            expire_time, can_reshare, active_slot, revoke_reason, revoked_by, revoked_at,
+            version, created_at, updated_at,
+            scope_type, folder_path, collection_resource_ids_json
+        FROM iam_resource_share
+        WHERE tenant_id = #{tenantId}
+          AND parent_share_id = #{parentShareId}
+          AND status IN ('ACTIVE', 'WAITING')
+        ORDER BY id ASC
+        FOR UPDATE
+    </select>
+
+    <select id="findDueExpiringSharesForUpdate"
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareRow">
+        SELECT id, tenant_id, resource_id, resource_instance_key, target_type, target_id,
+            creator_user_id, parent_share_id, root_share_id, share_depth, status, start_time,
+            expire_time, can_reshare, active_slot, revoke_reason, revoked_by, revoked_at,
+            version, created_at, updated_at,
+            scope_type, folder_path, collection_resource_ids_json
+        FROM iam_resource_share
+        WHERE status IN ('ACTIVE', 'WAITING')
+          AND expire_time IS NOT NULL
+          AND expire_time &lt;= #{now}
+        ORDER BY id ASC
+        LIMIT #{batchSize}
+        FOR UPDATE SKIP LOCKED
+    </select>
+
+    <update id="markShareExpired">
+        UPDATE iam_resource_share
+        SET status = 'EXPIRED', active_slot = NULL, version = version + 1, updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{shareId}
+          AND version = #{expectedVersion}
+          AND status IN ('ACTIVE', 'WAITING')
+    </update>
+
     <update id="revokeShare">
         UPDATE iam_resource_share
         SET status = #{status}, active_slot = NULL, revoke_reason = #{reason},
-            revoked_by = NULL, revoked_at = #{now}, version = version + 1, updated_at = #{now}
-        WHERE tenant_id = #{tenantId} AND id = #{shareId} AND version = #{expectedVersion}
+            revoked_by = #{revokedBy}, revoked_at = #{now}, version = version + 1, updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND id = #{shareId}
+          AND version = #{expectedVersion}
+          AND status IN ('ACTIVE', 'WAITING')
     </update>
 
     <update id="expireDueShares">
         UPDATE iam_resource_share
         SET status = 'EXPIRED', active_slot = NULL, version = version + 1, updated_at = #{now}
-        WHERE status = 'ACTIVE' AND expire_time IS NOT NULL AND expire_time &lt;= #{now}
+        WHERE status IN ('ACTIVE', 'WAITING') AND expire_time IS NOT NULL AND expire_time &lt;= #{now}
         LIMIT #{batchSize}
     </update>
 
@@ -58,7 +112,7 @@
     </insert>
 
     <select id="findShareAclOperations"
-            resultType="com.enterprise.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareAclOperationRow">
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareAclOperationRow">
         SELECT id, tenant_id, share_id, operation_id, version, created_at
         FROM iam_resource_share_operation
         WHERE tenant_id = #{tenantId} AND share_id = #{shareId}
@@ -66,7 +120,7 @@
     </select>
 
     <select id="findShareFields"
-            resultType="com.enterprise.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareFieldPermissionRow">
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareFieldPermissionRow">
         SELECT field_id, readable, writable, hidden, mask_strategy_id
         FROM iam_resource_share_field
         WHERE tenant_id = #{tenantId} AND share_id = #{shareId} AND operation_id = #{operationId}

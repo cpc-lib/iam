@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.authorization.infrastructure.persistence.mapper.AuthorizationPolicyMapper">
+<mapper namespace="cc.ivera.iam.authorization.infrastructure.persistence.mapper.AuthorizationPolicyMapper">
 
     <select id="selectTenantPermissionVersion" resultType="long">
         SELECT version_value
@@ -37,7 +37,7 @@
     </select>
 
     <select id="selectRoleGrants"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.AuthorizationGrantRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.AuthorizationGrantRow">
         SELECT rp.id AS grant_id, rp.tenant_id, ur.user_id AS subject_id,
             p.resource_id, p.operation_id, rp.effect, TRUE AS active,
             rp.start_time, rp.expire_time, NULL AS team_id
@@ -56,7 +56,7 @@
     </select>
 
     <select id="selectTeamRoleGrants"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.AuthorizationGrantRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.AuthorizationGrantRow">
         SELECT trp.id AS grant_id, trp.tenant_id, tmr.user_id AS subject_id,
             p.resource_id, p.operation_id, trp.effect, TRUE AS active,
             trp.start_time, trp.expire_time, trp.team_id
@@ -215,7 +215,7 @@
     </insert>
 
     <select id="selectRoleDataScopes"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.ResolvedDataScopeRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ResolvedDataScopeRow">
         SELECT rds.id AS binding_id, rds.role_permission_id AS permission_id,
             ds.id AS data_scope_id, ds.scope_code, ds.scope_type,
             ds.custom_policy_id, rds.merge_mode
@@ -229,7 +229,7 @@
     </select>
 
     <select id="selectTeamRoleDataScopes"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.ResolvedDataScopeRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ResolvedDataScopeRow">
         SELECT trds.id AS binding_id, trds.team_role_permission_id AS permission_id,
             ds.id AS data_scope_id, ds.scope_code, ds.scope_type,
             ds.custom_policy_id, trds.merge_mode
@@ -243,7 +243,7 @@
     </select>
 
     <select id="selectRoleDataScopeTeams"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.ScopeTeamRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ScopeTeamRow">
         SELECT role_data_scope_id AS binding_id, team_id
         FROM iam_role_data_scope_team
         WHERE tenant_id = #{tenantId} AND role_data_scope_id IN
@@ -252,7 +252,7 @@
     </select>
 
     <select id="selectTeamRoleDataScopeTeams"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.ScopeTeamRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ScopeTeamRow">
         SELECT team_role_data_scope_id AS binding_id, team_id
         FROM iam_team_role_data_scope_team
         WHERE tenant_id = #{tenantId} AND team_role_data_scope_id IN
@@ -261,7 +261,7 @@
     </select>
 
     <select id="selectRoleFieldPolicies"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.ResolvedFieldPolicyRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ResolvedFieldPolicyRow">
         SELECT rfp.role_permission_id AS permission_id, fp.field_id, fp.readable,
             fp.writable, fp.hidden, fp.mask_strategy_id, fp.priority
         FROM iam_role_field_policy rfp
@@ -273,7 +273,7 @@
     </select>
 
     <select id="selectTeamRoleFieldPolicies"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.ResolvedFieldPolicyRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ResolvedFieldPolicyRow">
         SELECT trfp.team_role_permission_id AS permission_id, fp.field_id, fp.readable,
             fp.writable, fp.hidden, fp.mask_strategy_id, fp.priority
         FROM iam_team_role_field_policy trfp
@@ -285,7 +285,7 @@
     </select>
 
     <select id="selectMaskStrategies"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.MaskStrategyRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.MaskStrategyRow">
         SELECT id, strategy_type, CAST(config_json AS CHAR) AS config_json
         FROM iam_mask_strategy
         WHERE tenant_id = #{tenantId} AND id IN

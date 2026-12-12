@@ -1,4 +1,8 @@
-import http, { AUTH_LOGIN_DELIVERY_CONFIRM_URL, AUTH_PASSWORD_CHANGE_URL } from './http'
+import http, {
+  AUTH_LOGIN_DELIVERY_CONFIRM_URL,
+  AUTH_PASSWORD_CHANGE_URL,
+  refreshAccessToken,
+} from './http'
 
 export type IdentityType = 'USERNAME' | 'EMAIL' | 'PHONE'
 
@@ -36,24 +40,39 @@ export async function login(params: LoginParams): Promise<LoginData> {
   return data
 }
 
-/** 使用登录响应设置的 HttpOnly refresh cookie 确认会话已交付。 */
-export async function confirmLoginDelivery(sessionId: string, tenantId: string): Promise<void> {
+/** 使用登录响应设置的 HttpOnly refresh cookie 与新签发的 accessToken 确认会话已交付。 */
+export async function confirmLoginDelivery(
+  sessionId: string,
+  tenantId: string,
+  accessToken?: string,
+  userId?: string,
+): Promise<void> {
+  const headers: Record<string, string> = {
+    'X-Tenant-Id': tenantId,
+    'Idempotency-Key': newIdempotencyKey(),
+  }
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`
+  }
+  if (userId) {
+    headers['X-User-Id'] = userId
+  }
   await http.post(
     AUTH_LOGIN_DELIVERY_CONFIRM_URL,
     { sessionId },
-    {
-      headers: {
-        'X-Tenant-Id': tenantId,
-        'Idempotency-Key': newIdempotencyKey(),
-      },
-    },
+    { headers },
   )
 }
 
-/** 使用 HttpOnly refresh cookie 换取新的 accessToken（响应同时轮换 cookie） */
+/** 使用 HttpOnly refresh cookie 换取新的 accessToken（与 401 拦截器共享单飞刷新协调器，防止 RFC 9700 令牌复用误杀会话） */
 export async function refresh(): Promise<RefreshData> {
-  const { data } = await http.post<RefreshData>('/api/v1/auth/refresh')
-  return data
+  const data = await refreshAccessToken()
+  return {
+    accessToken: data.accessToken,
+    tokenType: data.tokenType ?? 'Bearer',
+    expiresIn: data.expiresIn ?? 900,
+    sessionId: data.sessionId ?? '',
+  }
 }
 
 /** 重新认证后修改密码；服务端保留当前会话并撤销其他会话。 */

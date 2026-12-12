@@ -1,4 +1,5 @@
 import http from './http'
+import { ApiError } from './errors'
 import { NAVIGATION_SCHEMA } from '@/constants/navigation'
 import type { NavSchema } from '@/constants/navigation'
 import { useAuthStore } from '@/stores/auth'
@@ -56,11 +57,15 @@ export async function fetchNavigationSchema(): Promise<NavSchema> {
     const res = await http.get<NavSchema>('/admin/v1/navigation/schema', {
       params: Object.keys(params).length > 0 ? params : undefined,
     })
-    if (Array.isArray(res.data) && res.data.length > 0) {
+    // DEF-127: 空数组 [] 表示服务端明确裁决该用户无已授权菜单，严禁 Fail-Open 回退为全量管理员菜单。
+    if (Array.isArray(res.data)) {
       return res.data
     }
     return NAVIGATION_SCHEMA
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+      return []
+    }
     return NAVIGATION_SCHEMA
   }
 }

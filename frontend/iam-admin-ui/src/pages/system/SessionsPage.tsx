@@ -28,6 +28,7 @@ import type { TableColumnsType } from 'antd'
 import { resolveErrorMessage } from '@/api/client/errors'
 import { listSessions, revokeSession } from '@/api/auth/sessions'
 import type { ActiveSession } from '@/api/auth/sessions'
+import { usePageSchema } from '@/hooks/useServerMetadata'
 import { dayjs } from '@/utils/dayjs'
 
 const { Text } = Typography
@@ -39,6 +40,7 @@ interface FilterFormValues {
 
 export default function SessionsPage() {
   const { message } = App.useApp()
+  const { hasOperation } = usePageSchema('system-sessions')
 
   const [sessions, setSessions] = useState<ActiveSession[]>([])
   const [total, setTotal] = useState(0)
@@ -54,7 +56,7 @@ export default function SessionsPage() {
     setLoading(true)
     try {
       const data = await listSessions({
-        userId: filters.userId || undefined,
+        userId: filters.userId?.trim() || undefined,
         status: filters.status || undefined,
         page,
         pageSize,
@@ -79,7 +81,7 @@ export default function SessionsPage() {
 
   const handleReset = () => {
     form.resetFields()
-    setFilters({})
+    setFilters({ status: 'ACTIVE' })
     setPage(1)
   }
 
@@ -88,7 +90,7 @@ export default function SessionsPage() {
     try {
       await revokeSession(sessionId, '管理员控制台强制下线')
       message.success('已成功强制下线该会话')
-      loadSessions()
+      await loadSessions()
     } catch (err) {
       message.error(resolveErrorMessage(err))
     } finally {
@@ -207,28 +209,29 @@ export default function SessionsPage() {
       key: 'actions',
       width: 120,
       fixed: 'right',
-      render: (_, record) => (
-        <Popconfirm
-          title="强制下线确认"
-          description={`确定要立即注销会话 ${record.sessionId} 吗？该用户将需要重新认证。`}
-          onConfirm={() => handleRevoke(record.sessionId)}
-          okText="立即下线"
-          cancelText="取消"
-          okButtonProps={{ danger: true, loading: actionLoading[record.sessionId] }}
-          disabled={record.status !== 'ACTIVE'}
-        >
-          <Button
-            type="link"
-            danger
-            size="small"
-            icon={<DisconnectOutlined />}
+      render: (_, record) =>
+        hasOperation('session:revoke') ? (
+          <Popconfirm
+            title="强制下线确认"
+            description={`确定要立即注销会话 ${record.sessionId} 吗？该用户将需要重新认证。`}
+            onConfirm={() => handleRevoke(record.sessionId)}
+            okText="立即下线"
+            cancelText="取消"
+            okButtonProps={{ danger: true, loading: actionLoading[record.sessionId] }}
             disabled={record.status !== 'ACTIVE'}
-            loading={actionLoading[record.sessionId]}
           >
-            强退
-          </Button>
-        </Popconfirm>
-      ),
+            <Button
+              type="link"
+              danger
+              size="small"
+              icon={<DisconnectOutlined />}
+              disabled={record.status !== 'ACTIVE'}
+              loading={actionLoading[record.sessionId]}
+            >
+              强退
+            </Button>
+          </Popconfirm>
+        ) : null,
     },
   ]
 
@@ -276,7 +279,12 @@ export default function SessionsPage() {
           onFinish={handleSearch}
           className="flex flex-wrap items-center gap-3"
         >
-          <Form.Item name="userId" label="用户 ID" className="mb-0">
+          <Form.Item
+            name="userId"
+            label="用户 ID"
+            className="mb-0"
+            rules={[{ pattern: /^$|^[1-9]\d{0,18}$/, message: '用户 ID 需为正整数' }]}
+          >
             <Input placeholder="输入目标用户 ID" allowClear style={{ width: 180 }} />
           </Form.Item>
           <Form.Item name="status" label="状态" className="mb-0">
@@ -320,7 +328,7 @@ export default function SessionsPage() {
             total,
             showSizeChanger: true,
             pageSizeOptions: ['10', '20', '50', '100'],
-            showTotal: (t) => `共 ${t} 条在线会话记录`,
+            showTotal: (t) => `共 ${t} 条会话记录`,
             onChange: (p, s) => {
               setPage(p)
               setPageSize(s)

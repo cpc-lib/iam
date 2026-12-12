@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ivera.iam.audit.infrastructure.persistence.mapper.DeadLetterPersistenceMapper">
+
+    <resultMap id="deadLetterRowResultMap"
+               type="cc.ivera.iam.audit.infrastructure.persistence.mapper.DeadLetterRow">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="tenant_id" javaType="java.lang.Long"/>
+            <arg column="queue_name" javaType="string"/>
+            <arg column="message_id" javaType="string"/>
+            <arg column="original_queue" javaType="string"/>
+            <arg column="original_exchange" javaType="string"/>
+            <arg column="routing_key" javaType="string"/>
+            <arg column="event_type" javaType="string"/>
+            <arg column="payload" javaType="string"/>
+            <arg column="headers_json" javaType="string"/>
+            <arg column="error_code" javaType="string"/>
+            <arg column="error_message" javaType="string"/>
+            <arg column="message_status" javaType="string"/>
+            <arg column="replay_count" javaType="_int"/>
+            <arg column="resolution_note" javaType="string"/>
+            <arg column="first_seen_at" javaType="java.time.Instant"/>
+            <arg column="last_seen_at" javaType="java.time.Instant"/>
+            <arg column="resolved_at" javaType="java.time.Instant"/>
+            <arg column="resolved_by" javaType="java.lang.Long"/>
+            <arg column="version" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="deadLetterColumns">
+        id, tenant_id, queue_name, message_id, original_queue, original_exchange, routing_key,
+        event_type, payload, headers_json, error_code, error_message, message_status,
+        replay_count, resolution_note, first_seen_at, last_seen_at, resolved_at, resolved_by, version
+    </sql>
+
+    <insert id="insertDeadLetter">
+        INSERT INTO iam_mq_dead_letter
+            (id, tenant_id, queue_name, message_id, original_queue, original_exchange, routing_key,
+             event_type, payload, headers_json, error_code, error_message, message_status,
+             replay_count, resolution_note, first_seen_at, last_seen_at, resolved_at, resolved_by, version)
+        VALUES
+            (#{message.id}, #{message.tenantId}, #{message.queueName}, #{message.messageId},
+             #{message.originalQueue}, #{message.originalExchange}, #{message.routingKey},
+             #{message.eventType}, #{message.payload}, #{message.headersJson},
+             #{message.errorCode}, #{message.errorMessage}, #{message.status},
+             #{message.replayCount}, #{message.resolutionNote}, #{message.firstSeenAt},
+             #{message.lastSeenAt}, #{message.resolvedAt}, #{message.resolvedBy}, #{message.version})
+    </insert>
+
+    <select id="selectByIdForTenant" resultMap="deadLetterRowResultMap">
+        SELECT <include refid="deadLetterColumns"/>
+        FROM iam_mq_dead_letter
+        WHERE id = #{id}
+          AND (tenant_id = #{tenantId} OR tenant_id IS NULL)
+    </select>
+
+    <select id="selectByCriteria" resultMap="deadLetterRowResultMap">
+        SELECT <include refid="deadLetterColumns"/>
+        FROM iam_mq_dead_letter
+        WHERE (tenant_id = #{tenantId} OR tenant_id IS NULL)
+        <if test="status != null and status != ''">
+            AND message_status = #{status}
+        </if>
+        <if test="queueName != null and queueName != ''">
+            AND queue_name = #{queueName}
+        </if>
+        ORDER BY first_seen_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <update id="resolvePending">
+        UPDATE iam_mq_dead_letter
+        SET message_status = #{status},
+            replay_count = #{replayCount},
+            resolved_by = #{resolvedBy},
+            resolution_note = #{resolutionNote},
+            resolved_at = #{resolvedAt},
+            version = version + 1
+        WHERE id = #{id}
+          AND version = #{expectedVersion}
+          AND message_status = 'PENDING'
+    </update>
+
+    <delete id="deleteResolvedBefore">
+        DELETE FROM iam_mq_dead_letter
+        WHERE message_status &lt;&gt; 'PENDING'
+          AND resolved_at IS NOT NULL
+          AND resolved_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
+</mapper>

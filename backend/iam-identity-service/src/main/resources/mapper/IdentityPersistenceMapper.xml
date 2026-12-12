@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper">
+<mapper namespace="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper">
 
-    <resultMap id="tenantResultMap" type="com.enterprise.iam.identity.domain.model.Tenant">
+    <resultMap id="tenantResultMap" type="cc.ivera.iam.identity.domain.model.Tenant">
         <constructor>
             <idArg column="id" javaType="_long"/>
             <arg column="tenant_code" javaType="string"/>
             <arg column="tenant_name" javaType="string"/>
-            <arg column="status" javaType="com.enterprise.iam.identity.domain.model.TenantStatus"/>
+            <arg column="status" javaType="cc.ivera.iam.identity.domain.model.TenantStatus"/>
             <arg column="version" javaType="_long"/>
             <arg column="created_at" javaType="java.time.Instant"/>
             <arg column="updated_at" javaType="java.time.Instant"/>
         </constructor>
     </resultMap>
 
-    <resultMap id="userResultMap" type="com.enterprise.iam.identity.domain.model.User">
+    <resultMap id="userResultMap" type="cc.ivera.iam.identity.domain.model.User">
         <constructor>
             <idArg column="id" javaType="_long"/>
             <arg column="tenant_id" javaType="_long"/>
@@ -24,14 +24,14 @@
             <arg column="phone" javaType="string"/>
             <arg column="department_id" javaType="java.lang.Long"/>
             <arg column="position_id" javaType="java.lang.Long"/>
-            <arg column="status" javaType="com.enterprise.iam.identity.domain.model.UserStatus"/>
+            <arg column="status" javaType="cc.ivera.iam.identity.domain.model.UserStatus"/>
             <arg column="version" javaType="_long"/>
             <arg column="created_at" javaType="java.time.Instant"/>
             <arg column="updated_at" javaType="java.time.Instant"/>
         </constructor>
     </resultMap>
 
-    <resultMap id="roleResultMap" type="com.enterprise.iam.identity.domain.model.Role">
+    <resultMap id="roleResultMap" type="cc.ivera.iam.identity.domain.model.Role">
         <constructor>
             <idArg column="id" javaType="_long"/>
             <arg column="tenant_id" javaType="_long"/>
@@ -39,20 +39,20 @@
             <arg column="role_name" javaType="string"/>
             <arg column="description" javaType="string"/>
             <arg column="priority" javaType="_int"/>
-            <arg column="status" javaType="com.enterprise.iam.identity.domain.model.RoleStatus"/>
+            <arg column="status" javaType="cc.ivera.iam.identity.domain.model.RoleStatus"/>
             <arg column="version" javaType="_long"/>
             <arg column="created_at" javaType="java.time.Instant"/>
             <arg column="updated_at" javaType="java.time.Instant"/>
         </constructor>
     </resultMap>
 
-    <resultMap id="userRoleResultMap" type="com.enterprise.iam.identity.domain.model.UserRole">
+    <resultMap id="userRoleResultMap" type="cc.ivera.iam.identity.domain.model.UserRole">
         <constructor>
             <idArg column="id" javaType="_long"/>
             <arg column="tenant_id" javaType="_long"/>
             <arg column="user_id" javaType="_long"/>
             <arg column="role_id" javaType="_long"/>
-            <arg column="status" javaType="com.enterprise.iam.identity.domain.model.UserRole$Status"/>
+            <arg column="status" javaType="cc.ivera.iam.identity.domain.model.UserRole$Status"/>
             <arg column="start_time" javaType="java.time.Instant"/>
             <arg column="expire_time" javaType="java.time.Instant"/>
             <arg column="version" javaType="_long"/>
@@ -289,7 +289,7 @@
     <update id="revokeUserRolesByRoleId">
         UPDATE iam_user_role
         SET status = 'REVOKED',
-            active_slot = 0,
+            active_slot = NULL,
             version = version + 1,
             updated_at = #{now}
         WHERE role_id = #{roleId}
@@ -334,10 +334,11 @@
     <select id="selectRolesByUserId" resultMap="roleResultMap">
         SELECT r.id, r.tenant_id, r.role_code, r.role_name, r.description, r.priority, r.status, r.version, r.created_at, r.updated_at
         FROM iam_role r
-        JOIN iam_user_role ur ON ur.role_id = r.id
+        JOIN iam_user_role ur ON ur.role_id = r.id AND ur.tenant_id = r.tenant_id
         WHERE ur.user_id = #{userId}
           AND ur.status = 'ACTIVE'
           AND ur.active_slot = 1
+          AND (ur.expire_time IS NULL OR ur.expire_time &gt; CURRENT_TIMESTAMP(3))
           AND r.delete_marker = 0
           <if test="tenantId != null and tenantId &gt; 0">
               AND ur.tenant_id = #{tenantId}
@@ -393,6 +394,7 @@
         FROM iam_user_role
         WHERE tenant_id = #{tenantId} AND user_id = #{userId} AND role_id = #{roleId}
           AND status = 'ACTIVE' AND active_slot = 1
+          AND (expire_time IS NULL OR expire_time &gt; CURRENT_TIMESTAMP(3))
     </select>
 
     <select id="selectActiveUserRolesByUser" resultMap="userRoleResultMap">
@@ -400,6 +402,7 @@
         FROM iam_user_role
         WHERE tenant_id = #{tenantId} AND user_id = #{userId}
           AND status = 'ACTIVE' AND active_slot = 1
+          AND (expire_time IS NULL OR expire_time &gt; CURRENT_TIMESTAMP(3))
     </select>
 
     <select id="selectUsersByRoleId" resultMap="userResultMap">
@@ -447,7 +450,7 @@
     </insert>
 
     <select id="selectSodPoliciesByTenant"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$SodPolicyRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$SodPolicyRow">
         SELECT id, tenant_id, policy_code, policy_name, description,
                conflicting_role_ids_json, max_allowed_roles, enforcement_mode,
                severity, status, version, created_at, updated_at
@@ -457,7 +460,7 @@
     </select>
 
     <select id="selectSodPolicyById"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$SodPolicyRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$SodPolicyRow">
         SELECT id, tenant_id, policy_code, policy_name, description,
                conflicting_role_ids_json, max_allowed_roles, enforcement_mode,
                severity, status, version, created_at, updated_at
@@ -486,7 +489,7 @@
     </insert>
 
     <select id="selectPermissionApprovalById"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$PermissionApprovalRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$PermissionApprovalRow">
         SELECT id, tenant_id, applicant_user_id, request_type, target_id,
                target_name, justification, duration_hours, status,
                process_instance_id, workflow_key, workflow_version,
@@ -497,7 +500,7 @@
     </select>
 
     <select id="selectPermissionApprovalsByTenant"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$PermissionApprovalRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$PermissionApprovalRow">
         SELECT id, tenant_id, applicant_user_id, request_type, target_id,
                target_name, justification, duration_hours, status,
                process_instance_id, workflow_key, workflow_version,
@@ -583,7 +586,7 @@
     </insert>
 
     <select id="selectMenuById"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
         SELECT id, tenant_id, parent_id, menu_key, title, path, icon,
                sort_order, status, publish_status, permission_code, component,
                visible, version, created_at, updated_at
@@ -592,7 +595,7 @@
     </select>
 
     <select id="selectMenuByKey"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
         SELECT id, tenant_id, parent_id, menu_key, title, path, icon,
                sort_order, status, publish_status, permission_code, component,
                visible, version, created_at, updated_at
@@ -601,7 +604,7 @@
     </select>
 
     <select id="selectAllMenus"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
         SELECT id, tenant_id, parent_id, menu_key, title, path, icon,
                sort_order, status, publish_status, permission_code, component,
                visible, version, created_at, updated_at
@@ -611,7 +614,7 @@
     </select>
 
     <select id="selectPublishedActiveMenus"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
         SELECT id, tenant_id, parent_id, menu_key, title, path, icon,
                sort_order, status, publish_status, permission_code, component,
                visible, version, created_at, updated_at
@@ -621,7 +624,7 @@
     </select>
 
     <select id="selectPublishedMenusByUserRoles"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
         SELECT DISTINCT m.id, m.tenant_id, m.parent_id, m.menu_key, m.title, m.path, m.icon,
                m.sort_order, m.status, m.publish_status, m.permission_code, m.component,
                m.visible, m.version, m.created_at, m.updated_at
@@ -683,6 +686,7 @@
     <update id="updateMenuSortOrder">
         UPDATE iam_menu
         SET sort_order = #{sortOrder},
+            version = version + 1,
             updated_at = #{now}
         WHERE tenant_id = #{tenantId} AND id = #{id} AND delete_marker = 0
     </update>
@@ -694,6 +698,20 @@
             updated_at = #{now}
         WHERE tenant_id = #{tenantId} AND id = #{id} AND version = #{expectedVersion} AND delete_marker = 0
     </update>
+
+    <select id="countChildMenus" resultType="int">
+        SELECT COUNT(1)
+        FROM iam_menu
+        WHERE tenant_id = #{tenantId}
+          AND parent_id = #{menuId}
+          AND delete_marker = 0
+    </select>
+
+    <delete id="deleteRoleMenusByMenuId">
+        DELETE FROM iam_role_menu
+        WHERE tenant_id = #{tenantId}
+          AND menu_id = #{menuId}
+    </delete>
 
     <!-- ==================== Dict Type Mappings ==================== -->
     <insert id="insertDictType">
@@ -722,7 +740,7 @@
     </update>
 
     <select id="selectDictTypeById"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictTypeRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictTypeRow">
         SELECT id, tenant_id, dict_type, dict_name, status, description, version, created_at, updated_at
         FROM iam_dict_type
         WHERE tenant_id = #{tenantId} AND id = #{id} AND delete_marker = 0
@@ -730,7 +748,7 @@
     </select>
 
     <select id="selectDictTypeByType"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictTypeRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictTypeRow">
         SELECT id, tenant_id, dict_type, dict_name, status, description, version, created_at, updated_at
         FROM iam_dict_type
         WHERE tenant_id = #{tenantId} AND dict_type = #{dictType} AND delete_marker = 0
@@ -738,7 +756,7 @@
     </select>
 
     <select id="selectDictTypesPage"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictTypeRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictTypeRow">
         SELECT id, tenant_id, dict_type, dict_name, status, description, version, created_at, updated_at
         FROM iam_dict_type
         WHERE tenant_id = #{tenantId} AND delete_marker = 0
@@ -795,7 +813,7 @@
     </update>
 
     <select id="selectDictDataById"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictDataRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictDataRow">
         SELECT id, tenant_id, dict_type, dict_label, dict_value, sort_order, status, css_tag, is_default, description, version, created_at, updated_at
         FROM iam_dict_data
         WHERE tenant_id = #{tenantId} AND id = #{id} AND delete_marker = 0
@@ -803,7 +821,7 @@
     </select>
 
     <select id="selectDictDataByType"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictDataRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictDataRow">
         SELECT id, tenant_id, dict_type, dict_label, dict_value, sort_order, status, css_tag, is_default, description, version, created_at, updated_at
         FROM iam_dict_data
         WHERE tenant_id = #{tenantId} AND dict_type = #{dictType} AND status = 'ACTIVE' AND delete_marker = 0
@@ -811,7 +829,7 @@
     </select>
 
     <select id="selectDictDataPage"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictDataRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictDataRow">
         SELECT id, tenant_id, dict_type, dict_label, dict_value, sort_order, status, css_tag, is_default, description, version, created_at, updated_at
         FROM iam_dict_data
         WHERE tenant_id = #{tenantId} AND delete_marker = 0
@@ -844,7 +862,7 @@
     </select>
 
     <select id="selectUiPageSchemaByKey"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$UiPageSchemaRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$UiPageSchemaRow">
         SELECT page_key AS pageKey,
                title,
                resource_type AS resourceType,
@@ -856,7 +874,7 @@
     </select>
 
     <select id="selectUiFieldSchemaByResourceType"
-            resultType="com.enterprise.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$UiFieldSchemaRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$UiFieldSchemaRow">
         SELECT resource_type AS resourceType,
                fields_json AS fieldsJson
         FROM iam_ui_field_schema

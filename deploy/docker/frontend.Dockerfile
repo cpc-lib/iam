@@ -1,6 +1,6 @@
 # Multi-stage Dockerfile for iam-admin-ui (DEF-060).
 # Build from repository root:
-#   docker build -f deploy/docker/frontend.Dockerfile -t enterprise-iam/iam-admin-ui:latest .
+#   docker build -f deploy/docker/frontend.Dockerfile -t iam/iam-admin-ui:latest .
 FROM node:22-alpine AS builder
 WORKDIR /app
 

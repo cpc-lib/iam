@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>com.enterprise.iam</groupId>
+        <groupId>cc.ivera.iam</groupId>
         <artifactId>iam-framework</artifactId>
         <version>1.10.1-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
@@ -13,12 +13,12 @@
     <name>iam-idempotent-spring-boot-starter</name>
     <dependencies>
         <dependency>
-            <groupId>com.enterprise.iam</groupId>
+            <groupId>cc.ivera.iam</groupId>
             <artifactId>iam-common-core</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.enterprise.iam</groupId>
+            <groupId>cc.ivera.iam</groupId>
             <artifactId>iam-common-security</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -31,8 +31,13 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.enterprise.iam</groupId>
+            <groupId>cc.ivera.iam</groupId>
             <artifactId>iam-common-mybatis</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>cc.ivera.iam</groupId>
+            <artifactId>iam-common-lock</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -46,7 +51,7 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>com.enterprise.iam</groupId>
+            <groupId>cc.ivera.iam</groupId>
             <artifactId>iam-test-support</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>

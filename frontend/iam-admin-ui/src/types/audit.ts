@@ -12,6 +12,8 @@ export interface AuditLog {
   resourceType: string
   resourceId: AuditId
   detail: string | null
+  /** 端到端链路 TraceId（spec §14.1）；MQ 归集的事件可能缺失 */
+  traceId: string | null
   createdAt: string
 }
 
@@ -20,6 +22,8 @@ export interface AuditLogQueryParams {
   tenantId: AuditId
   actorId?: AuditId
   action?: string
+  /** 端到端链路 TraceId（精确匹配，最长 64） */
+  traceId?: string
   /** ISO-8601 即时时间 */
   from?: string
   to?: string
@@ -40,8 +44,10 @@ export interface AuditAnalyticsSummary {
   denyCount: number
   highRiskEventCount: number
   olapEngine: 'CLICKHOUSE' | 'RELATIONAL_OLAP'
-  actionDistribution: AuditDistributionBucket[]
-  resourceDistribution: AuditDistributionBucket[]
+  actionDistribution: Record<string, number>
+  resourceDistribution: Record<string, number>
+  topActions?: AuditDistributionBucket[]
+  topResources?: AuditDistributionBucket[]
 }
 
 export interface AuditArchiveExportResult {
@@ -49,4 +55,42 @@ export interface AuditArchiveExportResult {
   exportedCount: number
   storageTarget: string
   exportedAt: string
+}
+
+// ---------- MQ 死信台账与人工重投（spec §14.2.4） ----------
+
+export type DeadLetterStatus = 'PENDING' | 'REPLAYED' | 'DISCARDED'
+
+/** GET /admin/v1/audit/dead-letters 返回条目（不含 payload / headers） */
+export interface DeadLetterSummary {
+  id: AuditId
+  tenantId: AuditId | null
+  queueName: string
+  messageId: string
+  originalQueue: string | null
+  originalExchange: string | null
+  routingKey: string | null
+  eventType: string | null
+  errorCode: string | null
+  errorMessage: string | null
+  status: DeadLetterStatus
+  replayCount: number
+  resolutionNote: string | null
+  firstSeenAt: string
+  lastSeenAt: string
+  resolvedAt: string | null
+  resolvedBy: AuditId | null
+  version: number
+}
+
+/** GET /admin/v1/audit/dead-letters/{id} 详情（含原始消息体与可重投头） */
+export interface DeadLetterDetail extends DeadLetterSummary {
+  payload: string
+  headersJson: string | null
+}
+
+export interface DeadLetterQueryParams {
+  status?: DeadLetterStatus
+  queueName?: string
+  limit?: number
 }

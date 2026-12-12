@@ -30,7 +30,14 @@ async function hashOnMainThread(file: File, onProgress?: (percent: number) => vo
  * 计算文件 SHA-256：优先 Web Worker 后台计算（不冻结 UI），
  * Worker 不可用（如测试环境）时回退主线程整读。
  */
-export function hashFileSha256(file: File, onProgress?: (percent: number) => void): Promise<string> {
+export function hashFileSha256(
+  file: File,
+  onProgress?: (percent: number) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  if (signal?.aborted) {
+    return Promise.reject(new ApiError('IAM_FILE_HASH_ABORTED', '文件校验已取消'))
+  }
   return new Promise((resolve, reject) => {
     let worker: Worker
     try {
@@ -40,20 +47,37 @@ export function hashFileSha256(file: File, onProgress?: (percent: number) => voi
       return
     }
 
+    const onAbort = () => {
+      worker.terminate()
+      reject(new ApiError('IAM_FILE_HASH_ABORTED', '文件校验已取消'))
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+
+    const cleanup = () => {
+      signal?.removeEventListener('abort', onAbort)
+    }
+
     worker.onmessage = (event: MessageEvent<Sha256WorkerOutboundMessage>) => {
       const message = event.data
       if (message.type === 'progress') {
         onProgress?.(message.progress)
       } else if (message.type === 'done') {
+        cleanup()
         worker.terminate()
         resolve(message.hash)
       } else {
+        cleanup()
         worker.terminate()
         reject(new ApiError('IAM_FILE_HASH_FAILED', message.message))
       }
     }
     worker.onerror = () => {
+      cleanup()
       worker.terminate()
+      if (signal?.aborted) {
+        reject(new ApiError('IAM_FILE_HASH_ABORTED', '文件校验已取消'))
+        return
+      }
       void hashOnMainThread(file, onProgress).then(resolve, reject)
     }
 

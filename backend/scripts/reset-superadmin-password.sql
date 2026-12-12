@@ -1,5 +1,5 @@
 -- ====================================================================
--- Enterprise IAM - 超级系统管理员 (superadmin) 应急密码重置 SQL
+-- IAM Platform - 超级系统管理员 (superadmin) 应急密码重置 SQL
 -- 适用场景: 运维人员直接在 MySQL 客户端 / Navicat / Docker 中执行
 -- 默认重置密码: admin123
 -- 对应 Argon2id (m=19456, t=2, p=1) PHC 密文:

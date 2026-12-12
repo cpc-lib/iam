@@ -65,3 +65,19 @@ test('Frontend API clients never invoke blocked /internal/v1/ endpoints (DEF-020
     )
   }
 })
+
+test('Page operation gates use permission codes, never DOM control ids (DEF-146)', () => {
+  const pagesDir = path.resolve(import.meta.dirname, '../src/pages')
+  const files = collectTsFiles(pagesDir)
+  assert.ok(files.length > 0, 'Expected page files under src/pages')
+
+  for (const file of files) {
+    const content = fs.readFileSync(file, 'utf8')
+    const controlIds = content.match(/hasOperation\(\s*['"]btn-[^'"]*['"]\s*\)/g)
+    assert.equal(
+      controlIds,
+      null,
+      `hasOperation must receive an operationId (resource:action); control id found in ${path.relative(pagesDir, file)}: ${controlIds?.join(', ')}`,
+    )
+  }
+})

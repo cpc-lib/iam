@@ -1,9 +1,9 @@
 @echo off
 chcp 65001 >nul
-title Enterprise IAM - Reset Superadmin Password
+title IAM Platform - Reset Superadmin Password
 
 echo ==================================================================
-echo  Enterprise IAM - 超级管理员密码应急重置 (Windows Batch)
+echo  IAM Platform - 超级管理员密码应急重置 (Windows Batch)
 echo ==================================================================
 echo.
 

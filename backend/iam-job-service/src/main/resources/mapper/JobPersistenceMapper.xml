@@ -1,20 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.job.infrastructure.persistence.mapper.JobPersistenceMapper">
+<mapper namespace="cc.ivera.iam.job.infrastructure.persistence.mapper.JobPersistenceMapper">
 
-    <select id="findAllDefinitions" resultType="com.enterprise.iam.job.infrastructure.persistence.mapper.JobDefinitionRow">
-        SELECT id, job_code AS jobCode, job_name AS jobName, description,
-               cron_expression AS cronExpression, status, created_at AS createdAt, updated_at AS updatedAt
-        FROM iam_job_definition
-        ORDER BY id ASC
+    <select id="findAllDefinitions" resultType="cc.ivera.iam.job.infrastructure.persistence.mapper.JobDefinitionRow">
+        SELECT d.id, d.job_code AS jobCode, d.job_name AS jobName, d.description,
+               d.cron_expression AS cronExpression, d.status,
+               d.created_at AS createdAt, d.updated_at AS updatedAt,
+               (SELECT MAX(e.created_at)
+                FROM iam_job_execution_log e
+                WHERE e.job_code = d.job_code) AS lastExecutionTime
+        FROM iam_job_definition d
+        ORDER BY d.id ASC
+        LIMIT 500
     </select>
 
-    <select id="findDefinitionByCode" resultType="com.enterprise.iam.job.infrastructure.persistence.mapper.JobDefinitionRow">
-        SELECT id, job_code AS jobCode, job_name AS jobName, description,
-               cron_expression AS cronExpression, status, created_at AS createdAt, updated_at AS updatedAt
-        FROM iam_job_definition
-        WHERE job_code = #{jobCode}
+    <select id="findDefinitionByCode" resultType="cc.ivera.iam.job.infrastructure.persistence.mapper.JobDefinitionRow">
+        SELECT d.id, d.job_code AS jobCode, d.job_name AS jobName, d.description,
+               d.cron_expression AS cronExpression, d.status,
+               d.created_at AS createdAt, d.updated_at AS updatedAt,
+               (SELECT MAX(e.created_at)
+                FROM iam_job_execution_log e
+                WHERE e.job_code = d.job_code) AS lastExecutionTime
+        FROM iam_job_definition d
+        WHERE d.job_code = #{jobCode}
     </select>
 
     <insert id="insertDefinition">
@@ -47,7 +56,7 @@
         WHERE id = #{id}
     </update>
 
-    <select id="findExecutionLogsByCode" resultType="com.enterprise.iam.job.infrastructure.persistence.mapper.JobExecutionLogRow">
+    <select id="findExecutionLogsByCode" resultType="cc.ivera.iam.job.infrastructure.persistence.mapper.JobExecutionLogRow">
         SELECT id, job_code AS jobCode, execution_id AS executionId, status,
                start_time AS startTime, end_time AS endTime,
                items_processed AS itemsProcessed, items_converged AS itemsConverged,
@@ -58,7 +67,7 @@
         LIMIT #{limit}
     </select>
 
-    <select id="findExecutionLogById" resultType="com.enterprise.iam.job.infrastructure.persistence.mapper.JobExecutionLogRow">
+    <select id="findExecutionLogById" resultType="cc.ivera.iam.job.infrastructure.persistence.mapper.JobExecutionLogRow">
         SELECT id, job_code AS jobCode, execution_id AS executionId, status,
                start_time AS startTime, end_time AS endTime,
                items_processed AS itemsProcessed, items_converged AS itemsConverged,
@@ -66,5 +75,11 @@
         FROM iam_job_execution_log
         WHERE id = #{id}
     </select>
+
+    <delete id="deleteExecutionLogsBefore">
+        DELETE FROM iam_job_execution_log
+        WHERE created_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
 
 </mapper>

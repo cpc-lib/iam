@@ -100,7 +100,7 @@ function convertMenuToTreeSelect(nodes: MenuNode[]): TreeSelectOption[] {
 export default function MenusPage() {
   const { message } = App.useApp()
   const user = useAuthStore((s) => s.user)
-  const tenantId = user?.tenantId || '1'
+  const tenantId = user?.tenantId ?? ''
   const { hasOperation } = usePageSchema('system-menus')
 
   // 过滤与分页查询状态
@@ -233,6 +233,7 @@ export default function MenusPage() {
       void fetchData()
       void loadMasterTree()
     } catch (error) {
+      if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
     } finally {
       setSubmitting(false)
@@ -248,6 +249,7 @@ export default function MenusPage() {
         ...values,
         tenantId,
         code: editingMenu.code,
+        parentId: editingMenu.parentId ?? null,
         sortOrder: values.sortOrder ?? editingMenu.sortOrder,
       })
       message.success('菜单配置已更新（状态已进入待发布）')
@@ -256,6 +258,7 @@ export default function MenusPage() {
       void fetchData()
       void loadMasterTree()
     } catch (error) {
+      if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
     } finally {
       setSubmitting(false)

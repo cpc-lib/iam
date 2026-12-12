@@ -1,6 +1,6 @@
-# Multi-stage Dockerfile for any Enterprise IAM Spring Boot service (DEF-060).
+# Multi-stage Dockerfile for any IAM Platform Spring Boot service (DEF-060).
 # Build from repository root:
-#   docker build -f deploy/docker/backend.Dockerfile --build-arg SERVICE_MODULE=iam-gateway -t enterprise-iam/iam-gateway:latest .
+#   docker build -f deploy/docker/backend.Dockerfile --build-arg SERVICE_MODULE=iam-gateway -t iam/iam-gateway:latest .
 FROM maven:3.9.9-eclipse-temurin-21 AS builder
 WORKDIR /workspace
 ARG SERVICE_MODULE
@@ -12,7 +12,7 @@ COPY backend/iam-test-support backend/iam-test-support
 COPY backend/${SERVICE_MODULE} backend/${SERVICE_MODULE}
 COPY backend backend
 
-RUN mvn -f backend/pom.xml -pl ${SERVICE_MODULE} -am -DskipTests package
+RUN mvn -f backend/pom.xml -pl ${SERVICE_MODULE} -am -DskipTests clean package
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app

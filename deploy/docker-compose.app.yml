@@ -1,12 +1,12 @@
 # ==============================================================================
-# Enterprise IAM & Dynamic Authorization Platform
+# IAM Platform & Dynamic Authorization
 # 全栈应用层 Docker Compose 编排文件 (DEF-010 / DEF-015)
 # 覆盖：iam-gateway + 全部 9 大业务微服务 + iam-admin-ui 前端
 # 用法：先启动基础设施，再叠起全栈应用：
 #   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.app.yml up -d
 # ==============================================================================
 
-name: enterprise-iam-app
+name: iam
 
 x-java-service-env: &java-common-env
   SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
@@ -33,6 +33,7 @@ x-java-service-env: &java-common-env
   IAM_AUDIT_BASE_URL: http://iam-audit:8087
   IAM_JOB_BASE_URL: http://iam-job:8088
   IAM_WORKFLOW_BASE_URL: http://iam-workflow:8089
+  IAM_WORKFLOW_URI: http://iam-workflow:8089
   IAM_INTERNAL_SERVICE_TOKEN: ${IAM_INTERNAL_SERVICE_TOKEN:?IAM_INTERNAL_SERVICE_TOKEN must be set}
 
 services:
@@ -42,13 +43,14 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       args:
         SERVICE_MODULE: iam-gateway
-    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-gateway:${IAM_IMAGE_TAG:-latest}
+    image: ${IAM_IMAGE_PREFIX:-iam}/iam-gateway:${IAM_IMAGE_TAG:-latest}
     container_name: iam-gateway
     restart: unless-stopped
     ports:
-      - "${IAM_GATEWAY_PORT:-8080}:8080"
+      - "${IAM_GATEWAY_BIND_HOST:-127.0.0.1}:${IAM_GATEWAY_PORT:-8080}:8080"
     environment:
       <<: *java-common-env
+      IAM_ACTUATOR_EXPOSURE: ${IAM_GATEWAY_ACTUATOR_EXPOSURE:-health}
       IAM_AUTH_URI: http://iam-auth:8081
       IAM_IDENTITY_URI: http://iam-identity:8082
       IAM_ORGANIZATION_URI: http://iam-organization:8083
@@ -69,7 +71,7 @@ services:
       redis:
         condition: service_healthy
       iam-auth:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
       interval: 15s
@@ -85,7 +87,7 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       args:
         SERVICE_MODULE: iam-auth-service
-    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-auth-service:${IAM_IMAGE_TAG:-latest}
+    image: ${IAM_IMAGE_PREFIX:-iam}/iam-auth-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-auth
     restart: unless-stopped
     environment:
@@ -93,10 +95,13 @@ services:
       DB_URL: jdbc:mysql://mysql:3306/iam_auth?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PEM: ${IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PEM:?IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PEM must be set}
       IAM_AUTH_CRYPTO_REFRESH_TOKEN_HMAC_SECRET: ${IAM_AUTH_CRYPTO_REFRESH_TOKEN_HMAC_SECRET:?IAM_AUTH_CRYPTO_REFRESH_TOKEN_HMAC_SECRET must be set}
+      IAM_AUTH_COOKIE_SECURE: ${IAM_AUTH_COOKIE_SECURE:-true}
     depends_on:
       mysql:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/actuator/health/readiness || exit 1"]
@@ -113,7 +118,7 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       args:
         SERVICE_MODULE: iam-identity-service
-    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-identity-service:${IAM_IMAGE_TAG:-latest}
+    image: ${IAM_IMAGE_PREFIX:-iam}/iam-identity-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-identity
     restart: unless-stopped
     environment:
@@ -122,6 +127,10 @@ services:
       DB_URL: jdbc:mysql://mysql:3306/iam_identity?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
     depends_on:
       mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8082/actuator/health/readiness || exit 1"]
@@ -138,7 +147,7 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       args:
         SERVICE_MODULE: iam-organization-service
-    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-organization-service:${IAM_IMAGE_TAG:-latest}
+    image: ${IAM_IMAGE_PREFIX:-iam}/iam-organization-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-organization
     restart: unless-stopped
     environment:
@@ -146,6 +155,10 @@ services:
       DB_URL: jdbc:mysql://mysql:3306/iam_organization?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
     depends_on:
       mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8083/actuator/health/readiness || exit 1"]
@@ -162,7 +175,7 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       args:
         SERVICE_MODULE: iam-authorization-service
-    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-authorization-service:${IAM_IMAGE_TAG:-latest}
+    image: ${IAM_IMAGE_PREFIX:-iam}/iam-authorization-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-authorization
     restart: unless-stopped
     environment:
@@ -190,7 +203,7 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       args:
         SERVICE_MODULE: iam-sharing-service
-    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-sharing-service:${IAM_IMAGE_TAG:-latest}
+    image: ${IAM_IMAGE_PREFIX:-iam}/iam-sharing-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-sharing
     restart: unless-stopped
     environment:
@@ -216,7 +229,7 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       args:
         SERVICE_MODULE: iam-file-service
-    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-file-service:${IAM_IMAGE_TAG:-latest}
+    image: ${IAM_IMAGE_PREFIX:-iam}/iam-file-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-file
     restart: unless-stopped
     environment:
@@ -235,6 +248,10 @@ services:
         condition: service_healthy
       rustfs:
         condition: service_healthy
+      rustfs-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8086/actuator/health/readiness || exit 1"]
       interval: 15s
@@ -250,15 +267,17 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       args:
         SERVICE_MODULE: iam-audit-service
-    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-audit-service:${IAM_IMAGE_TAG:-latest}
+    image: ${IAM_IMAGE_PREFIX:-iam}/iam-audit-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-audit
     restart: unless-stopped
     environment:
       <<: *java-common-env
       DB_URL: jdbc:mysql://mysql:3306/iam_audit?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      IAM_AUDIT_ARCHIVE_ENABLED: ${IAM_AUDIT_ARCHIVE_ENABLED:-true}
+      IAM_AUDIT_ARCHIVE_SWEEP_ENABLED: ${IAM_AUDIT_ARCHIVE_SWEEP_ENABLED:-true}
       IAM_AUDIT_ARCHIVE_ENDPOINT: http://rustfs:9000
       IAM_AUDIT_ARCHIVE_REGION: ${RUSTFS_REGION:-us-east-1}
-      IAM_AUDIT_ARCHIVE_BUCKET: iam-audit-cold-archive
+      IAM_AUDIT_ARCHIVE_BUCKET: ${IAM_AUDIT_ARCHIVE_BUCKET:-iam-audit-cold-archive}
       IAM_AUDIT_ARCHIVE_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY must be set}
       IAM_AUDIT_ARCHIVE_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY must be set}
       IAM_AUDIT_ARCHIVE_PATH_STYLE_ACCESS: "true"
@@ -268,6 +287,10 @@ services:
       rabbitmq:
         condition: service_healthy
       rustfs:
+        condition: service_healthy
+      rustfs-init:
+        condition: service_completed_successfully
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8087/actuator/health/readiness || exit 1"]
@@ -284,7 +307,7 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       args:
         SERVICE_MODULE: iam-job-service
-    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-job-service:${IAM_IMAGE_TAG:-latest}
+    image: ${IAM_IMAGE_PREFIX:-iam}/iam-job-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-job
     restart: unless-stopped
     environment:
@@ -292,6 +315,8 @@ services:
       DB_URL: jdbc:mysql://mysql:3306/iam_job?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
     depends_on:
       mysql:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8088/actuator/health/readiness || exit 1"]
@@ -308,7 +333,7 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       args:
         SERVICE_MODULE: iam-workflow-service
-    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-workflow-service:${IAM_IMAGE_TAG:-latest}
+    image: ${IAM_IMAGE_PREFIX:-iam}/iam-workflow-service:${IAM_IMAGE_TAG:-latest}
     container_name: iam-workflow
     restart: unless-stopped
     environment:
@@ -319,6 +344,8 @@ services:
       IAM_ORGANIZATION_URI: http://iam-organization:8083
     depends_on:
       mysql:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8089/actuator/health/readiness || exit 1"]
@@ -333,11 +360,11 @@ services:
     build:
       context: ..
       dockerfile: deploy/docker/frontend.Dockerfile
-    image: ${IAM_IMAGE_PREFIX:-enterprise-iam}/iam-admin-ui:${IAM_IMAGE_TAG:-latest}
+    image: ${IAM_IMAGE_PREFIX:-iam}/iam-admin-ui:${IAM_IMAGE_TAG:-latest}
     container_name: iam-admin-ui
     restart: unless-stopped
     ports:
-      - "${IAM_UI_PORT:-3000}:80"
+      - "${IAM_UI_BIND_HOST:-127.0.0.1}:${IAM_UI_PORT:-3000}:80"
     depends_on:
       iam-gateway:
         condition: service_healthy

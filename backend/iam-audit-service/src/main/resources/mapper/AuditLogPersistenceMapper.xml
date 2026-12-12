@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.audit.infrastructure.persistence.mapper.AuditLogPersistenceMapper">
+<mapper namespace="cc.ivera.iam.audit.infrastructure.persistence.mapper.AuditLogPersistenceMapper">
 
-    <resultMap id="auditLogResultMap" type="com.enterprise.iam.audit.domain.model.AuditLog">
+    <resultMap id="auditLogResultMap" type="cc.ivera.iam.audit.domain.model.AuditLog">
         <constructor>
             <idArg column="id" javaType="_long"/>
             <arg column="tenant_id" javaType="_long"/>
@@ -11,11 +11,12 @@
             <arg column="resource_type" javaType="string"/>
             <arg column="resource_id" javaType="_long"/>
             <arg column="detail" javaType="string"/>
+            <arg column="trace_id" javaType="string"/>
             <arg column="created_at" javaType="java.time.Instant"/>
         </constructor>
     </resultMap>
 
-    <resultMap id="auditArchiveRowResultMap" type="com.enterprise.iam.audit.domain.model.AuditArchiveRow">
+    <resultMap id="auditArchiveRowResultMap" type="cc.ivera.iam.audit.domain.model.AuditArchiveRow">
         <constructor>
             <idArg column="id" javaType="_long"/>
             <arg column="tenant_id" javaType="_long"/>
@@ -24,6 +25,7 @@
             <arg column="resource_type" javaType="string"/>
             <arg column="resource_id" javaType="java.lang.Long"/>
             <arg column="detail" javaType="string"/>
+            <arg column="trace_id" javaType="string"/>
             <arg column="created_at" javaType="java.time.Instant"/>
             <arg column="source_service" javaType="string"/>
             <arg column="source_event_id" javaType="java.lang.Long"/>
@@ -32,17 +34,17 @@
 
     <insert id="insertAuditLog">
         INSERT INTO iam_audit_log
-            (id, tenant_id, actor_id, action, resource_type, resource_id, detail, created_at)
+            (id, tenant_id, actor_id, action, resource_type, resource_id, detail, trace_id, created_at)
         VALUES
-            (#{id}, #{tenantId}, #{actorId}, #{action}, #{resourceType}, #{resourceId}, #{detail}, #{createdAt})
+            (#{id}, #{tenantId}, #{actorId}, #{action}, #{resourceType}, #{resourceId}, #{detail}, #{traceId}, #{createdAt})
     </insert>
 
     <insert id="insertAuditLogIfSourceEventAbsent">
         INSERT INTO iam_audit_log
-            (id, tenant_id, actor_id, action, resource_type, resource_id, detail, created_at,
+            (id, tenant_id, actor_id, action, resource_type, resource_id, detail, trace_id, created_at,
              source_service, source_event_id)
         VALUES
-            (#{id}, #{tenantId}, #{actorId}, #{action}, #{resourceType}, #{resourceId}, #{detail}, #{createdAt},
+            (#{id}, #{tenantId}, #{actorId}, #{action}, #{resourceType}, #{resourceId}, #{detail}, #{traceId}, #{createdAt},
              #{sourceService}, #{sourceEventId})
     </insert>
 
@@ -54,7 +56,7 @@
     </select>
 
     <select id="selectByCriteria" resultMap="auditLogResultMap">
-        SELECT id, tenant_id, actor_id, action, resource_type, resource_id, detail, created_at
+        SELECT id, tenant_id, actor_id, action, resource_type, resource_id, detail, trace_id, created_at
         FROM iam_audit_log
         WHERE tenant_id = #{tenantId}
         <if test="actorId != null">
@@ -62,6 +64,9 @@
         </if>
         <if test="action != null and action != ''">
             AND action = #{action}
+        </if>
+        <if test="traceId != null and traceId != ''">
+            AND trace_id = #{traceId}
         </if>
         <if test="from != null">
             AND created_at &gt;= #{from}
@@ -79,7 +84,28 @@
         WHERE tenant_id = #{tenantId}
     </select>
 
-    <select id="countGroupByAction" resultType="com.enterprise.iam.audit.domain.model.AuditBucketCount">
+    <select id="countDenyAndHighRiskByTenant"
+            resultType="cc.ivera.iam.audit.infrastructure.persistence.mapper.AuditLogPersistenceMapper$RiskCountRow">
+        SELECT
+            COALESCE(SUM(CASE
+                WHEN UPPER(action) LIKE '%FAIL%'
+                  OR UPPER(action) LIKE '%DENY%'
+                  OR UPPER(action) LIKE '%REJECT%'
+                  OR UPPER(action) LIKE '%REVOKE%'
+                THEN 1 ELSE 0 END), 0) AS denyCount,
+            COALESCE(SUM(CASE
+                WHEN UPPER(action) LIKE '%DELETE%'
+                  OR UPPER(action) LIKE '%REVOKE%'
+                  OR UPPER(action) LIKE '%PURGE%'
+                  OR UPPER(action) LIKE '%PRIVILEGE%'
+                  OR UPPER(action) LIKE '%SOD%'
+                  OR UPPER(action) LIKE '%FAIL%'
+                THEN 1 ELSE 0 END), 0) AS highRiskCount
+        FROM iam_audit_log
+        WHERE tenant_id = #{tenantId}
+    </select>
+
+    <select id="countGroupByAction" resultType="cc.ivera.iam.audit.domain.model.AuditBucketCount">
         SELECT action AS `key`, COUNT(*) AS `count`
         FROM iam_audit_log
         WHERE tenant_id = #{tenantId}
@@ -88,7 +114,7 @@
         LIMIT 50
     </select>
 
-    <select id="countGroupByResourceType" resultType="com.enterprise.iam.audit.domain.model.AuditBucketCount">
+    <select id="countGroupByResourceType" resultType="cc.ivera.iam.audit.domain.model.AuditBucketCount">
         SELECT resource_type AS `key`, COUNT(*) AS `count`
         FROM iam_audit_log
         WHERE tenant_id = #{tenantId}
@@ -98,7 +124,7 @@
     </select>
 
     <select id="selectExportRowsByRange" resultMap="auditArchiveRowResultMap">
-        SELECT id, tenant_id, actor_id, action, resource_type, resource_id, detail, created_at,
+        SELECT id, tenant_id, actor_id, action, resource_type, resource_id, detail, trace_id, created_at,
                source_service, source_event_id
         FROM iam_audit_log
         WHERE tenant_id = #{tenantId}

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.authorization.infrastructure.persistence.mapper.AuthorizationPersistenceMapper">
+<mapper namespace="cc.ivera.iam.authorization.infrastructure.persistence.mapper.AuthorizationPersistenceMapper">
 
     <insert id="insertAbacPolicy">
         INSERT INTO iam_abac_policy (
@@ -14,17 +14,18 @@
     </insert>
 
     <select id="selectAbacPoliciesByTenant"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.AbacPolicyRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.AbacPolicyRow">
         SELECT id, tenant_id, policy_code, policy_name, resource_type, operation,
             effect, priority, condition_expr, description, status, version,
             created_at, updated_at
         FROM iam_abac_policy
         WHERE tenant_id = #{tenantId}
         ORDER BY priority DESC, id ASC
+        LIMIT 500
     </select>
 
     <select id="selectActiveAbacPoliciesByResourceAndOperation"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.AbacPolicyRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.AbacPolicyRow">
         SELECT id, tenant_id, policy_code, policy_name, resource_type, operation,
             effect, priority, condition_expr, description, status, version,
             created_at, updated_at
@@ -34,10 +35,11 @@
           AND resource_type IN (#{resourceType}, '*')
           AND operation IN (#{operation}, '*')
         ORDER BY priority DESC, id ASC
+        LIMIT 500
     </select>
 
     <select id="selectAbacPolicyById"
-            resultType="com.enterprise.iam.authorization.infrastructure.persistence.row.AbacPolicyRow">
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.AbacPolicyRow">
         SELECT id, tenant_id, policy_code, policy_name, resource_type, operation,
             effect, priority, condition_expr, description, status, version,
             created_at, updated_at

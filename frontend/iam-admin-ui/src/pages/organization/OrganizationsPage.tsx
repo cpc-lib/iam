@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ApartmentOutlined,
   CheckCircleOutlined,
@@ -19,7 +19,6 @@ import {
   Empty,
   Form,
   Input,
-  InputNumber,
   Popconfirm,
   Row,
   Space,
@@ -96,7 +95,7 @@ function findNode(nodes: DepartmentNode[], id: string): DepartmentNode | null {
 export default function OrganizationsPage() {
   const { message } = App.useApp()
   const user = useAuthStore((s) => s.user)
-  const tenantId = user?.tenantId || '1'
+  const tenantId = user?.tenantId ?? ''
   const { hasOperation } = usePageSchema('organization-orgs')
 
   const [treeData, setTreeData] = useState<DepartmentNode[]>([])
@@ -115,12 +114,15 @@ export default function OrganizationsPage() {
   const [createForm] = Form.useForm<CreateOrganizationRequest>()
   const [editForm] = Form.useForm<UpdateOrganizationRequest>()
 
+  const selectedKeyRef = useRef<string | null>(selectedKey)
+  selectedKeyRef.current = selectedKey
+
   const fetchTree = useCallback(async (selectId?: string) => {
     setLoading(true)
     try {
       const data = await getOrganizationTree(tenantId)
       setTreeData(data)
-      const targetId = selectId || selectedKey || (data.length > 0 ? data[0].id : null)
+      const targetId = selectId || selectedKeyRef.current || (data.length > 0 ? data[0].id : null)
       if (targetId) {
         setSelectedKey(targetId)
         const found = findNode(data, targetId)
@@ -133,7 +135,7 @@ export default function OrganizationsPage() {
     } finally {
       setLoading(false)
     }
-  }, [tenantId, selectedKey, message])
+  }, [tenantId, message])
 
   const fetchMembers = useCallback(async (nodeId: string) => {
     setMembersLoading(true)
@@ -182,6 +184,7 @@ export default function OrganizationsPage() {
       createForm.resetFields()
       void fetchTree(created.id)
     } catch (error) {
+      if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
     } finally {
       setSubmitting(false)
@@ -200,12 +203,12 @@ export default function OrganizationsPage() {
         parentId: selectedNode.parentId ?? null,
         leaderUserId: values.leaderUserId?.trim() || null,
         version: selectedNode.version ?? 0,
-        sortOrder: values.sortOrder ?? selectedNode.sortOrder,
       })
       message.success('部门信息更新成功')
       setEditOpen(false)
       void fetchTree(selectedNode.id)
     } catch (error) {
+      if (error && typeof error === 'object' && 'errorFields' in error) return
       message.error(resolveErrorMessage(error))
     } finally {
       setSubmitting(false)
@@ -216,10 +219,10 @@ export default function OrganizationsPage() {
     if (!selectedNode) return
     try {
       if (selectedNode.status === 'ACTIVE') {
-        await disableOrganization(selectedNode.id, tenantId)
+        await disableOrganization(selectedNode.id, tenantId, selectedNode.version ?? 0)
         message.success(`部门「${selectedNode.name}」已停用`)
       } else {
-        await enableOrganization(selectedNode.id, tenantId)
+        await enableOrganization(selectedNode.id, tenantId, selectedNode.version ?? 0)
         message.success(`部门「${selectedNode.name}」已启用`)
       }
       void fetchTree(selectedNode.id)
@@ -231,7 +234,7 @@ export default function OrganizationsPage() {
   const handleDelete = async () => {
     if (!selectedNode) return
     try {
-      await deleteOrganization(selectedNode.id, tenantId)
+      await deleteOrganization(selectedNode.id, tenantId, selectedNode.version ?? 0)
       message.success(`部门「${selectedNode.name}」已删除`)
       setSelectedKey(null)
       setSelectedNode(null)
@@ -300,16 +303,18 @@ export default function OrganizationsPage() {
                 description="暂无部门数据"
                 className="py-12"
               >
-                <Button
-                  type="primary"
-                  onClick={() => {
-                    setParentForCreate(null)
-                    createForm.resetFields()
-                    setCreateOpen(true)
-                  }}
-                >
-                  创建根部门
-                </Button>
+                {hasOperation('org:create') && (
+                  <Button
+                    type="primary"
+                    onClick={() => {
+                      setParentForCreate(null)
+                      createForm.resetFields()
+                      setCreateOpen(true)
+                    }}
+                  >
+                    创建根部门
+                  </Button>
+                )}
               </Empty>
             ) : (
               <Tree
@@ -355,7 +360,6 @@ export default function OrganizationsPage() {
                         onClick={() => {
                           editForm.setFieldsValue({
                             name: selectedNode.name,
-                            sortOrder: selectedNode.sortOrder,
                             leaderUserId: selectedNode.leaderUserId ?? '',
                           })
                           setEditOpen(true)
@@ -504,7 +508,7 @@ export default function OrganizationsPage() {
             label="部门负责人用户 ID（用于直属主管/逐级审批）"
             rules={[{ pattern: /^$|^\d+$/, message: '请输入有效的数字用户 ID' }]}
           >
-            <Input placeholder="可选，例如：20001" maxLength={32} />
+            <Input placeholder="可选，输入负责人用户 ID" maxLength={32} />
           </Form.Item>
         </Form>
       </Drawer>
@@ -542,9 +546,6 @@ export default function OrganizationsPage() {
             rules={[{ required: true, message: '请输入部门名称' }]}
           >
             <Input maxLength={128} />
-          </Form.Item>
-          <Form.Item name="sortOrder" label="排序号">
-            <InputNumber min={0} max={9999} className="w-full" />
           </Form.Item>
           <Form.Item
             name="leaderUserId"

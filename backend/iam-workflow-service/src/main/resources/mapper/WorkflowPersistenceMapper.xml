@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper">
+<mapper namespace="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper">
 
     <!-- ===== Model ===== -->
     <insert id="insertModel">
@@ -13,7 +13,7 @@
     </insert>
 
     <select id="selectModelById"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowModelRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowModelRow">
         SELECT id, tenant_id, model_key, model_name, category, description, bpmn_xml,
                status, latest_deployment_id, latest_process_def_id, latest_version,
                version, created_at, updated_at
@@ -23,7 +23,7 @@
     </select>
 
     <select id="selectModelByKey"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowModelRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowModelRow">
         SELECT id, tenant_id, model_key, model_name, category, description, bpmn_xml,
                status, latest_deployment_id, latest_process_def_id, latest_version,
                version, created_at, updated_at
@@ -33,7 +33,7 @@
     </select>
 
     <select id="selectModelsByTenant"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowModelRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowModelRow">
         SELECT id, tenant_id, model_key, model_name, category, description, bpmn_xml,
                status, latest_deployment_id, latest_process_def_id, latest_version,
                version, created_at, updated_at
@@ -87,7 +87,7 @@
     </insert>
 
     <select id="selectRouteBindingById"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowRouteBindingRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowRouteBindingRow">
         SELECT id, tenant_id, route_name, request_type, priority, match_condition_json,
                model_key, process_definition_key, status, version, created_at, updated_at
         FROM iam_wf_route_binding
@@ -96,7 +96,7 @@
     </select>
 
     <select id="selectRouteBindingsByTenant"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowRouteBindingRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowRouteBindingRow">
         SELECT id, tenant_id, route_name, request_type, priority, match_condition_json,
                model_key, process_definition_key, status, version, created_at, updated_at
         FROM iam_wf_route_binding
@@ -112,7 +112,7 @@
     </select>
 
     <select id="selectActiveRouteBindingsByType"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowRouteBindingRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowRouteBindingRow">
         SELECT id, tenant_id, route_name, request_type, priority, match_condition_json,
                model_key, process_definition_key, status, version, created_at, updated_at
         FROM iam_wf_route_binding
@@ -154,7 +154,7 @@
     </insert>
 
     <select id="selectInstanceExtByPid"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowInstanceExtRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowInstanceExtRow">
         SELECT id, tenant_id, process_instance_id, process_definition_id, workflow_key, workflow_version,
                business_key, request_type, applicant_user_id, target_id, target_name,
                justification, duration_hours, status, started_at, completed_at, version
@@ -164,7 +164,7 @@
     </select>
 
     <select id="selectInstanceExtByBusinessKey"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowInstanceExtRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowInstanceExtRow">
         SELECT id, tenant_id, process_instance_id, process_definition_id, workflow_key, workflow_version,
                business_key, request_type, applicant_user_id, target_id, target_name,
                justification, duration_hours, status, started_at, completed_at, version
@@ -174,7 +174,7 @@
     </select>
 
     <select id="selectInstanceExtByApplicant"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowInstanceExtRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowInstanceExtRow">
         SELECT id, tenant_id, process_instance_id, process_definition_id, workflow_key, workflow_version,
                business_key, request_type, applicant_user_id, target_id, target_name,
                justification, duration_hours, status, started_at, completed_at, version
@@ -188,7 +188,7 @@
     </select>
 
     <select id="selectInstanceExtByTenant"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowInstanceExtRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowInstanceExtRow">
         SELECT id, tenant_id, process_instance_id, process_definition_id, workflow_key, workflow_version,
                business_key, request_type, applicant_user_id, target_id, target_name,
                justification, duration_hours, status, started_at, completed_at, version
@@ -229,7 +229,7 @@
     </insert>
 
     <select id="selectCcByUser"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowCcRecordRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowCcRecordRow">
         SELECT id, tenant_id, process_instance_id, business_key, activity_id, activity_name,
                cc_user_id, read_status, read_at, created_at
         FROM iam_wf_cc_record
@@ -258,7 +258,7 @@
     </insert>
 
     <select id="selectActionLogsByBusinessKey"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowActionLogRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowActionLogRow">
         SELECT id, tenant_id, process_instance_id, business_key, task_id, activity_id, activity_name,
                action_type, operator_user_id, target_user_id, comment, detail_json, created_at
         FROM iam_wf_action_log
@@ -268,7 +268,7 @@
     </select>
 
     <select id="selectActionLogsByPid"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowActionLogRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowActionLogRow">
         SELECT id, tenant_id, process_instance_id, business_key, task_id, activity_id, activity_name,
                action_type, operator_user_id, target_user_id, comment, detail_json, created_at
         FROM iam_wf_action_log
@@ -290,7 +290,7 @@
     </insert>
 
     <select id="selectDuePendingOutbox"
-            resultType="com.enterprise.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowCallbackOutboxRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper$WorkflowCallbackOutboxRow">
         SELECT id, tenant_id, idempotency_key, process_instance_id, business_key, final_status,
                final_approver_user_id, final_comment, delivery_status, retry_count, next_retry_at,
                last_error, created_at, updated_at
@@ -303,7 +303,7 @@
     <update id="markOutboxSent">
         UPDATE iam_wf_callback_outbox
         SET delivery_status = 'SENT', updated_at = #{now}
-        WHERE id = #{id}
+        WHERE id = #{id} AND delivery_status = 'PENDING'
     </update>
 
     <update id="markOutboxRetryFailed">
@@ -313,7 +313,14 @@
             delivery_status = #{deliveryStatus},
             last_error = #{lastError},
             updated_at = #{now}
-        WHERE id = #{id}
+        WHERE id = #{id} AND delivery_status = 'PENDING'
     </update>
+
+    <delete id="deleteSentOutboxBefore">
+        DELETE FROM iam_wf_callback_outbox
+        WHERE delivery_status = 'SENT'
+          AND updated_at &lt; #{cutoff}
+        LIMIT #{limit}
+    </delete>
 
 </mapper>

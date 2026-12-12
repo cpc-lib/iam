@@ -1,5 +1,5 @@
 /**
- * Enterprise IAM Admin UI — Playwright E2E Golden Path Spec (DEF-011)
+ * IAM Platform Admin UI — Playwright E2E Golden Path Spec (DEF-011)
  *
  * Covers the 5 core production user journeys:
  *   1. Authenticate via LoginPage

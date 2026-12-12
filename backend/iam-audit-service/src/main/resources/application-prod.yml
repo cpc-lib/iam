@@ -2,6 +2,9 @@
 iam:
   mq:
     enabled: true
+    dead-letter:
+      # 死信台账与人工重投入口在 prod 默认开启（DLQ 消息绝不只躺在 broker 里）。
+      enabled: ${IAM_MQ_DEAD_LETTER_ENABLED:true}
   security:
     internal-token:
       enabled: true

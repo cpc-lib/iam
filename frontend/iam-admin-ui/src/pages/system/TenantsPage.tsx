@@ -36,6 +36,8 @@ import {
   updateTenant,
 } from '@/api/system/tenants'
 import type { TenantItem } from '@/api/system/tenants'
+import { usePageSchema } from '@/hooks/useServerMetadata'
+import { useAuthStore } from '@/stores/auth'
 import { dayjs } from '@/utils/dayjs'
 
 const { Text } = Typography
@@ -59,6 +61,8 @@ interface EditFormValues {
 export default function TenantsPage() {
   const { message } = App.useApp()
   const navigate = useNavigate()
+  const { hasOperation } = usePageSchema('tenant-management')
+  const currentTenantId = useAuthStore((s) => s.user?.tenantId)
 
   const [tenants, setTenants] = useState<TenantItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -81,6 +85,7 @@ export default function TenantsPage() {
       })
       setTenants(data)
     } catch (err) {
+      if (err && typeof err === 'object' && 'errorFields' in err) return
       message.error(resolveErrorMessage(err))
     } finally {
       setLoading(false)
@@ -111,6 +116,7 @@ export default function TenantsPage() {
       setEditModalVisible(false)
       loadTenants()
     } catch (err) {
+      if (err && typeof err === 'object' && 'errorFields' in err) return
       message.error(resolveErrorMessage(err))
     } finally {
       setEditSubmitting(false)
@@ -119,11 +125,11 @@ export default function TenantsPage() {
 
   // 切换启用/停用
   const handleToggleStatus = async (record: TenantItem) => {
-    if (record.id === '10001') {
-      message.warning('系统运营平台为核心根租户，不可停用')
+    if (currentTenantId && record.id === currentTenantId) {
+      message.warning('不可停用当前正在登录操作的租户')
       return
     }
-    const isEnabling = record.status === 'DISABLED'
+    const isEnabling = record.status !== 'ACTIVE'
     try {
       if (isEnabling) {
         await enableTenant(record.id)
@@ -164,9 +170,9 @@ export default function TenantsPage() {
       render: (val: string, record) => (
         <Space direction="horizontal" size="small">
           <Text strong>{val}</Text>
-          {record.id === '10001' && (
+          {currentTenantId && record.id === currentTenantId && (
             <Tag color="gold" bordered={false}>
-              平台根租户
+              当前租户
             </Tag>
           )}
         </Space>
@@ -209,50 +215,59 @@ export default function TenantsPage() {
       key: 'action',
       width: 260,
       render: (_, record) => {
-        const isRoot = record.id === '10001'
-        const isSuspendedOrDisabled = record.status === 'DISABLED'
+        const isCurrentTenant = Boolean(currentTenantId && record.id === currentTenantId)
+        const isSuspendedOrDisabled = record.status !== 'ACTIVE'
+        const canEdit = hasOperation('tenant:update')
+        const canEnable = hasOperation('tenant:enable')
+        const canDisable = hasOperation('tenant:disable')
         return (
           <Space size="middle">
-            <Button
-              type="link"
-              size="small"
-              icon={<EditOutlined />}
-              onClick={() => handleOpenEdit(record)}
-            >
-              编辑
-            </Button>
+            {canEdit && (
+              <Button
+                type="link"
+                size="small"
+                icon={<EditOutlined />}
+                onClick={() => handleOpenEdit(record)}
+              >
+                编辑
+              </Button>
+            )}
 
-            {isRoot ? (
-              <Tooltip title="平台根租户受安全保护，不可停用">
+            {isCurrentTenant ? (
+              <Tooltip title="当前登录租户受安全保护，不可停用">
                 <Button type="link" size="small" disabled icon={<StopOutlined />}>
                   停用
                 </Button>
               </Tooltip>
             ) : isSuspendedOrDisabled ? (
-              <Popconfirm
-                title="启用租户"
-                description={`确定要重新启用租户【${record.tenantName}】吗？`}
-                okText="确认启用"
-                cancelText="取消"
-                onConfirm={() => handleToggleStatus(record)}
-              >
-                <Button type="link" size="small" icon={<CheckCircleOutlined />} className="text-green-600">
-                  启用
-                </Button>
-              </Popconfirm>
+              canEnable && (
+                <Popconfirm
+                  title="启用租户"
+                  description={`确定要重新启用租户【${record.tenantName}】吗？`}
+                  okText="确认启用"
+                  cancelText="取消"
+                  onConfirm={() => handleToggleStatus(record)}
+                >
+                  <Button type="link" size="small" icon={<CheckCircleOutlined />} className="text-green-600">
+                    启用
+                  </Button>
+                </Popconfirm>
+              )
             ) : (
-              <Popconfirm
-                title="停用租户"
-                description={`确定要停用租户【${record.tenantName}】吗？停用后该租户下所有用户将无法登录。`}
-                okText="确认停用"
-                okButtonProps={{ danger: true }}
-                cancelText="取消"
-                onConfirm={() => handleToggleStatus(record)}
-              >
-                <Button type="link" size="small" danger icon={<StopOutlined />}>
-                  停用
-                </Button>
-              </Popconfirm>
+              canDisable && (
+                <Popconfirm
+                  title="停用租户"
+                  description={`确定要停用租户【${record.tenantName}】吗？停用后该租户下所有用户将无法登录。`}
+                  okText="确认停用"
+                  okButtonProps={{ danger: true }}
+                  cancelText="取消"
+                  onConfirm={() => handleToggleStatus(record)}
+                >
+                  <Button type="link" size="small" danger icon={<StopOutlined />}>
+                    停用
+                  </Button>
+                </Popconfirm>
+              )
             )}
 
             <Button

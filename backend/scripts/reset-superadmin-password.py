@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Enterprise IAM - 超级系统管理员 (superadmin) 应急密码重置脚本
+IAM Platform - 超级系统管理员 (superadmin) 应急密码重置脚本
 
 使用说明:
   python reset-superadmin-password.py [--password <新密码>] [--host <DB主机>] [--port <端口>] [--user <用户>] [--db-password <DB密码>]
@@ -32,7 +32,7 @@ except ImportError:
     print("[ERROR] Missing argon2 dependency. Please install via: pip install argon2-cffi")
     sys.exit(1)
 
-# Enterprise IAM 架构规范 (SECURITY-PARAMETERS.yaml & SPEC47) Argon2id 冻结参数:
+# IAM Platform 架构规范 (SECURITY-PARAMETERS.yaml & SPEC47) Argon2id 冻结参数:
 ARGON2_TIME_COST = 2
 ARGON2_MEMORY_COST = 19456  # KiB (19 MiB)
 ARGON2_PARALLELISM = 1
@@ -216,7 +216,7 @@ def reset_via_docker(phc_hash) -> bool:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Enterprise IAM - Superadmin Emergency Password Reset Tool")
+    parser = argparse.ArgumentParser(description="IAM Platform - Superadmin Emergency Password Reset Tool")
     parser.add_argument(
         "--password",
         "-p",
@@ -236,7 +236,7 @@ def main():
         sys.exit(1)
 
     print("==================================================================")
-    print(" Enterprise IAM - 超级系统管理员应急密码重置工具")
+    print(" IAM Platform - 超级系统管理员应急密码重置工具")
     print(" Superadmin Emergency Password Reset Tool")
     print("==================================================================")
     print(f" 目标账号 (Target): superadmin (User ID: {SUPERADMIN_USER_ID}, Tenant ID: {SUPERADMIN_TENANT_ID})")

@@ -22,7 +22,12 @@ export default function FilePreview({ fileName, contentType, previewUrl, loading
   if (error) {
     return <Alert type="warning" showIcon message="预览不可用" description={error} />
   }
-  if (previewUrl && isImageContentType(contentType)) {
+  const isSafePreviewUrl =
+    typeof previewUrl === 'string' &&
+    (previewUrl.startsWith('https://') ||
+      previewUrl.startsWith('http://') ||
+      (previewUrl.startsWith('/') && !previewUrl.startsWith('//')))
+  if (isSafePreviewUrl && isImageContentType(contentType)) {
     return (
       <div className="flex justify-center rounded-xl bg-slate-50 p-3">
         <img

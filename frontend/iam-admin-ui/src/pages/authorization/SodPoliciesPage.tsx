@@ -211,7 +211,7 @@ export default function SodPoliciesPage() {
           <Button icon={<ReloadOutlined />} onClick={() => void fetchPolicies()} loading={loading}>
             刷新
           </Button>
-          {hasOperation('create') && (
+          {hasOperation('sod:create') && (
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -256,15 +256,17 @@ export default function SodPoliciesPage() {
             title="角色组合互斥预检器"
             className="rounded-2xl"
             extra={
-              <Button
-                type="primary"
-                size="small"
-                icon={<SafetyCertificateOutlined />}
-                loading={simulating}
-                onClick={() => void handleSimulate()}
-              >
-                检测冲突
-              </Button>
+              hasOperation('sod:evaluate') ? (
+                <Button
+                  type="primary"
+                  size="small"
+                  icon={<SafetyCertificateOutlined />}
+                  loading={simulating}
+                  onClick={() => void handleSimulate()}
+                >
+                  检测冲突
+                </Button>
+              ) : null
             }
           >
             <div className="space-y-3">
@@ -330,7 +332,21 @@ export default function SodPoliciesPage() {
           <Form.Item
             name="conflictingRoleIds"
             label="互斥角色 ID 列表"
-            rules={[{ required: true, message: '请输入至少两个互斥角色 ID' }]}
+            rules={[
+              { required: true, message: '请输入至少两个互斥角色 ID' },
+              {
+                validator: (_, values?: string[]) => {
+                  if (!values?.length) return Promise.resolve()
+                  if (values.length < 2) {
+                    return Promise.reject(new Error('至少需要两个互斥角色 ID'))
+                  }
+                  const invalid = values.find((v) => !/^[1-9]\d{0,18}$/.test(String(v).trim()))
+                  return invalid
+                    ? Promise.reject(new Error(`角色 ID「${invalid}」必须为正整数`))
+                    : Promise.resolve()
+                },
+              },
+            ]}
           >
             <Select
               mode="tags"

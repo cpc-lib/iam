@@ -39,6 +39,7 @@ import type { AuditAnalyticsSummary, AuditLog } from '@/types/audit'
 interface AuditQueryValues {
   actorId?: string
   action?: string
+  traceId?: string
   range?: [Dayjs, Dayjs] | null
   limit?: number
 }
@@ -93,6 +94,7 @@ export default function AuditLogsPage() {
         tenantId,
         actorId: values.actorId?.trim() || undefined,
         action: values.action?.trim() || undefined,
+        traceId: values.traceId?.trim() || undefined,
         from: values.range?.[0]?.toISOString(),
         to: values.range?.[1]?.toISOString(),
         limit: values.limit ?? 100,
@@ -180,6 +182,20 @@ export default function AuditLogsPage() {
       ),
     },
     {
+      title: 'TraceId',
+      dataIndex: 'traceId',
+      width: 280,
+      ellipsis: true,
+      render: (traceId: string | null) =>
+        traceId ? (
+          <Typography.Text copyable={{ text: traceId }} className="text-xs">
+            {traceId}
+          </Typography.Text>
+        ) : (
+          '—'
+        ),
+    },
+    {
       title: '时间',
       dataIndex: 'createdAt',
       width: 180,
@@ -255,7 +271,7 @@ export default function AuditLogsPage() {
         type="info"
         showIcon
         message="支持的筛选条件"
-        description="租户 ID 自动取当前登录租户；支持按操作者 ID（精确）、操作类型 action（精确匹配）、时间范围（from/to）与返回条数 limit（默认 100）过滤。"
+        description="租户 ID 自动取当前登录租户；支持按操作者 ID（精确）、操作类型 action（精确匹配）、链路 TraceId（精确匹配）、时间范围（from/to）与返回条数 limit（默认 100）过滤。"
       />
 
       {degraded && (
@@ -278,11 +294,24 @@ export default function AuditLogsPage() {
           <Form.Item name="range" label="时间范围" className="mb-0">
             <DatePicker.RangePicker showTime placeholder={['开始时间', '结束时间']} style={{ width: 330 }} />
           </Form.Item>
-          <Form.Item name="actorId" label="操作者 ID" className="mb-0">
+          <Form.Item
+            name="actorId"
+            label="操作者 ID"
+            className="mb-0"
+            rules={[{ pattern: /^$|^[1-9]\d{0,18}$/, message: '操作者 ID 需为正整数' }]}
+          >
             <Input style={{ width: 140 }} placeholder="精确匹配" allowClear />
           </Form.Item>
           <Form.Item name="action" label="操作类型" className="mb-0">
             <Input allowClear style={{ width: 170 }} placeholder="如 user.login" />
+          </Form.Item>
+          <Form.Item
+            name="traceId"
+            label="TraceId"
+            className="mb-0"
+            rules={[{ max: 64, message: 'TraceId 最长 64 字符' }]}
+          >
+            <Input allowClear style={{ width: 260 }} placeholder="精确匹配链路 TraceId" />
           </Form.Item>
           <Form.Item name="limit" label="条数" className="mb-0">
             <InputNumber min={1} max={1000} style={{ width: 90 }} />
@@ -310,7 +339,7 @@ export default function AuditLogsPage() {
           columns={columns}
           dataSource={logs}
           loading={loading}
-          scroll={{ x: 1100 }}
+          scroll={{ x: 1360 }}
           pagination={{
             defaultPageSize: 10,
             pageSizeOptions: ['10', '20', '50', '100'],

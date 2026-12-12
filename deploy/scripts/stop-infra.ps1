@@ -1,4 +1,4 @@
-# PowerShell Script: Stop Enterprise IAM Infrastructure
+# PowerShell Script: Stop IAM Platform Infrastructure
 param (
     [switch]$RemoveVolumes
 )
@@ -8,7 +8,7 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DeployDir = Resolve-Path (Join-Path $ScriptDir "..")
 
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host " Enterprise IAM Infrastructure Shutdown" -ForegroundColor Cyan
+Write-Host " IAM Platform Infrastructure Shutdown" -ForegroundColor Cyan
 Write-Host " Directory: $DeployDir" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 

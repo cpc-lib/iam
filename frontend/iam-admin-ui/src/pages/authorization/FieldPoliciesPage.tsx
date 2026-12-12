@@ -24,6 +24,7 @@ import type { TableColumnsType } from 'antd'
 import { useState } from 'react'
 import { createFieldPolicy, replaceRolePermissionFieldPolicies } from '@/api/authorization/fieldPolicies'
 import { resolveErrorMessage } from '@/api/client/errors'
+import { usePageSchema } from '@/hooks/useServerMetadata'
 import { dayjs } from '@/utils/dayjs'
 
 interface FieldPolicyRow {
@@ -75,6 +76,9 @@ function BoolTag({ value, trueLabel, falseLabel }: { value: boolean; trueLabel: 
 
 export default function FieldPoliciesPage() {
   const { message } = App.useApp()
+  const { hasOperation } = usePageSchema('authz-field-policies')
+  const canCreateFieldPolicy = hasOperation('field-policy:create')
+  const canBindFieldPolicy = hasOperation('role-permission:replace')
   const [policyRows, setPolicyRows] = useState<FieldPolicyRow[]>([])
   const [bindingRows, setBindingRows] = useState<BindingRow[]>([])
   const [createOpen, setCreateOpen] = useState(false)
@@ -232,17 +236,21 @@ export default function FieldPoliciesPage() {
           </div>
         </div>
         <Space>
-          <Button icon={<TagsOutlined />} onClick={() => setBindOpen(true)}>
-            字段策略绑定替换
-          </Button>
-          <Button
-            type="primary"
-            className="font-medium"
-            icon={<PlusOutlined />}
-            onClick={() => setCreateOpen(true)}
-          >
-            创建字段策略
-          </Button>
+          {canBindFieldPolicy && (
+            <Button icon={<TagsOutlined />} onClick={() => setBindOpen(true)}>
+              字段策略绑定替换
+            </Button>
+          )}
+          {canCreateFieldPolicy && (
+            <Button
+              type="primary"
+              className="font-medium"
+              icon={<PlusOutlined />}
+              onClick={() => setCreateOpen(true)}
+            >
+              创建字段策略
+            </Button>
+          )}
         </Space>
       </div>
 
@@ -261,9 +269,11 @@ export default function FieldPoliciesPage() {
           locale={{
             emptyText: (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="尚未创建字段策略">
-                <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
-                  创建字段策略
-                </Button>
+                {canCreateFieldPolicy && (
+                  <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+                    创建字段策略
+                  </Button>
+                )}
               </Empty>
             ),
           }}
@@ -285,9 +295,11 @@ export default function FieldPoliciesPage() {
           locale={{
             emptyText: (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="尚未执行绑定替换">
-                <Button icon={<TagsOutlined />} onClick={() => setBindOpen(true)}>
-                  字段策略绑定替换
-                </Button>
+                {canBindFieldPolicy && (
+                  <Button icon={<TagsOutlined />} onClick={() => setBindOpen(true)}>
+                    字段策略绑定替换
+                  </Button>
+                )}
               </Empty>
             ),
           }}
@@ -446,7 +458,18 @@ export default function FieldPoliciesPage() {
           <Form.Item
             name="fieldPolicyIds"
             label="字段策略 ID 列表（整体替换）"
-            rules={[{ required: true, message: '请至少输入一个字段策略 ID' }]}
+            rules={[
+              { required: true, message: '请至少输入一个字段策略 ID' },
+              {
+                validator: (_, values?: string[]) => {
+                  if (!values?.length) return Promise.resolve()
+                  const invalid = values.find((v) => !ID_PATTERN.test(String(v).trim()))
+                  return invalid
+                    ? Promise.reject(new Error(`字段策略 ID「${invalid}」必须为正整数`))
+                    : Promise.resolve()
+                },
+              },
+            ]}
           >
             <Select
               mode="tags"

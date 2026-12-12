@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Enterprise IAM - 超级系统管理员 (superadmin) 密码应急重置脚本 (PowerShell)
+  IAM Platform - 超级系统管理员 (superadmin) 密码应急重置脚本 (PowerShell)
 
 .DESCRIPTION
   当超级系统管理员忘记密码或被安全锁定时，运行本脚本可一键安全重置密码。

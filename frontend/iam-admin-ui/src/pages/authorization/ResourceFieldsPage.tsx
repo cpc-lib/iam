@@ -48,7 +48,7 @@ interface ReplaceFieldsFormValues {
 const ID_PATTERN = /^[1-9][0-9]{0,18}$/
 const ID_RULE = { pattern: ID_PATTERN, message: 'ID 必须为正整数' }
 const FIELD_CODE_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/
-const PROPERTY_PATH_PATTERN = /^[A-Za-z][A-Za-z0-9_]*(\.([A-Za-z][A-Za-z0-9_]*|\*)){0,7}$/
+const PROPERTY_PATH_PATTERN = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*){0,7}$/
 const COLUMN_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/
 
 const DATA_TYPE_OPTIONS: { value: FieldDataType; label: string }[] = [

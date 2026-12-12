@@ -160,13 +160,13 @@ export default function RolesPage() {
   const { hasOperation } = usePageSchema('identity-roles')
 
   const currentUser = useAuthStore((s) => s.user)
-  const isSuperAdmin = currentUser?.tenantId === '10001'
   const urlTenantId = searchParams.get('tenantId') || undefined
+  const [tenantList, setTenantList] = useState<TenantItem[]>([])
+  const isSuperAdmin = tenantList.length > 1
 
   const [selectedTenantId, setSelectedTenantId] = useState<string | undefined>(
-    isSuperAdmin ? urlTenantId : currentUser?.tenantId,
+    urlTenantId || currentUser?.tenantId,
   )
-  const [tenantList, setTenantList] = useState<TenantItem[]>([])
 
   const [items, setItems] = useState<RoleItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -217,14 +217,19 @@ export default function RolesPage() {
     setPage(1)
   }
 
-  // 加载租户字典（仅平台超管）
+  // 由服务端返回的租户列表长度驱动多租户视图（AGENTS.md §4.3）
   useEffect(() => {
-    if (isSuperAdmin) {
-      getTenants()
-        .then((data) => setTenantList(data))
-        .catch(() => {})
-    }
-  }, [isSuperAdmin])
+    if (!currentUser?.tenantId) return
+    getTenants()
+      .then((data) => {
+        setTenantList(data)
+        if (data.length > 1 && !urlTenantId) {
+          setSelectedTenantId(undefined)
+          setDraftTenantId(undefined)
+        }
+      })
+      .catch(() => setTenantList([]))
+  }, [currentUser?.tenantId, urlTenantId])
 
   // 角色菜单权限树状态
   const [selectedRole, setSelectedRole] = useState<RoleItem | null>(null)
@@ -276,7 +281,7 @@ export default function RolesPage() {
     createForm.resetFields()
     if (isSuperAdmin) {
       createForm.setFieldsValue({
-        formTenantId: selectedTenantId || '10001',
+        formTenantId: selectedTenantId || currentUser?.tenantId,
       })
     }
     setActiveModal('create')
@@ -287,7 +292,7 @@ export default function RolesPage() {
     setActiveModal('perms')
     setTreeLoading(true)
     try {
-      const targetTenantId = record.tenantId || (isSuperAdmin ? (selectedTenantId || '10001') : currentUser?.tenantId) || '10001'
+      const targetTenantId = record.tenantId || (isSuperAdmin ? (selectedTenantId || currentUser?.tenantId) : currentUser?.tenantId) || ''
       const tree = await getMenuTree(targetTenantId)
       setMenuTree(tree)
       const allKeys = getAllKeys(tree)
@@ -315,8 +320,8 @@ export default function RolesPage() {
     setSubmitting(true)
     try {
       const targetTenant = isSuperAdmin
-        ? (formTenantId || selectedTenantId || '10001')
-        : (currentUser?.tenantId || '20001')
+        ? (formTenantId || selectedTenantId || currentUser?.tenantId || '')
+        : (currentUser?.tenantId || '')
       const result = await createRole(
         {
           roleCode,
@@ -359,7 +364,7 @@ export default function RolesPage() {
       }
 
       const allIds = Array.from(allKeysSet)
-      const targetTenant = selectedRole.tenantId || (isSuperAdmin ? (selectedTenantId || '10001') : currentUser?.tenantId) || '10001'
+      const targetTenant = selectedRole.tenantId || (isSuperAdmin ? (selectedTenantId || currentUser?.tenantId) : currentUser?.tenantId) || ''
       await updateRoleMenus(selectedRole.id, allIds, targetTenant)
       message.success(`角色【${selectedRole.roleName}】菜单权限配置成功，已同步至 iam_role_menu`)
       setActiveModal(null)
@@ -404,7 +409,7 @@ export default function RolesPage() {
 
   const handleEnableRole = async (record: RoleItem) => {
     try {
-      const targetTenant = currentUser?.tenantId || record.tenantId || '10001'
+      const targetTenant = currentUser?.tenantId || record.tenantId || ''
       await enableRole(record.id, record.version, targetTenant)
       message.success(`角色「${record.roleName}」已启用`)
       await loadRoles()
@@ -415,7 +420,7 @@ export default function RolesPage() {
 
   const handleDisableRole = async (record: RoleItem) => {
     try {
-      const targetTenant = currentUser?.tenantId || record.tenantId || '10001'
+      const targetTenant = currentUser?.tenantId || record.tenantId || ''
       await disableRole(record.id, record.version, targetTenant)
       message.success(`角色「${record.roleName}」已禁用`)
       await loadRoles()
@@ -426,7 +431,7 @@ export default function RolesPage() {
 
   const handleDeleteRole = async (record: RoleItem) => {
     try {
-      const targetTenant = currentUser?.tenantId || record.tenantId || '10001'
+      const targetTenant = currentUser?.tenantId || record.tenantId || ''
       await deleteRole(record.id, record.version, targetTenant)
       message.success(`角色「${record.roleName}」已删除`)
       await loadRoles()
@@ -455,7 +460,7 @@ export default function RolesPage() {
     setRoleUsersLoading(true)
     try {
       const targetTenant = isSuperAdmin
-        ? (selectedTenantId && selectedTenantId !== '10001' ? selectedTenantId : undefined)
+        ? (selectedTenantId && selectedTenantId !== currentUser?.tenantId ? selectedTenantId : undefined)
         : currentUser?.tenantId
       const users = await getRoleUsers(role.id, targetTenant)
       setRoleUsers(users)
@@ -497,9 +502,9 @@ export default function RolesPage() {
     setCandidateLoading(true)
     try {
       const targetTenant = isSuperAdmin
-        ? (selectedTenantId && selectedTenantId !== '10001' ? selectedTenantId : undefined)
+        ? (selectedTenantId && selectedTenantId !== currentUser?.tenantId ? selectedTenantId : undefined)
         : currentUser?.tenantId
-      const allUsersRes = await listUsers({ tenantId: targetTenant, page: 0, size: 200 })
+      const allUsersRes = await listUsers({ tenantId: targetTenant, page: 1, size: 200 })
       const assignedSet = new Set(roleUsers.map((u) => u.userId))
       const candidates = (allUsersRes.records ?? []).filter(
         (u) => !assignedSet.has(u.userId) && u.status === 'ACTIVE',
@@ -521,7 +526,7 @@ export default function RolesPage() {
     try {
       for (const uid of selectedUserIdsToAdd) {
         const candidate = availableCandidateUsers.find((u) => u.userId === uid)
-        const targetTenant = candidate?.tenantId || (isSuperAdmin ? (selectedTenantId || '10001') : currentUser?.tenantId) || '10001'
+        const targetTenant = candidate?.tenantId || (isSuperAdmin ? (selectedTenantId || currentUser?.tenantId) : currentUser?.tenantId) || ''
         await bindUserRole(uid, selectedRoleForUsers.id, { version: 0 }, targetTenant)
       }
       message.success(`成功为角色分配 ${selectedUserIdsToAdd.length} 名用户`)
@@ -549,7 +554,7 @@ export default function RolesPage() {
 
   const columns: TableColumnsType<RoleItem> = [
     { title: '角色ID', dataIndex: 'id', width: 200, render: renderId },
-    ...(currentUser?.tenantId === '10001'
+    ...(isSuperAdmin
       ? [
           {
             title: '所属租户',
@@ -559,7 +564,7 @@ export default function RolesPage() {
               if (!value) return '—'
               const found = tenantList.find((t) => t.id === value)
               return (
-                <Tag color={value === '10001' ? 'gold' : 'geekblue'}>
+                <Tag color={currentUser?.tenantId && value === currentUser.tenantId ? 'gold' : 'geekblue'}>
                   {found ? `${found.tenantName} (${value})` : `租户 ${value}`}
                 </Tag>
               )
@@ -606,7 +611,7 @@ export default function RolesPage() {
                 </Tooltip>
               )
             )}
-            {record.status === 'ACTIVE' ? (
+            {hasOperation('role:toggle-status') && (record.status === 'ACTIVE' ? (
               isOwnTenantRole ? (
                 <Popconfirm
                   title="禁用角色"
@@ -647,8 +652,8 @@ export default function RolesPage() {
                   </Button>
                 </Tooltip>
               )
-            )}
-            {isOwnTenantRole ? (
+            ))}
+            {hasOperation('role:delete') && (isOwnTenantRole ? (
               <Popconfirm
                 title="删除角色"
                 description={`确定要永久删除角色「${record.roleName}」吗？相关用户绑定的该角色将被解绑`}
@@ -667,7 +672,7 @@ export default function RolesPage() {
                   删除
                 </Button>
               </Tooltip>
-            )}
+            ))}
           </Space>
         )
       },
@@ -770,9 +775,11 @@ export default function RolesPage() {
                 description="暂无角色数据"
                 className="py-8"
               >
-                <Button type="primary" onClick={openCreate}>
-                  去创建
-                </Button>
+                {hasOperation('role:create') && (
+                  <Button type="primary" onClick={openCreate}>
+                    去创建
+                  </Button>
+                )}
               </Empty>
             ),
           }}
@@ -1000,7 +1007,7 @@ export default function RolesPage() {
             locale={{ emptyText: <Empty description="暂无分配该角色的用户" image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
             columns={[
               { title: '用户ID', dataIndex: 'userId', width: 140, render: renderId },
-              ...(currentUser?.tenantId === '10001'
+              ...(isSuperAdmin
                 ? [
                     {
                       title: '所属租户',
@@ -1010,7 +1017,7 @@ export default function RolesPage() {
                         if (!v) return '—'
                         const found = tenantList.find((t) => t.id === v)
                         return (
-                          <Tag color={v === '10001' ? 'gold' : 'geekblue'}>
+                          <Tag color={currentUser?.tenantId && v === currentUser.tenantId ? 'gold' : 'geekblue'}>
                             {found ? `${found.tenantName} (${v})` : `租户 ${v}`}
                           </Tag>
                         )
@@ -1075,7 +1082,7 @@ export default function RolesPage() {
         open={detailUserDrawerOpen}
         mode="detail"
         user={detailUser}
-        tenantId={detailUser?.tenantId || (currentUser?.tenantId === '10001' ? selectedTenantId : currentUser?.tenantId)}
+        tenantId={detailUser?.tenantId || (isSuperAdmin ? selectedTenantId : currentUser?.tenantId)}
         canEdit={false}
         onClose={() => {
           setDetailUserDrawerOpen(false)

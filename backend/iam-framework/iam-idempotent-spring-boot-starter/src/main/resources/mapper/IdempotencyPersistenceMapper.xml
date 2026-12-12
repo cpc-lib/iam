@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.enterprise.iam.idempotency.mapper.IdempotencyPersistenceMapper">
+<mapper namespace="cc.ivera.iam.idempotency.mapper.IdempotencyPersistenceMapper">
 
     <select id="lockRecord"
-            resultType="com.enterprise.iam.idempotency.mapper.IdempotencyPersistenceMapper$RecordRow">
+            resultType="cc.ivera.iam.idempotency.mapper.IdempotencyPersistenceMapper$RecordRow">
         SELECT request_hash, status, response_status, response_content_type,
             response_body, expires_at
         FROM iam_idempotency_record
@@ -36,5 +36,11 @@
         DELETE FROM iam_idempotency_record
         WHERE tenant_id = #{tenantId} AND idempotency_key = #{key}
           AND status = #{inFlightStatus}
+    </delete>
+
+    <delete id="deleteExpiredBefore">
+        DELETE FROM iam_idempotency_record
+        WHERE expires_at &lt; #{cutoff}
+        LIMIT #{limit}
     </delete>
 </mapper>

@@ -25,6 +25,8 @@ const SharesPage = lazy(() => import('@/pages/sharing/SharesPage'))
 const FileLibraryPage = lazy(() => import('@/pages/files/FileLibraryPage'))
 const AuditLogsPage = lazy(() => import('@/pages/audit/AuditLogsPage'))
 const JobsPage = lazy(() => import('@/pages/system/JobsPage'))
+const DeadLettersPage = lazy(() => import('@/pages/system/DeadLettersPage'))
+const OutboxEventsPage = lazy(() => import('@/pages/system/OutboxEventsPage'))
 const SessionsPage = lazy(() => import('@/pages/system/SessionsPage'))
 const DictPage = lazy(() => import('@/pages/system/DictPage'))
 const TenantsPage = lazy(() => import('@/pages/system/TenantsPage'))
@@ -88,6 +90,8 @@ export function AppRoutes() {
             <Route path="system/sessions" element={<SessionsPage />} />
             <Route path="system/dicts" element={<DictPage />} />
             <Route path="system/jobs" element={<JobsPage />} />
+            <Route path="system/dead-letters" element={<DeadLettersPage />} />
+            <Route path="system/outbox-events" element={<OutboxEventsPage />} />
             <Route path="system/menus" element={<MenusPage />} />
             <Route path="system/tenants" element={<TenantsPage />} />
             <Route path="system/tenant-bootstrap" element={<TenantBootstrapPage />} />

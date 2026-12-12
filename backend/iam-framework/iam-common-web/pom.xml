@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>com.enterprise.iam</groupId>
+        <groupId>cc.ivera.iam</groupId>
         <artifactId>iam-framework</artifactId>
         <version>1.10.1-SNAPSHOT</version>
         <relativePath>../pom.xml</relativePath>
@@ -13,9 +13,16 @@
     <name>iam-common-web</name>
     <dependencies>
         <dependency>
-            <groupId>com.enterprise.iam</groupId>
+            <groupId>cc.ivera.iam</groupId>
             <artifactId>iam-common-core</artifactId>
             <version>${project.version}</version>
+        </dependency>
+        <!-- 错误响应统一装配需要解析 MDC traceId；业务微服务均已直接依赖该模块，故此处按可选依赖引入。 -->
+        <dependency>
+            <groupId>cc.ivera.iam</groupId>
+            <artifactId>iam-common-observability</artifactId>
+            <version>${project.version}</version>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

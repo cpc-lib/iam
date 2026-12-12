@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Enterprise IAM - 超级系统管理员 (superadmin) 密码应急重置脚本 (Bash)
+# IAM Platform - 超级系统管理员 (superadmin) 密码应急重置脚本 (Bash)
 # 用法: ./reset-superadmin-password.sh [新密码]
 
 set -euo pipefail

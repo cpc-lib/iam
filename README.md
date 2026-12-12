@@ -1,4 +1,4 @@
-# Enterprise IAM & Dynamic Fine-Grained Authorization Platform
+# IAM Platform & Dynamic Fine-Grained Authorization
 
 > 企业级多租户统一身份认证与动态细粒度授权平台（Monorepo），版本 `1.10.1-SNAPSHOT` `[Data-backed]`。平台贯彻 SPEC 01 ~ SPEC 47 规范体系，以权限即数据、默认拒绝、故障闭合、多租户强隔离为核心准则 `[Data-backed]`。
 
@@ -6,7 +6,7 @@
 
 ## 1. 项目定位
 
-Enterprise IAM 面向现代化企业的复杂组织架构与多云环境，解决传统 RBAC 模型在多租户、矩阵式组织、行级数据隔离、列级敏感脱敏、ABAC 动态规则与资源级跨租户共享场景下的治理瓶颈。
+IAM Platform 面向现代化企业的复杂组织架构与多云环境，解决传统 RBAC 模型在多租户、矩阵式组织、行级数据隔离、列级敏感脱敏、ABAC 动态规则与资源级跨租户共享场景下的治理瓶颈。
 
 平台在以下方面区别于通用 IAM 方案 `[Data-backed]`：
 
@@ -71,7 +71,7 @@ flowchart TB
 ## 3. 仓库结构
 
 ```text
-enterprise-iam/
+iam/
 ├── backend/                                   # 后端 Reactor（Java 21 + Spring Boot 3.5）
 │   ├── pom.xml                                # 根 POM (1.10.1-SNAPSHOT)
 │   ├── iam-dependencies/                      # 统一依赖版本 BOM

@@ -1,12 +1,12 @@
 ﻿# ==============================================================================
-# Enterprise IAM Platform - 停止全量微服务与网关
+# IAM Platform - 停止全量微服务与网关
 # 释放端口: 8080 - 8089
 # ==============================================================================
 
 $ports = 8080..8089
 
 Write-Host "==========================================================" -ForegroundColor Yellow
-Write-Host "  Enterprise IAM Backend - 停止微服务及网关进程" -ForegroundColor Yellow
+Write-Host "  IAM Platform Backend - 停止微服务及网关进程" -ForegroundColor Yellow
 Write-Host "==========================================================" -ForegroundColor Yellow
 
 foreach ($port in $ports) {
