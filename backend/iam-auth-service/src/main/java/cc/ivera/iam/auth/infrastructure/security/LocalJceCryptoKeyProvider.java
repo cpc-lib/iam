@@ -1,7 +1,7 @@
 package cc.ivera.iam.auth.infrastructure.security;
 
 import cc.ivera.iam.auth.application.port.out.CryptoKeyProvider;
-import cc.ivera.iam.auth.infrastructure.config.CryptoKeyProperties;
+import cc.ivera.iam.auth.infrastructure.properties.CryptoKeyProperties;
 import cc.ivera.iam.common.security.crypto.PemECKeyLoader;
 
 import javax.crypto.SecretKey;

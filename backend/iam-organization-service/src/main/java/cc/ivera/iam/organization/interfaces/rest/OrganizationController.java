@@ -214,12 +214,14 @@ public class OrganizationController {
     public ResponseEntity<ApiResponse<List<DepartmentMemberDto>>> listMembers(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @PathVariable long id,
+            @RequestParam(value = "includeSecondary", defaultValue = "true") boolean includeSecondary,
             HttpServletRequest httpRequest) {
         long tenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, headerTenantId);
         String traceId = UUID.randomUUID().toString();
-        List<DepartmentMember> members = listOrganizationMembersUseCase.listMembers(tenantId, id);
+        List<DepartmentMember> members = listOrganizationMembersUseCase.listMembers(tenantId, id, includeSecondary);
         List<DepartmentMemberDto> dtos = members.stream()
                 .map(m -> new DepartmentMemberDto(
+                        m.assignmentId(),
                         m.userId(),
                         m.username(),
                         m.displayName(),
@@ -229,6 +231,10 @@ public class OrganizationController {
                         m.departmentId(),
                         m.positionId(),
                         m.positionName(),
+                        m.assignmentType(),
+                        m.primary(),
+                        m.effectiveFrom(),
+                        m.effectiveTo(),
                         m.joinedAt()))
                 .toList();
         return ResponseEntity.ok(ApiResponse.ok(dtos, traceId));

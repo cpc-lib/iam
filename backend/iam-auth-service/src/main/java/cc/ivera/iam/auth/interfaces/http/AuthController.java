@@ -117,7 +117,8 @@ public class AuthController {
                     IdentityType.valueOf(request.identityType().name()),
                     request.identity(),
                     password,
-                    traceId);
+                    traceId,
+                    request.totpCode());
             LoginResult result = authenticateLoginUseCase.authenticate(command);
             if (!result.authenticated()) {
                 recordLoginOutcome(result.publicCode());
@@ -139,7 +140,8 @@ public class AuthController {
                             session.expiresIn(),
                             session.sessionId(),
                             session.userId(),
-                            session.tenantId());
+                            session.tenantId(),
+                            result.passwordResetRequired());
                     return ResponseEntity.ok()
                             .header(HttpHeaders.SET_COOKIE, cookie.toString())
                             .header(HttpHeaders.CACHE_CONTROL, NO_STORE)

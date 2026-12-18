@@ -1,6 +1,7 @@
 package cc.ivera.iam.outbox;
 
 import cc.ivera.iam.outbox.mapper.OutboxPersistenceMapper;
+import cc.ivera.iam.outbox.model.OutboxEvent;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;

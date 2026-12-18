@@ -20,8 +20,8 @@ param (
 $RootPath = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 
 $services = @(
-    @{ Name = "iam-auth-service"; Port = 8081 },
     @{ Name = "iam-identity-service"; Port = 8082 },
+    @{ Name = "iam-auth-service"; Port = 8081 },
     @{ Name = "iam-organization-service"; Port = 8083 },
     @{ Name = "iam-authorization-service"; Port = 8084 },
     @{ Name = "iam-sharing-service"; Port = 8085 },

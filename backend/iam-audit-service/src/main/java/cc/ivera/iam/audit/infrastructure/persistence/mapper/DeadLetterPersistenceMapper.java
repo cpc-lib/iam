@@ -1,11 +1,11 @@
 package cc.ivera.iam.audit.infrastructure.persistence.mapper;
 
 import cc.ivera.iam.audit.domain.model.DeadLetterMessage;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-
+import cc.ivera.iam.audit.infrastructure.persistence.row.DeadLetterRow;
 import java.time.Instant;
 import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface DeadLetterPersistenceMapper {

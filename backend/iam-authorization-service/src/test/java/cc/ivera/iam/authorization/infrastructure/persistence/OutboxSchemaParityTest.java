@@ -22,8 +22,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /**
  * Guards the cross-database contract of {@code sys_outbox_event}: the relay in
  * {@code iam-outbox-spring-boot-starter} assumes the same integrity constraints in every
- * service schema, so the constraint set must not drift between iam_auth, iam_sharing and
- * iam_authorization.
+ * service schema, so the constraint set must not drift between iam_auth, iam_sharing,
+ * iam_authorization and iam_identity.
  */
 class OutboxSchemaParityTest {
 
@@ -45,10 +45,13 @@ class OutboxSchemaParityTest {
         Map<String, String> auth = constraintsOf(repositoryRoot.resolve("backend/iam-auth-service"));
         Map<String, String> sharing = constraintsOf(repositoryRoot.resolve("backend/iam-sharing-service"));
         Map<String, String> authorization = constraintsOf(repositoryRoot.resolve("backend/iam-authorization-service"));
+        Map<String, String> identity = constraintsOf(repositoryRoot.resolve("backend/iam-identity-service"));
 
         assertThat(auth.keySet()).containsExactlyInAnyOrderElementsOf(EXPECTED_CONSTRAINTS);
         assertThat(sharing.keySet()).containsExactlyInAnyOrderElementsOf(EXPECTED_CONSTRAINTS);
+        assertThat(identity.keySet()).containsExactlyInAnyOrderElementsOf(EXPECTED_CONSTRAINTS);
         assertThat(authorization).isEqualTo(auth).isEqualTo(sharing);
+        assertThat(identity).isEqualTo(auth);
     }
 
     private Map<String, String> constraintsOf(Path serviceModule) throws IOException {

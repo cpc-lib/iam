@@ -1,4 +1,4 @@
-import { DeleteOutlined, PlusOutlined, ProfileOutlined } from '@ant-design/icons'
+import { DeleteOutlined, PlusOutlined, ProfileOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import {
   App,
   Button,
@@ -16,9 +16,9 @@ import {
 } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { useState } from 'react'
-import { replaceResourceFields } from '@/api/authorization/resourceFields'
+import { listResourceFields, replaceResourceFields } from '@/api/authorization/resourceFields'
 import { resolveErrorMessage } from '@/api/client/errors'
-import type { FieldDataType, SensitiveLevel } from '@/types/authorization'
+import type { FieldDataType, ResourceFieldListItem, SensitiveLevel } from '@/types/authorization'
 import { dayjs } from '@/utils/dayjs'
 
 interface FieldSetRow {
@@ -74,6 +74,26 @@ export default function ResourceFieldsPage() {
   const [rows, setRows] = useState<FieldSetRow[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [form] = Form.useForm<ReplaceFieldsFormValues>()
+  const [fieldRows, setFieldRows] = useState<ResourceFieldListItem[]>([])
+  const [viewResourceId, setViewResourceId] = useState<string | null>(null)
+  const [loadingFields, setLoadingFields] = useState(false)
+
+  const loadFields = async (resourceId: string) => {
+    if (!ID_PATTERN.test(resourceId)) {
+      message.warning('请先输入合法的资源 ID（正整数）')
+      return
+    }
+    setLoadingFields(true)
+    try {
+      const items = await listResourceFields(resourceId)
+      setFieldRows(items)
+      setViewResourceId(resourceId)
+    } catch (error) {
+      message.error(resolveErrorMessage(error))
+    } finally {
+      setLoadingFields(false)
+    }
+  }
 
   const handleReplace = async (values: ReplaceFieldsFormValues) => {
     setSubmitting(true)
@@ -102,6 +122,9 @@ export default function ResourceFieldsPage() {
         ...prev,
       ])
       form.resetFields()
+      if (viewResourceId === values.resourceId) {
+        await loadFields(values.resourceId)
+      }
     } catch (error) {
       message.error(resolveErrorMessage(error))
     } finally {
@@ -124,6 +147,29 @@ export default function ResourceFieldsPage() {
     { title: '版本', dataIndex: 'version', render: (v: number) => `v${v}` },
     { title: '状态', dataIndex: 'status', render: (v: string) => <Tag color="green">{v}</Tag> },
     { title: '操作时间', dataIndex: 'createdAt' },
+  ]
+
+  const fieldColumns: TableColumnsType<ResourceFieldListItem> = [
+    {
+      title: '字段 ID',
+      dataIndex: 'id',
+      render: (v: string) => <Typography.Text copyable={{ text: v }}>{v}</Typography.Text>,
+    },
+    { title: '字段编码', dataIndex: 'fieldCode', render: (v: string) => <Tag color="blue">{v}</Tag> },
+    { title: '属性路径', dataIndex: 'propertyPath' },
+    {
+      title: '列名',
+      dataIndex: 'columnName',
+      render: (v: string | null) => v ?? <span className="text-slate-300">—</span>,
+    },
+    { title: '数据类型', dataIndex: 'dataType' },
+    { title: '敏感级别', dataIndex: 'sensitiveLevel' },
+    {
+      title: '系统管理',
+      dataIndex: 'systemManaged',
+      render: (v: boolean) => <Tag color={v ? 'purple' : 'default'}>{v ? '是' : '否'}</Tag>,
+    },
+    { title: '版本', dataIndex: 'version', render: (v: number) => `v${v}` },
   ]
 
   return (
@@ -155,7 +201,24 @@ export default function ResourceFieldsPage() {
               label="资源 ID"
               rules={[{ required: true, message: '请输入资源 ID' }, ID_RULE]}
             >
-              <Input placeholder="将被整体替换字段元数据的资源 ID" />
+              <Input
+                placeholder="将被整体替换字段元数据的资源 ID"
+                addonAfter={
+                  <Button
+                    type="link"
+                    size="small"
+                    className="!px-1"
+                    icon={<SearchOutlined />}
+                    loading={loadingFields}
+                    onClick={() => {
+                      const resourceId = String(form.getFieldValue('resourceId') ?? '').trim()
+                      void loadFields(resourceId)
+                    }}
+                  >
+                    查询已声明字段
+                  </Button>
+                }
+              />
             </Form.Item>
             <Form.Item
               name="resourceVersion"
@@ -268,6 +331,45 @@ export default function ResourceFieldsPage() {
             </Space>
           </Form.Item>
         </Form>
+      </Card>
+
+      <Card
+        title={viewResourceId ? `资源 ${viewResourceId} 已声明字段` : '资源已声明字段'}
+        className="rounded-2xl"
+        extra={
+          viewResourceId && (
+            <Button
+              size="small"
+              icon={<ReloadOutlined />}
+              loading={loadingFields}
+              onClick={() => void loadFields(viewResourceId)}
+            >
+              刷新
+            </Button>
+          )
+        }
+      >
+        <Table
+          columns={fieldColumns}
+          dataSource={fieldRows}
+          rowKey="id"
+          loading={loadingFields}
+          pagination={{
+            defaultPageSize: 10,
+            pageSizeOptions: ['10', '20', '50', '100'],
+            showSizeChanger: true,
+            showTotal: (total) => `共 ${total} 条记录`,
+          }}
+          scroll={{ x: true }}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="在上方输入资源 ID 并点击「查询已声明字段」"
+              />
+            ),
+          }}
+        />
       </Card>
 
       <Card title="本次会话替换的字段集" className="rounded-2xl">

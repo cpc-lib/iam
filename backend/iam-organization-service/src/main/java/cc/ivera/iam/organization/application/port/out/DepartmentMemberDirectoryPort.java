@@ -12,5 +12,13 @@ public interface DepartmentMemberDirectoryPort {
 
     List<DepartmentMember> findMembers(long tenantId, long departmentId);
 
+    default List<DepartmentMember> findMembers(long tenantId, long departmentId, boolean includeSecondary) {
+        return findMembers(tenantId, departmentId);
+    }
+
     int countMembers(long tenantId, long departmentId);
+
+    default int countPositionAssignments(long tenantId, long positionId) {
+        return 0;
+    }
 }

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -50,8 +51,10 @@ class AuditAnalyticsControllerTest {
     void setUp() {
         analyticsUseCase = Mockito.mock(AuditAnalyticsUseCase.class);
         archiveExportUseCase = Mockito.mock(AuditArchiveExportUseCase.class);
-        mockMvc = MockMvcBuilders.standaloneSetup(
-                new AuditAnalyticsController(analyticsUseCase, archiveExportUseCase)).build();
+        mockMvc = MockMvcBuilders
+                .standaloneSetup(new AuditAnalyticsController(analyticsUseCase, archiveExportUseCase))
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
+                .build();
     }
 
     @Test
@@ -66,7 +69,8 @@ class AuditAnalyticsControllerTest {
 
     @Test
     void getSummaryRejectsMissingTenantAndCrossTenantSpoofing() throws Exception {
-        mockMvc.perform(get("/api/v1/audit/analytics/summary"))
+        mockMvc.perform(get("/api/v1/audit/analytics/summary")
+                        .requestAttr(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, true))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("IAM_INVALID_REQUEST"));
 

@@ -253,6 +253,10 @@ export async function executeFileDrDrill(input: {
   scenarioCode: FileDrDrillRecord['scenarioCode']
   targetRpoSeconds: number
   targetRtoSeconds: number
+  /** DEF-175：实测值必须由演练操作人提供，服务端不再编造默认值。 */
+  actualRpoSeconds?: number
+  actualRtoSeconds?: number
+  verifiedObjects?: number
 }): Promise<FileDrDrillRecord> {
   const { data } = await http.post<FileDrDrillRecord>('/api/v1/files/dr-drills', input, {
     headers: trustedHeaders(),

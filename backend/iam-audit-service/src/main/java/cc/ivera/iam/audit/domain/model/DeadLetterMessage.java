@@ -14,6 +14,14 @@ import java.util.Objects;
  */
 public final class DeadLetterMessage {
 
+    /**
+     * Platform/operations scope sentinel (DEF-153): a dead-lettered message that carries no
+     * {@code iam-tenant-id} header belongs to no business tenant. It is routed
+     * deterministically to {@code ds0} ({@code 0 % N = 0}) so it stays shardable by
+     * {@code TENANT_HASH} while remaining a single, queryable operations scope.
+     */
+    public static final long SYSTEM_TENANT_ID = 0L;
+
     private final long id;
     private final Long tenantId;
     private final String queueName;
@@ -59,8 +67,8 @@ public final class DeadLetterMessage {
         if (id <= 0) {
             throw new IllegalArgumentException("id must be positive");
         }
-        if (tenantId != null && tenantId <= 0) {
-            throw new IllegalArgumentException("tenantId must be positive when present");
+        if (tenantId != null && tenantId < SYSTEM_TENANT_ID) {
+            throw new IllegalArgumentException("tenantId must be non-negative when present");
         }
         this.queueName = requireText(queueName, "queueName", 128);
         this.messageId = requireText(messageId, "messageId", 128);

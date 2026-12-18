@@ -1,5 +1,6 @@
 package cc.ivera.iam.outbox;
 
+import cc.ivera.iam.outbox.model.OutboxEvent;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;

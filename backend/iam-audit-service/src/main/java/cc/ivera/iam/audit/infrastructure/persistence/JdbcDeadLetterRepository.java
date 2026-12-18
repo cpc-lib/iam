@@ -5,7 +5,7 @@ import cc.ivera.iam.audit.application.query.DeadLetterQuery;
 import cc.ivera.iam.audit.domain.model.DeadLetterMessage;
 import cc.ivera.iam.audit.domain.model.DeadLetterStatus;
 import cc.ivera.iam.audit.infrastructure.persistence.mapper.DeadLetterPersistenceMapper;
-import cc.ivera.iam.audit.infrastructure.persistence.mapper.DeadLetterRow;
+import cc.ivera.iam.audit.infrastructure.persistence.row.DeadLetterRow;
 import org.springframework.dao.DuplicateKeyException;
 
 import java.time.Instant;

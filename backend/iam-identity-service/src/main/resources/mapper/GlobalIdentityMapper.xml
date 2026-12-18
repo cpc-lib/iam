@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ivera.iam.identity.infrastructure.persistence.mapper.GlobalIdentityMapper">
+
+    <select id="findPersonByEmail"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.GlobalPersonRow">
+        SELECT id,
+               primary_email AS primaryEmail,
+               primary_phone AS primaryPhone,
+               full_name AS fullName,
+               status,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_global_person
+        WHERE primary_email = #{email}
+        LIMIT 1
+    </select>
+
+    <select id="findPersonByPhone"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.GlobalPersonRow">
+        SELECT id,
+               primary_email AS primaryEmail,
+               primary_phone AS primaryPhone,
+               full_name AS fullName,
+               status,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_global_person
+        WHERE primary_phone = #{phone}
+        LIMIT 1
+    </select>
+
+    <select id="findPersonById"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.GlobalPersonRow">
+        SELECT id,
+               primary_email AS primaryEmail,
+               primary_phone AS primaryPhone,
+               full_name AS fullName,
+               status,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_global_person
+        WHERE id = #{personId}
+        LIMIT 1
+    </select>
+
+    <insert id="insertPerson">
+        INSERT INTO iam_global_person
+            (id, primary_email, primary_phone, full_name, status, created_at, updated_at)
+        VALUES
+            (#{id}, #{primaryEmail}, #{primaryPhone}, #{fullName}, #{status}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <select id="findMembershipByTenantAndUser"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.UserTenantMembershipRow">
+        SELECT id,
+               person_id AS personId,
+               tenant_id AS tenantId,
+               user_id AS userId,
+               membership_role AS membershipRole,
+               status,
+               is_default AS isDefault,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_user_tenant_membership
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+        LIMIT 1
+    </select>
+
+    <select id="listMembershipsByPersonId"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.UserTenantMembershipRow">
+        SELECT id,
+               person_id AS personId,
+               tenant_id AS tenantId,
+               user_id AS userId,
+               membership_role AS membershipRole,
+               status,
+               is_default AS isDefault,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_user_tenant_membership
+        WHERE person_id = #{personId}
+        ORDER BY is_default DESC, id ASC
+    </select>
+
+    <insert id="insertMembership">
+        INSERT INTO iam_user_tenant_membership
+            (id, person_id, tenant_id, user_id, membership_role, status, is_default, created_at, updated_at)
+        VALUES
+            (#{id}, #{personId}, #{tenantId}, #{userId}, #{membershipRole}, #{status}, #{isDefault}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <insert id="insertHandoverTask">
+        INSERT INTO iam_offboarding_handover_task
+            (id, tenant_id, departing_user_id, successor_user_id, handover_domain, status,
+             notes, created_by, created_at, updated_at)
+        VALUES
+            (#{id}, #{tenantId}, #{departingUserId}, #{successorUserId}, #{handoverDomain}, #{status},
+             #{notes}, #{createdBy}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <select id="listHandoverTasks"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.OffboardingHandoverTaskRow">
+        SELECT id,
+               tenant_id AS tenantId,
+               departing_user_id AS departingUserId,
+               successor_user_id AS successorUserId,
+               handover_domain AS handoverDomain,
+               status,
+               notes,
+               created_by AS createdBy,
+               completed_by AS completedBy,
+               completed_at AS completedAt,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_offboarding_handover_task
+        WHERE tenant_id = #{tenantId}
+          AND departing_user_id = #{departingUserId}
+        ORDER BY id ASC
+    </select>
+
+    <update id="resolveHandoverTask">
+        UPDATE iam_offboarding_handover_task
+        SET status = #{status},
+            notes = COALESCE(#{notes}, notes),
+            completed_by = #{completedBy},
+            completed_at = #{completedAt},
+            updated_at = #{completedAt}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{taskId}
+          AND status = 'PENDING'
+    </update>
+
+</mapper>

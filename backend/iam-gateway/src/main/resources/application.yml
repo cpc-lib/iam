@@ -15,7 +15,7 @@ spring:
               uri: ${IAM_AUTH_URI:http://localhost:8081}
               order: -10
               predicates:
-                - Path=/api/v1/auth/login, /api/v1/auth/refresh, /api/v1/auth/webauthn/login/options, /api/v1/auth/webauthn/login/verify
+                - Path=/api/v1/auth/login, /api/v1/auth/refresh, /api/v1/auth/webauthn/login/options, /api/v1/auth/webauthn/login/verify, /api/v1/oauth2/token, /api/v1/auth/api-keys/exchange, /api/v1/auth/federation/providers
               filters:
                 - name: RequestRateLimiter
                   args:
@@ -26,7 +26,7 @@ spring:
             - id: iam-auth-public
               uri: ${IAM_AUTH_URI:http://localhost:8081}
               predicates:
-                - Path=/.well-known/jwks.json
+                - Path=/.well-known/jwks.json, /.well-known/openid-configuration, /scim/v2/ServiceProviderConfig
             - id: iam-identity-bootstrap
               uri: ${IAM_IDENTITY_URI:http://localhost:8082}
               order: -10
@@ -39,19 +39,43 @@ spring:
                     redis-rate-limiter.replenishRate: ${IAM_GATEWAY_LOGIN_RATE_REPLENISH_RATE:5}
                     redis-rate-limiter.burstCapacity: ${IAM_GATEWAY_LOGIN_RATE_BURST_CAPACITY:10}
                     redis-rate-limiter.requestedTokens: 1
+            - id: iam-identity-public-invitations
+              uri: ${IAM_IDENTITY_URI:http://localhost:8082}
+              order: -10
+              predicates:
+                - Path=/api/v1/invitations/activate
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@loginRateLimitKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${IAM_GATEWAY_LOGIN_RATE_REPLENISH_RATE:5}
+                    redis-rate-limiter.burstCapacity: ${IAM_GATEWAY_LOGIN_RATE_BURST_CAPACITY:10}
+                    redis-rate-limiter.requestedTokens: 1
+            - id: iam-sharing-public-guest
+              uri: ${IAM_SHARING_URI:http://localhost:8085}
+              order: -10
+              predicates:
+                - Path=/api/v1/public/guest-shares/verify
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@loginRateLimitKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${IAM_GATEWAY_LOGIN_RATE_REPLENISH_RATE:5}
+                    redis-rate-limiter.burstCapacity: ${IAM_GATEWAY_LOGIN_RATE_BURST_CAPACITY:10}
+                    redis-rate-limiter.requestedTokens: 1
             - id: iam-auth
               uri: ${IAM_AUTH_URI:http://localhost:8081}
               predicates:
-                - Path=/api/v1/auth, /api/v1/auth/**, /admin/v1/sessions, /admin/v1/sessions/**, /admin/v1/auth/outbox-events, /admin/v1/auth/outbox-events/**
+                - Path=/api/v1/auth, /api/v1/auth/**, /api/v1/oauth2/authorize, /admin/v1/sessions, /admin/v1/sessions/**, /admin/v1/auth/api-keys, /admin/v1/auth/api-keys/**, /admin/v1/auth/oidc, /admin/v1/auth/oidc/**, /admin/v1/auth/identity-providers, /admin/v1/auth/identity-providers/**, /admin/v1/auth/outbox-events, /admin/v1/auth/outbox-events/**
             - id: iam-authorization-role-permissions
               uri: ${IAM_AUTHORIZATION_URI:http://localhost:8084}
               order: -10
               predicates:
-                - Path=/admin/v1/roles/*/permissions
+                - Path=/admin/v1/roles/permissions/catalog, /admin/v1/roles/*/permissions
             - id: iam-identity
               uri: ${IAM_IDENTITY_URI:http://localhost:8082}
               predicates:
-                - Path=/admin/v1/navigation, /admin/v1/navigation/**, /admin/v1/roles, /admin/v1/roles/**, /admin/v1/tenants, /admin/v1/tenants/**, /admin/v1/users, /admin/v1/users/**, /admin/v1/menus, /admin/v1/menus/**, /admin/v1/dicts, /admin/v1/dicts/**, /api/v1/sod-policies, /api/v1/sod-policies/**, /api/v1/approvals, /api/v1/approvals/**
+                - Path=/admin/v1/navigation, /admin/v1/navigation/**, /admin/v1/platform, /admin/v1/platform/**, /admin/v1/roles, /admin/v1/roles/**, /admin/v1/tenants, /admin/v1/tenants/**, /admin/v1/users, /admin/v1/users/**, /admin/v1/menus, /admin/v1/menus/**, /admin/v1/dicts, /admin/v1/dicts/**, /api/v1/sod-policies, /api/v1/sod-policies/**, /api/v1/approvals, /api/v1/approvals/**, /api/v1/leave-requests, /api/v1/leave-requests/**, /api/v1/notifications, /api/v1/notifications/**, /admin/v1/notifications, /admin/v1/notifications/**, /api/v1/memberships, /api/v1/memberships/**, /admin/v1/offboarding-handover, /admin/v1/offboarding-handover/**, /admin/v1/identity/outbox-events, /admin/v1/identity/outbox-events/**
             - id: iam-organization
               uri: ${IAM_ORGANIZATION_URI:http://localhost:8083}
               predicates:
@@ -59,7 +83,7 @@ spring:
             - id: iam-authorization
               uri: ${IAM_AUTHORIZATION_URI:http://localhost:8084}
               predicates:
-                - Path=/admin/v1/authorization, /admin/v1/authorization/**, /admin/v1/data-scopes, /admin/v1/data-scopes/**, /admin/v1/field-policies, /admin/v1/field-policies/**, /admin/v1/resources, /admin/v1/resources/**, /admin/v1/role-permissions, /admin/v1/role-permissions/**, /admin/v1/team-roles, /admin/v1/team-roles/**, /api/v1/abac-policies, /api/v1/abac-policies/**
+                - Path=/admin/v1/authorization, /admin/v1/authorization/**, /admin/v1/data-scopes, /admin/v1/data-scopes/**, /admin/v1/field-policies, /admin/v1/field-policies/**, /admin/v1/resources, /admin/v1/resources/**, /admin/v1/role-permissions, /admin/v1/role-permissions/**, /admin/v1/team-roles, /admin/v1/team-roles/**, /api/v1/abac-policies, /api/v1/abac-policies/**, /admin/v1/authorization/outbox-events, /admin/v1/authorization/outbox-events/**
             - id: iam-sharing
               uri: ${IAM_SHARING_URI:http://localhost:8085}
               predicates:
@@ -79,7 +103,7 @@ spring:
             - id: iam-workflow
               uri: ${IAM_WORKFLOW_URI:http://localhost:8089}
               predicates:
-                - Path=/admin/v1/workflow, /admin/v1/workflow/**, /api/v1/workflow, /api/v1/workflow/**
+                - Path=/admin/v1/workflow, /admin/v1/workflow/**, /api/v1/workflow, /api/v1/workflow/**, /admin/v1/workflow/outbox-events, /admin/v1/workflow/outbox-events/**
           globalcors:
             cors-configurations:
               '[/**]':
@@ -141,6 +165,8 @@ iam:
         - iam-auth-public
         - iam-auth-login
         - iam-identity-bootstrap
+        - iam-identity-public-invitations
+        - iam-sharing-public-guest
       route-audiences:
         iam-auth: iam-auth-service
         iam-authorization-role-permissions: iam-authorization-service
@@ -157,3 +183,8 @@ iam:
       private-key-pem: ${IAM_GATEWAY_DELEGATION_PRIVATE_KEY_PEM:}
       private-key-path: ${IAM_GATEWAY_DELEGATION_PRIVATE_KEY_PATH:}
       delegation-key-id: ${IAM_GATEWAY_DELEGATION_KEY_ID:}
+    # DEF-170 ①: Tenant-scoped Redis token-bucket rate limiter (Fail-Closed on Redis outage).
+    tenant-rate-limit:
+      enabled: ${IAM_GATEWAY_TENANT_RATE_LIMIT_ENABLED:false}
+      replenish-rate: ${IAM_GATEWAY_TENANT_RATE_REPLENISH_RATE:100}
+      burst-capacity: ${IAM_GATEWAY_TENANT_RATE_BURST_CAPACITY:200}

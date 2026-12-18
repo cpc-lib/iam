@@ -2,6 +2,9 @@
 # Activate with: SPRING_PROFILES_ACTIVE=prod
 iam:
   auth:
+    # DEF-184 Fail-Closed: production TOTP at-rest AES-256-GCM key must be injected via env.
+    totp:
+      encryption-key: ${IAM_AUTH_TOTP_ENCRYPTION_KEY}
     webauthn:
       challenge-cleanup:
         enabled: ${IAM_AUTH_WEBAUTHN_CHALLENGE_CLEANUP_ENABLED:true}
@@ -19,6 +22,9 @@ iam:
     internal-token:
       enabled: true
       secret: ${IAM_INTERNAL_SERVICE_TOKEN:}
+      allowed-callers:
+        iam-identity-service: "*"
+        iam-job-service: "0"
     delegation:
       enabled: true
       jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}

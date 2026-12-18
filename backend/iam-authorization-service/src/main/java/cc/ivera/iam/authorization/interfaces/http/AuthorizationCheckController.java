@@ -12,6 +12,8 @@ import cc.ivera.iam.authorization.interfaces.http.dto.AuthorizationCheckResponse
 import cc.ivera.iam.authorization.interfaces.http.dto.AuthorizationCodeCheckRequest;
 import cc.ivera.iam.authorization.interfaces.http.dto.BatchAuthorizationCheckRequest;
 import cc.ivera.iam.authorization.interfaces.http.dto.BatchAuthorizationCheckResponse;
+import cc.ivera.iam.authorization.interfaces.http.dto.SimulateAuthorizationRequest;
+import cc.ivera.iam.authorization.interfaces.http.dto.SimulateAuthorizationResponse;
 import cc.ivera.iam.observability.metrics.IamSecurityMetrics;
 import cc.ivera.iam.observability.trace.TraceContextConstants;
 import cc.ivera.iam.security.delegation.TrustedContextViolationException;
@@ -30,6 +32,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -37,6 +40,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 @RestController
 @ConditionalOnProperty(prefix = "iam.authorization", name = "enabled", havingValue = "true")
@@ -188,6 +192,35 @@ public class AuthorizationCheckController {
                 .map(r -> ResponseEntity.ok(ApiResponse.ok(r, traceId)))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
                         .body(new ApiResponse<>(false, "IAM_AUTHZ_DECISION_NOT_FOUND", null, traceId)));
+    }
+
+    /** DEF-181: Online policy simulator for administrators to dry-run authorization decisions. */
+    @PostMapping("/admin/v1/authorization/simulate")
+    @RequirePermission(resource = "authorization", operation = "explain")
+    public ResponseEntity<ApiResponse<SimulateAuthorizationResponse>> simulateAdmin(
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @Valid @RequestBody SimulateAuthorizationRequest request,
+            HttpServletRequest httpRequest) {
+        long tenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, headerTenantId);
+        long sessionId = TrustedRequestContextResolver.current(httpRequest)
+                .map(ctx -> ctx.sessionId() > 0 ? ctx.sessionId() : 1L)
+                .orElse(1L);
+        String traceId = TraceContextConstants.currentTraceId();
+        String requestId = "sim-" + UUID.randomUUID();
+        long startNanos = System.nanoTime();
+        AuthorizationResult result = permissionCodeCheckUseCase.check(
+                tenantId,
+                request.subjectId(),
+                sessionId,
+                request.resourceCode().trim(),
+                request.operationCode().trim(),
+                request.resourceInstanceId(),
+                requestId,
+                request.context());
+        recordPdpOutcome(result, startNanos);
+        SimulateAuthorizationResponse response = SimulateAuthorizationResponse.fromResult(
+                result, request.resourceCode().trim(), request.operationCode().trim());
+        return ResponseEntity.ok(ApiResponse.ok(response, traceId));
     }
 
     @ExceptionHandler(TrustedContextViolationException.class)

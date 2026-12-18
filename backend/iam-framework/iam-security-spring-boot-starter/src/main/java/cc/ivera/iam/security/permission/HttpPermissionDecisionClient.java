@@ -1,5 +1,6 @@
 package cc.ivera.iam.security.permission;
 
+import cc.ivera.iam.common.security.internal.InternalServiceTokenCodec;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -27,7 +28,8 @@ public final class HttpPermissionDecisionClient implements PermissionDecisionCli
 
     private final URI decisionUri;
     private final String internalTokenHeader;
-    private final String internalToken;
+    private final InternalServiceTokenCodec internalTokenCodec;
+    private final String serviceName;
     private final Duration timeout;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient;
@@ -35,11 +37,13 @@ public final class HttpPermissionDecisionClient implements PermissionDecisionCli
     public HttpPermissionDecisionClient(
             String decisionUrl,
             String internalTokenHeader,
-            String internalToken,
+            String internalTokenSecret,
+            String serviceName,
             Duration timeout) {
         this.decisionUri = URI.create(decisionUrl);
         this.internalTokenHeader = internalTokenHeader;
-        this.internalToken = internalToken;
+        this.internalTokenCodec = new InternalServiceTokenCodec(internalTokenSecret);
+        this.serviceName = serviceName;
         this.timeout = timeout;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(timeout)
@@ -73,8 +77,9 @@ public final class HttpPermissionDecisionClient implements PermissionDecisionCli
             if (traceparent != null && !traceparent.isBlank()) {
                 reqBuilder.header("traceparent", traceparent);
             }
-            if (internalTokenHeader != null && !internalTokenHeader.isBlank() && internalToken != null) {
-                reqBuilder.header(internalTokenHeader, internalToken);
+            if (internalTokenHeader != null && !internalTokenHeader.isBlank()) {
+                reqBuilder.header(internalTokenHeader,
+                        internalTokenCodec.issue(serviceName, command.tenantId()));
             }
             HttpRequest request = reqBuilder
                     .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload)))

@@ -10,10 +10,10 @@ import cc.ivera.iam.workflow.domain.model.WorkflowInstanceExt;
 import cc.ivera.iam.workflow.domain.model.WorkflowTaskItem;
 import cc.ivera.iam.workflow.domain.service.NativeBpmnGraphParser;
 import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeDefinitionRow;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeInstanceRow;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeNodeInstanceRow;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeTaskRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeDefinitionRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeInstanceRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeNodeInstanceRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeTaskRow;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;

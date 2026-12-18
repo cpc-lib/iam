@@ -1,11 +1,15 @@
 package cc.ivera.iam.gateway.config;
 
+import cc.ivera.iam.gateway.security.TenantRateLimitGlobalFilter;
 import io.netty.util.NetUtil;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cloud.gateway.filter.ratelimit.KeyResolver;
 import org.springframework.cloud.gateway.filter.ratelimit.RedisRateLimiter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
@@ -29,6 +33,7 @@ public class GatewayRateLimitConfiguration {
     private static final String FORWARDED_FOR_HEADER = "X-Forwarded-For";
 
     @Bean
+    @Primary
     public RedisRateLimiter loginRedisRateLimiter(
             @Value("${iam.gateway.login-rate-limit.replenish-rate:5}") int replenishRate,
             @Value("${iam.gateway.login-rate-limit.burst-capacity:10}") int burstCapacity) {
@@ -42,10 +47,36 @@ public class GatewayRateLimitConfiguration {
     }
 
     @Bean
+    @Primary
     public KeyResolver loginRateLimitKeyResolver(
             @Value("${iam.gateway.login-rate-limit.trusted-proxies:}") String trustedProxies) {
         List<CidrBlock> trustedNetworks = parseTrustedNetworks(trustedProxies);
         return exchange -> Mono.just(resolveClientKey(exchange, trustedNetworks));
+    }
+
+    /**
+     * DEF-170 ①: Per-tenant Redis token bucket (Fail-Closed on Redis outage) protecting all
+     * authenticated gateway routes from noisy-neighbor traffic spikes.
+     */
+    @Bean
+    @ConditionalOnProperty(prefix = "iam.gateway.tenant-rate-limit", name = "enabled", havingValue = "true")
+    public RedisRateLimiter tenantRedisRateLimiter(
+            @Value("${iam.gateway.tenant-rate-limit.replenish-rate:100}") int replenishRate,
+            @Value("${iam.gateway.tenant-rate-limit.burst-capacity:200}") int burstCapacity) {
+        return new RedisRateLimiter(replenishRate, burstCapacity, 1) {
+            @Override
+            public Mono<Response> isAllowed(String routeId, String id) {
+                return super.isAllowed(routeId, id)
+                        .onErrorResume(ex -> Mono.just(new Response(false, Map.of("X-RateLimit-Reason", "REDIS_UNAVAILABLE"))));
+            }
+        };
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "iam.gateway.tenant-rate-limit", name = "enabled", havingValue = "true")
+    public TenantRateLimitGlobalFilter tenantRateLimitGlobalFilter(
+            @Qualifier("tenantRedisRateLimiter") RedisRateLimiter tenantRedisRateLimiter) {
+        return new TenantRateLimitGlobalFilter(tenantRedisRateLimiter);
     }
 
     private static String resolveClientKey(

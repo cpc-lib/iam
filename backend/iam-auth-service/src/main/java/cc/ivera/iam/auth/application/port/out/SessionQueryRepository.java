@@ -17,4 +17,9 @@ public interface SessionQueryRepository {
     int revokeTenantSessions(long tenantId, String reason);
 
     void upsertPasswordCredentialAndRevoke(long tenantId, long userId, String passwordPhc);
+
+    default void upsertPasswordCredentialAndRevoke(
+            long tenantId, long userId, String passwordPhc, boolean requireReset) {
+        upsertPasswordCredentialAndRevoke(tenantId, userId, passwordPhc);
+    }
 }

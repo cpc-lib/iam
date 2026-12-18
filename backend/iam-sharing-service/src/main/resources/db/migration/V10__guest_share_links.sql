@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS iam_guest_share_link (
+    id BIGINT NOT NULL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    resource_type VARCHAR(64) NOT NULL,
+    resource_id BIGINT NOT NULL,
+    resource_name VARCHAR(255) NULL,
+    created_by BIGINT NOT NULL,
+    token_hash VARCHAR(64) NOT NULL,
+    passcode_hash VARCHAR(64) NULL,
+    max_access_count INT NOT NULL DEFAULT 10,
+    access_count INT NOT NULL DEFAULT 0,
+    watermark_enforced TINYINT(1) NOT NULL DEFAULT 1,
+    status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE',
+    expires_at TIMESTAMP(3) NOT NULL,
+    revoked_at TIMESTAMP(3) NULL,
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE KEY uk_guest_share_tenant_token (tenant_id, token_hash),
+    INDEX idx_guest_share_tenant_resource (tenant_id, resource_type, resource_id, status)
+);

@@ -4,7 +4,7 @@ import cc.ivera.iam.identity.application.port.out.DictDataRepository;
 import cc.ivera.iam.identity.domain.model.DictData;
 import cc.ivera.iam.identity.domain.model.DictStatus;
 import cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper;
-import cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper.DictDataRow;
+import cc.ivera.iam.identity.infrastructure.persistence.row.DictDataRow;
 
 import java.time.Instant;
 import java.util.List;

@@ -18,6 +18,7 @@
         <module>iam-common-tenant</module>
         <module>iam-common-security</module>
         <module>iam-common-mybatis</module>
+        <module>iam-common-sharding</module>
         <module>iam-common-redis</module>
         <module>iam-common-mq</module>
         <module>iam-common-lock</module>

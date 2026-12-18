@@ -2,7 +2,7 @@ package cc.ivera.iam.auth.infrastructure.outbox;
 
 import cc.ivera.iam.auth.application.port.out.SessionSecurityProjectionPublisher;
 import cc.ivera.iam.common.security.session.SessionSecurityProjection;
-import cc.ivera.iam.outbox.OutboxEvent;
+import cc.ivera.iam.outbox.model.OutboxEvent;
 import cc.ivera.iam.outbox.OutboxEventHandler;
 import cc.ivera.iam.outbox.OutboxNonRetryableException;
 

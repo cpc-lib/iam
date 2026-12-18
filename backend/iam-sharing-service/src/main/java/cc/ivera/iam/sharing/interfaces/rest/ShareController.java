@@ -8,13 +8,16 @@ import cc.ivera.iam.sharing.application.command.ReshareCommand;
 import cc.ivera.iam.sharing.application.command.RevokeShareCommand;
 import cc.ivera.iam.sharing.application.service.CreateShareUseCase;
 import cc.ivera.iam.sharing.application.service.GetShareUseCase;
+import cc.ivera.iam.sharing.application.service.ListSharesUseCase;
 import cc.ivera.iam.sharing.application.service.ReshareUseCase;
 import cc.ivera.iam.sharing.application.service.RevokeShareUseCase;
+import cc.ivera.iam.sharing.domain.model.Share;
 import cc.ivera.iam.sharing.domain.model.Share;
 import cc.ivera.iam.common.web.ApiResponse;
 import cc.ivera.iam.sharing.interfaces.rest.dto.CreateShareRequest;
 import cc.ivera.iam.sharing.interfaces.rest.dto.ReshareRequest;
 import cc.ivera.iam.sharing.interfaces.rest.dto.RevokeShareRequest;
+import cc.ivera.iam.sharing.interfaces.rest.dto.ShareListResponse;
 import cc.ivera.iam.sharing.interfaces.rest.dto.ShareResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -43,16 +46,51 @@ public class ShareController {
     private final RevokeShareUseCase revokeShareUseCase;
     private final ReshareUseCase reshareUseCase;
     private final GetShareUseCase getShareUseCase;
+    private final ListSharesUseCase listSharesUseCase;
 
     public ShareController(
             CreateShareUseCase createShareUseCase,
             RevokeShareUseCase revokeShareUseCase,
             ReshareUseCase reshareUseCase,
-            GetShareUseCase getShareUseCase) {
+            GetShareUseCase getShareUseCase,
+            ListSharesUseCase listSharesUseCase) {
         this.createShareUseCase = createShareUseCase;
         this.revokeShareUseCase = revokeShareUseCase;
         this.reshareUseCase = reshareUseCase;
         this.getShareUseCase = getShareUseCase;
+        this.listSharesUseCase = listSharesUseCase;
+    }
+
+    /** DEF-178: persistent listing of the caller's shares so the page survives reloads. */
+    @GetMapping
+    @RequirePermission(resource = "share", operation = "read")
+    public ResponseEntity<ApiResponse<List<ShareListResponse>>> list(
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
+            HttpServletRequest httpRequest) {
+        long tenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, headerTenantId);
+        long userId = TrustedRequestContextResolver.resolveSubjectId(httpRequest, headerUserId);
+        String traceId = UUID.randomUUID().toString();
+        List<ShareListResponse> responses = listSharesUseCase.listForSubject(tenantId, userId).stream()
+                .map(ShareController::toListResponse)
+                .toList();
+        return ResponseEntity.ok(ApiResponse.ok(responses, traceId));
+    }
+
+    private static ShareListResponse toListResponse(Share share) {
+        return new ShareListResponse(
+                String.valueOf(share.id()),
+                String.valueOf(share.resourceId()),
+                share.resourceInstanceKey(),
+                share.targetType() == null ? null : share.targetType().name(),
+                String.valueOf(share.targetId()),
+                String.valueOf(share.creatorUserId()),
+                share.status() == null ? null : share.status().name(),
+                share.version(),
+                share.scopeType() == null ? null : share.scopeType().name(),
+                share.folderPath(),
+                List.copyOf(share.collectionResourceIds()),
+                share.expireTime() == null ? null : share.expireTime().toString());
     }
 
     @PostMapping

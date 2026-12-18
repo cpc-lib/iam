@@ -1,10 +1,15 @@
 package cc.ivera.iam.organization.infrastructure.persistence.mapper;
 
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-
+import cc.ivera.iam.organization.infrastructure.persistence.row.OrganizationRow;
+import cc.ivera.iam.organization.infrastructure.persistence.row.PositionRow;
+import cc.ivera.iam.organization.infrastructure.persistence.row.TeamMemberRoleRow;
+import cc.ivera.iam.organization.infrastructure.persistence.row.TeamMemberRow;
+import cc.ivera.iam.organization.infrastructure.persistence.row.TeamRoleRow;
+import cc.ivera.iam.organization.infrastructure.persistence.row.TeamRow;
 import java.time.Instant;
 import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface OrganizationPersistenceMapper {
@@ -153,6 +158,9 @@ public interface OrganizationPersistenceMapper {
             @Param("tenantId") long tenantId,
             @Param("teamCode") String teamCode);
 
+    List<TeamRow> listTeams(
+            @Param("tenantId") long tenantId);
+
     int moveTeam(
             @Param("tenantId") long tenantId,
             @Param("teamId") long teamId,
@@ -213,6 +221,10 @@ public interface OrganizationPersistenceMapper {
             @Param("teamId") long teamId,
             @Param("roleCode") String roleCode);
 
+    List<TeamRoleRow> listTeamRolesByTeamId(
+            @Param("tenantId") long tenantId,
+            @Param("teamId") long teamId);
+
     int insertTeamMemberRole(
             @Param("id") long id,
             @Param("tenantId") long tenantId,
@@ -228,84 +240,4 @@ public interface OrganizationPersistenceMapper {
             @Param("teamId") long teamId,
             @Param("userId") long userId,
             @Param("teamRoleId") long teamRoleId);
-
-    record OrganizationRow(
-            long id,
-            long tenantId,
-            String orgCode,
-            String orgName,
-            Long parentId,
-            Long leaderUserId,
-            String materializedPath,
-            int depth,
-            String status,
-            long version,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
-
-    record PositionRow(
-            long id,
-            long tenantId,
-            String positionCode,
-            String positionName,
-            Long organizationId,
-            int sortOrder,
-            String description,
-            String status,
-            long version,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
-
-    record TeamRow(
-            long id,
-            long tenantId,
-            long organizationId,
-            Long parentTeamId,
-            String teamCode,
-            String teamName,
-            String materializedPath,
-            int depth,
-            String status,
-            long version,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
-
-    record TeamMemberRow(
-            long id,
-            long tenantId,
-            long teamId,
-            long userId,
-            String membershipStatus,
-            Instant joinedAt,
-            Instant leftAt,
-            long version) {
-    }
-
-    record TeamRoleRow(
-            long id,
-            long tenantId,
-            long teamId,
-            String roleCode,
-            String roleName,
-            String description,
-            String status,
-            long version,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
-
-    record TeamMemberRoleRow(
-            long id,
-            long tenantId,
-            long teamId,
-            long userId,
-            long teamRoleId,
-            String status,
-            Instant startTime,
-            Instant expireTime,
-            long version) {
-    }
 }

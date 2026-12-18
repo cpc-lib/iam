@@ -12,8 +12,10 @@ import cc.ivera.iam.common.core.id.PositiveIdGenerator;
 import cc.ivera.iam.auth.application.port.out.SessionProjectionOutboxAppender;
 import cc.ivera.iam.auth.application.port.out.SessionQueryRepository;
 import cc.ivera.iam.auth.application.port.out.SessionRevoker;
+import cc.ivera.iam.auth.application.port.out.TenantSecurityPolicyPort;
 import cc.ivera.iam.auth.application.port.out.WebAuthnRepository;
 import cc.ivera.iam.auth.application.service.AuthenticateLoginUseCase;
+import cc.ivera.iam.auth.application.service.ManageTotpMfaUseCase;
 import cc.ivera.iam.auth.application.service.SessionQueryUseCase;
 import cc.ivera.iam.auth.application.service.WebAuthnPasskeyUseCase;
 import cc.ivera.iam.auth.infrastructure.persistence.JdbcAuthenticationAttemptSink;
@@ -27,6 +29,7 @@ import cc.ivera.iam.auth.infrastructure.persistence.TransactionalJdbcPasswordCha
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
 import cc.ivera.iam.auth.infrastructure.security.Argon2idPasswordVerifier;
 import cc.ivera.iam.auth.infrastructure.security.HmacSha256RefreshTokenHasher;
+import cc.ivera.iam.auth.infrastructure.properties.SessionIssuanceProperties;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -86,9 +89,14 @@ public class AuthHttpConfiguration {
             PasswordVerifier passwordVerifier,
             LoginSessionIssuer sessionIssuer,
             AuthenticationAttemptSink attemptSink,
-            Clock authHttpClock) {
+            Clock authHttpClock,
+            ObjectProvider<ManageTotpMfaUseCase> totpMfaUseCaseProvider,
+            ObjectProvider<TenantSecurityPolicyPort> tenantSecurityPolicyPortProvider) {
         return new AuthenticateLoginUseCase(
-                identityDirectory, credentialRepository, passwordVerifier, sessionIssuer, attemptSink, authHttpClock);
+                identityDirectory, credentialRepository, passwordVerifier, sessionIssuer,
+                attemptSink, authHttpClock,
+                totpMfaUseCaseProvider.getIfAvailable(),
+                tenantSecurityPolicyPortProvider.getIfAvailable());
     }
 
     @Bean

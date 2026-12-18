@@ -3,8 +3,11 @@ package cc.ivera.iam.identity.application.service;
 import cc.ivera.iam.identity.application.command.TenantBootstrapCommand;
 import cc.ivera.iam.identity.application.model.TenantBootstrapResult;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
+import cc.ivera.iam.identity.application.port.out.IdentityProjectionCommand;
+import cc.ivera.iam.identity.application.port.out.LoginProjectionOutboxPort;
 import cc.ivera.iam.identity.application.port.out.RoleRepository;
 import cc.ivera.iam.identity.application.port.out.TenantPermissionProvisioningPort;
+import cc.ivera.iam.identity.application.port.out.TenantProjectionCommand;
 import cc.ivera.iam.identity.application.port.out.TenantRepository;
 import cc.ivera.iam.identity.application.port.out.UserRepository;
 import cc.ivera.iam.identity.application.port.out.UserRoleRepository;
@@ -41,6 +44,7 @@ class TenantBootstrapUseCaseTest {
         RoleRepository roleRepo = Mockito.mock(RoleRepository.class);
         UserRoleRepository userRoleRepo = Mockito.mock(UserRoleRepository.class);
         TenantPermissionProvisioningPort provisioningPort = Mockito.mock(TenantPermissionProvisioningPort.class);
+        LoginProjectionOutboxPort loginProjectionOutboxPort = Mockito.mock(LoginProjectionOutboxPort.class);
 
         when(tenantRepo.findByCode("acme-corp")).thenReturn(Optional.empty());
         when(tenantRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -53,7 +57,8 @@ class TenantBootstrapUseCaseTest {
         Clock clock = Clock.fixed(Instant.parse("2026-12-10T00:00:00Z"), ZoneOffset.UTC);
 
         TenantBootstrapUseCase useCase = new TenantBootstrapUseCase(
-                tenantRepo, userRepo, roleRepo, userRoleRepo, null, provisioningPort, idGen, clock);
+                tenantRepo, userRepo, roleRepo, userRoleRepo, null,
+                provisioningPort, idGen, clock, loginProjectionOutboxPort);
 
         TenantBootstrapResult result = useCase.bootstrap(new TenantBootstrapCommand(
                 "acme-corp",
@@ -79,5 +84,19 @@ class TenantBootstrapUseCaseTest {
 
         verify(provisioningPort).provisionAdminPermissions(eq(result.tenantId()), eq(savedRole.id()));
         verify(tenantRepo).updateStatus(eq(result.tenantId()), eq(TenantStatus.ACTIVE), eq(0L));
+        verify(loginProjectionOutboxPort).appendTenantChanged(
+                new TenantProjectionCommand(result.tenantId(), "acme-corp", "ACTIVE"), clock.instant());
+        ArgumentCaptor<IdentityProjectionCommand> identityEventCaptor =
+                ArgumentCaptor.forClass(IdentityProjectionCommand.class);
+        verify(loginProjectionOutboxPort).appendIdentityChanged(
+                identityEventCaptor.capture(), eq(clock.instant()));
+        assertThat(identityEventCaptor.getValue().tenantId()).isEqualTo(result.tenantId());
+        assertThat(identityEventCaptor.getValue().tenantCode()).isEqualTo("acme-corp");
+        assertThat(identityEventCaptor.getValue().identityType()).isEqualTo("USERNAME");
+        assertThat(identityEventCaptor.getValue().identityKey()).isEqualTo("admin");
+        assertThat(identityEventCaptor.getValue().userStatus()).isEqualTo("ACTIVE");
+        assertThat(identityEventCaptor.getValue().tenantStatus()).isEqualTo("ACTIVE");
+        assertThat(identityEventCaptor.getValue().identityStatus()).isEqualTo("ACTIVE");
+        assertThat(identityEventCaptor.getValue().deleted()).isFalse();
     }
 }

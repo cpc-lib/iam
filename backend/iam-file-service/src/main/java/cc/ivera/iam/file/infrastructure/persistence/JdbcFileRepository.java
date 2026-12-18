@@ -32,6 +32,13 @@ public final class JdbcFileRepository implements FileRepository {
     }
 
     @Override
+    public Optional<Long> findReusableObjectIdForOwner(
+            long tenantId, long ownerUserId, String sha256Hex, long fileSize) {
+        return Optional.ofNullable(
+                mapper.findReusableObjectIdForOwner(tenantId, ownerUserId, sha256Hex, fileSize));
+    }
+
+    @Override
     public List<FileAggregate> listByTenant(long tenantId, int limit) {
         List<FileAggregate> rows = mapper.findFilesByTenant(tenantId, limit);
         return rows == null ? List.of() : rows;

@@ -1,10 +1,15 @@
 package cc.ivera.iam.workflow.infrastructure.persistence.mapper;
 
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeAfterAddSignRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeDefinitionRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeInstanceRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeNodeInstanceRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeOverdueTaskRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeTaskRow;
 import java.time.Instant;
 import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface NativeEnginePersistenceMapper {
@@ -187,97 +192,4 @@ public interface NativeEnginePersistenceMapper {
             @Param("taskId") String taskId,
             @Param("dueAt") Instant dueAt,
             @Param("timeoutAction") String timeoutAction);
-
-    record NativeDefinitionRow(
-            long id,
-            long tenantId,
-            String processDefId,
-            String processDefKey,
-            String modelName,
-            int defVersion,
-            String deploymentId,
-            String bpmnXml,
-            Instant createdAt) {
-    }
-
-    record NativeInstanceRow(
-            long id,
-            long tenantId,
-            String processInstanceId,
-            String processDefId,
-            String processDefKey,
-            int defVersion,
-            String businessKey,
-            long applicantUserId,
-            String status,
-            String variablesJson,
-            String completedFlowsJson,
-            Instant startedAt,
-            Instant completedAt,
-            long version) {
-    }
-
-    record NativeNodeInstanceRow(
-            long id,
-            long tenantId,
-            String processInstanceId,
-            String activityId,
-            String activityName,
-            String nodeType,
-            String approvalMode,
-            int quorumThreshold,
-            int totalTasks,
-            int approvedCount,
-            int rejectedCount,
-            String nextActivityOverride,
-            String status,
-            int loopRound,
-            Instant startedAt,
-            Instant completedAt,
-            long version) {
-    }
-
-    record NativeTaskRow(
-            long id,
-            long tenantId,
-            String taskId,
-            String processInstanceId,
-            long nodeInstanceId,
-            String activityId,
-            String activityName,
-            String assigneeUserId,
-            String ownerUserId,
-            String delegationState,
-            String taskKind,
-            String status,
-            String comment,
-            Instant createdAt,
-            Instant completedAt,
-            long version) {
-    }
-
-    record NativeAfterAddSignRow(
-            long id,
-            long tenantId,
-            String processInstanceId,
-            long sourceNodeInstId,
-            int seqNo,
-            String injectedActivityId,
-            String injectedName,
-            String assigneeUserId,
-            int consumed,
-            Instant createdAt) {
-    }
-
-    record NativeOverdueTaskRow(
-            long tenantId,
-            String taskId,
-            String processInstanceId,
-            String businessKey,
-            String activityId,
-            String activityName,
-            String assigneeUserId,
-            Instant dueAt,
-            String timeoutAction) {
-    }
 }

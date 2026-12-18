@@ -4,6 +4,7 @@ import cc.ivera.iam.workflow.application.port.out.WorkflowActionLogRepository;
 import cc.ivera.iam.workflow.domain.model.WorkflowActionLog;
 import cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper;
 
+import cc.ivera.iam.workflow.infrastructure.persistence.row.WorkflowActionLogRow;
 import java.util.List;
 import java.util.Objects;
 
@@ -37,7 +38,7 @@ public final class JdbcWorkflowActionLogRepository implements WorkflowActionLogR
                 .toList();
     }
 
-    private static WorkflowActionLog toDomain(WorkflowPersistenceMapper.WorkflowActionLogRow r) {
+    private static WorkflowActionLog toDomain(WorkflowActionLogRow r) {
         return new WorkflowActionLog(
                 r.id(), r.tenantId(), r.processInstanceId(), r.businessKey(),
                 r.taskId(), r.activityId(), r.activityName(), r.actionType(),

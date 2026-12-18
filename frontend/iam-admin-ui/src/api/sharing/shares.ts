@@ -4,8 +4,15 @@ import type {
   CreateShareRequest,
   ReshareRequest,
   RevokeShareRequest,
+  ShareListItem,
   ShareResponse,
 } from '@/types/sharing'
+
+/** 查询当前主体可见的分享列表（DEF-178）：GET /api/v1/shares */
+export async function listShares(): Promise<ShareListItem[]> {
+  const { data } = await http.get<ShareListItem[]>('/api/v1/shares')
+  return data
+}
 
 /** 创建资源实例分享：POST /api/v1/shares → 201 ShareResponse */
 export async function createShare(req: CreateShareRequest): Promise<ShareResponse> {

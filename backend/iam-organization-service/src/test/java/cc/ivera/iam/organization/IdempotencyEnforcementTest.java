@@ -1,5 +1,6 @@
 package cc.ivera.iam.organization;
 
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.organization.application.port.out.OrganizationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
         "iam.organization.enabled=true",
         "iam.idempotency.enabled=true",
+        "iam.security.delegation.allow-untrusted-tenant-header=true",
         "management.endpoints.access.default=none",
         "spring.autoconfigure.exclude="
                 + "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
@@ -51,6 +53,9 @@ class IdempotencyEnforcementTest {
 
     @MockitoBean
     private OrganizationRepository organizationRepository;
+
+    @MockitoBean
+    private AuditEventRecorder auditEventRecorder;
 
     @BeforeEach
     void stubRepository() {
@@ -107,8 +112,11 @@ class IdempotencyEnforcementTest {
     static class HermeticInfrastructureConfiguration {
 
         @Bean
-        DataSource hermeticDataSource() {
-            return Mockito.mock(DataSource.class);
+        DataSource hermeticDataSource() throws Exception {
+            DataSource ds = Mockito.mock(DataSource.class);
+            java.sql.Connection conn = Mockito.mock(java.sql.Connection.class);
+            when(ds.getConnection()).thenReturn(conn);
+            return ds;
         }
 
         @Bean

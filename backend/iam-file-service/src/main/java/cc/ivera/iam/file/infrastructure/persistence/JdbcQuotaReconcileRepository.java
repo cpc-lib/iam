@@ -1,6 +1,6 @@
 package cc.ivera.iam.file.infrastructure.persistence;
 
-import cc.ivera.iam.file.application.model.TenantQuotaRow;
+import cc.ivera.iam.file.application.model.TenantQuotaSnapshot;
 import cc.ivera.iam.file.application.port.out.QuotaReconcileRepository;
 import cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper;
 
@@ -17,7 +17,7 @@ public final class JdbcQuotaReconcileRepository implements QuotaReconcileReposit
     }
 
     @Override
-    public List<TenantQuotaRow> findAll() {
+    public List<TenantQuotaSnapshot> findAll() {
         return mapper.findAllTenantQuotas();
     }
 

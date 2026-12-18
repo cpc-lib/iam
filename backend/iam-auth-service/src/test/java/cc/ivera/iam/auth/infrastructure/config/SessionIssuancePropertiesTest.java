@@ -1,5 +1,6 @@
 package cc.ivera.iam.auth.infrastructure.config;
 
+import cc.ivera.iam.auth.infrastructure.properties.SessionIssuanceProperties;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;

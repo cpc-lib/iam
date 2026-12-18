@@ -1,5 +1,6 @@
 package cc.ivera.iam.outbox;
 
+import cc.ivera.iam.outbox.model.DeadOutboxRecord;
 import java.time.Instant;
 
 /**

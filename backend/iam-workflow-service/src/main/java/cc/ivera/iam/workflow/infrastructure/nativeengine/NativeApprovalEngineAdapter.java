@@ -14,7 +14,7 @@ import cc.ivera.iam.workflow.domain.service.CountersignDecisionEvaluator;
 import cc.ivera.iam.workflow.domain.service.NativeBpmnGraphParser;
 import cc.ivera.iam.workflow.domain.service.NativeConditionEvaluator;
 import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeTaskRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeTaskRow;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.transaction.annotation.Transactional;
 

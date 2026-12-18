@@ -5,14 +5,11 @@ import cc.ivera.iam.auth.domain.model.IdentityType;
 import cc.ivera.iam.auth.domain.model.ResolvedLoginIdentity;
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
 
+import cc.ivera.iam.auth.infrastructure.persistence.row.LoginIdentityRow;
 import java.util.Objects;
 import java.util.Optional;
 
-/**
- * Resolves login identity across tenant, user and identity tables.
- * The identity tables are owned by iam-identity-service; the auth service
- * holds read-only access for credential verification.
- */
+/** Resolves login identity from the auth-local identity projection. */
 public final class JdbcLoginIdentityDirectory implements LoginIdentityDirectory {
 
     private final AuthPersistenceMapper mapper;
@@ -24,7 +21,7 @@ public final class JdbcLoginIdentityDirectory implements LoginIdentityDirectory 
     @Override
     public Optional<ResolvedLoginIdentity> findByTenantAndIdentity(
             String tenantCode, IdentityType identityType, String normalizedIdentity) {
-        AuthPersistenceMapper.LoginIdentityRow row = mapper.findLoginIdentity(
+        LoginIdentityRow row = mapper.findLoginIdentityFromProjection(
                 tenantCode, identityType.name(), normalizedIdentity);
         return Optional.ofNullable(row).map(identity -> new ResolvedLoginIdentity(
                 identity.tenantId(),

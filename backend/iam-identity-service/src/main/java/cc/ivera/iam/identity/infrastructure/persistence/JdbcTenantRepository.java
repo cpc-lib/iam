@@ -11,6 +11,8 @@ import java.util.Optional;
 
 public class JdbcTenantRepository implements TenantRepository {
 
+    private static final String PENDING_REVOCATION = "PENDING";
+
     private final IdentityPersistenceMapper mapper;
 
     public JdbcTenantRepository(IdentityPersistenceMapper mapper) {
@@ -70,5 +72,20 @@ public class JdbcTenantRepository implements TenantRepository {
         if (updated != 1) {
             throw new IllegalStateException("tenant name update conflict");
         }
+    }
+
+    @Override
+    public boolean isSessionRevocationPending(long tenantId) {
+        return PENDING_REVOCATION.equals(mapper.selectTenantSessionRevocationStatus(tenantId));
+    }
+
+    @Override
+    public void markSessionRevocationCompleted(long tenantId) {
+        mapper.markTenantSessionRevocationCompleted(tenantId, Instant.now());
+    }
+
+    @Override
+    public java.util.List<Long> findPendingSessionRevocationTenantIds(int limit) {
+        return mapper.selectPendingSessionRevocationTenantIds(limit);
     }
 }

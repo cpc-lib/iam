@@ -2,17 +2,15 @@ package cc.ivera.iam.sharing.infrastructure.outbox;
 
 import cc.ivera.iam.common.mq.DomainEvent;
 import cc.ivera.iam.common.mq.DomainEventGateway;
-import cc.ivera.iam.outbox.OutboxEvent;
+import cc.ivera.iam.outbox.model.OutboxEvent;
 import cc.ivera.iam.outbox.OutboxNonRetryableException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

@@ -15,8 +15,12 @@ public class ListOrganizationMembersUseCase {
     }
 
     public List<DepartmentMember> listMembers(long tenantId, long organizationId) {
+        return listMembers(tenantId, organizationId, true);
+    }
+
+    public List<DepartmentMember> listMembers(long tenantId, long organizationId, boolean includeSecondary) {
         organizationRepository.findById(tenantId, organizationId)
                 .orElseThrow(() -> new IllegalArgumentException("organization not found"));
-        return organizationRepository.findMembers(tenantId, organizationId);
+        return organizationRepository.findMembers(tenantId, organizationId, includeSecondary);
     }
 }

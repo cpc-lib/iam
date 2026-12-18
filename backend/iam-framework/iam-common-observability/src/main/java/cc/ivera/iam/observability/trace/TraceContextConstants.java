@@ -26,6 +26,8 @@ public final class TraceContextConstants {
     public static final String MDC_REQUEST_ID = "requestId";
     public static final String MDC_TENANT_ID = "tenantId";
     public static final String MDC_USER_ID = "userId";
+    public static final String MDC_CLIENT_IP = "clientIp";
+    public static final String MDC_USER_AGENT = "userAgent";
 
     private static final Pattern SAFE_ID_PATTERN = Pattern.compile("^[A-Za-z0-9._:-]{4,128}$");
     private static final Pattern NUMERIC_ID_PATTERN = Pattern.compile("^[0-9]{1,20}$");

@@ -4,6 +4,7 @@ import {
   BarChartOutlined,
   CloudDownloadOutlined,
   ReloadOutlined,
+  SafetyCertificateOutlined,
   SearchOutlined,
 } from '@ant-design/icons'
 import {
@@ -17,6 +18,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Modal,
   Row,
   Space,
   Statistic,
@@ -30,11 +32,20 @@ import { ApiError, resolveErrorMessage } from '@/api/client/errors'
 import {
   exportAuditArchive,
   fetchAuditAnalyticsSummary,
+  fetchAuditRetentionPolicy,
   queryAuditLogs,
+  updateAuditRetentionPolicy,
+  verifyAuditChain,
 } from '@/api/audit'
+import { usePageSchema } from '@/hooks/useServerMetadata'
 import { useAuthStore } from '@/stores/auth'
 import { dayjs } from '@/utils/dayjs'
-import type { AuditAnalyticsSummary, AuditLog } from '@/types/audit'
+import type {
+  AuditAnalyticsSummary,
+  AuditChainVerificationResult,
+  AuditLog,
+  AuditRetentionPolicy,
+} from '@/types/audit'
 
 interface AuditQueryValues {
   actorId?: string
@@ -63,6 +74,7 @@ function prettyDetail(detail: string): string {
 export default function AuditLogsPage() {
   const { message } = App.useApp()
   const tenantId = useAuthStore((state) => state.user?.tenantId)
+  const { hasOperation } = usePageSchema('audit-logs')
   const [form] = Form.useForm<AuditQueryValues>()
 
   const [logs, setLogs] = useState<AuditLog[]>([])
@@ -73,6 +85,18 @@ export default function AuditLogsPage() {
   const [analytics, setAnalytics] = useState<AuditAnalyticsSummary | null>(null)
   const [exporting, setExporting] = useState(false)
 
+  // spec §14.2.7：防篡改哈希链校验与按租户保留周期
+  const canVerifyChain = hasOperation('audit:verify')
+  const canReadRetention = hasOperation('audit:retention-read')
+  const canUpdateRetention = hasOperation('audit:retention-update')
+  const [verifying, setVerifying] = useState(false)
+  const [verification, setVerification] = useState<AuditChainVerificationResult | null>(null)
+  const [retention, setRetention] = useState<AuditRetentionPolicy | null>(null)
+  const [retentionMissing, setRetentionMissing] = useState(false)
+  const [retentionModalOpen, setRetentionModalOpen] = useState(false)
+  const [updatingRetention, setUpdatingRetention] = useState(false)
+  const [retentionForm] = Form.useForm<{ retentionDays: number }>()
+
   const loadAnalytics = useCallback(async () => {
     if (!tenantId || !ID_PATTERN.test(tenantId)) return
     try {
@@ -82,6 +106,57 @@ export default function AuditLogsPage() {
       // OLAP 摘要接口降级静默处理
     }
   }, [tenantId])
+
+  const loadRetention = useCallback(async () => {
+    if (!canReadRetention || !tenantId || !ID_PATTERN.test(tenantId)) return
+    try {
+      const policy = await fetchAuditRetentionPolicy(tenantId)
+      setRetention(policy)
+      setRetentionMissing(false)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        // 未配置策略：默认无限保留、永不清理（Fail-Closed 不删数据）
+        setRetention(null)
+        setRetentionMissing(true)
+      }
+    }
+  }, [canReadRetention, tenantId])
+
+  const handleVerifyChain = async () => {
+    if (!tenantId || !ID_PATTERN.test(tenantId)) {
+      message.error('无法识别当前登录租户，请重新登录后再试')
+      return
+    }
+    setVerifying(true)
+    try {
+      const result = await verifyAuditChain(tenantId)
+      setVerification(result)
+      if (result.consistent) {
+        message.success(`审计链校验通过：已核验 ${result.verifiedCount} 条记录`)
+      } else {
+        message.error(`审计链校验失败：首个不一致记录 ID ${result.firstBrokenLogId ?? '未知'}`)
+      }
+    } catch (error) {
+      message.error(resolveErrorMessage(error))
+    } finally {
+      setVerifying(false)
+    }
+  }
+
+  const handleUpdateRetention = async (values: { retentionDays: number }) => {
+    setUpdatingRetention(true)
+    try {
+      const policy = await updateAuditRetentionPolicy(values.retentionDays)
+      setRetention(policy)
+      setRetentionMissing(false)
+      setRetentionModalOpen(false)
+      message.success(`审计保留周期已更新为 ${policy.retentionDays} 天`)
+    } catch (error) {
+      message.error(resolveErrorMessage(error))
+    } finally {
+      setUpdatingRetention(false)
+    }
+  }
 
   const handleFinish = async (values: AuditQueryValues): Promise<void> => {
     if (!tenantId || !ID_PATTERN.test(tenantId)) {
@@ -136,6 +211,10 @@ export default function AuditLogsPage() {
   useEffect(() => {
     form.submit()
   }, [form])
+
+  useEffect(() => {
+    void loadRetention()
+  }, [loadRetention])
 
   const columns: ColumnsType<AuditLog> = [
     {
@@ -213,6 +292,15 @@ export default function AuditLogsPage() {
           </p>
         </div>
         <Space>
+          {canVerifyChain && (
+            <Button
+              icon={<SafetyCertificateOutlined />}
+              loading={verifying}
+              onClick={() => void handleVerifyChain()}
+            >
+              校验审计链
+            </Button>
+          )}
           <Button
             icon={<CloudDownloadOutlined />}
             loading={exporting}
@@ -225,6 +313,85 @@ export default function AuditLogsPage() {
           </Button>
         </Space>
       </div>
+
+      {verification && (
+        <Alert
+          type={verification.consistent ? 'success' : 'error'}
+          showIcon
+          closable
+          onClose={() => setVerification(null)}
+          message={
+            verification.consistent
+              ? `审计链完整：已核验 ${verification.verifiedCount} 条记录`
+              : `审计链校验失败：首个不一致记录 ID ${verification.firstBrokenLogId ?? '未知'}`
+          }
+          description={
+            verification.consistent
+              ? '按租户逐行重算 SHA-256 摘要链，prev_digest 连续性一致；保留期已清理的历史行不参与校验。'
+              : '检测到摘要链断裂或被篡改，请立即导出留证并核查该记录前后的写入来源。'
+          }
+        />
+      )}
+
+      {canReadRetention && (
+        <Card size="small" className="rounded-xl">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <Typography.Text strong>审计保留周期</Typography.Text>
+              <div className="mt-1 text-sm text-slate-500">
+                {retention
+                  ? `本租户审计日志保留 ${retention.retentionDays} 天（超期由每日 03:30 清理任务分批删除）`
+                  : retentionMissing
+                    ? '未配置保留策略：默认无限保留，系统不会自动删除本租户任何审计日志'
+                    : '保留策略加载中…'}
+              </div>
+            </div>
+            {canUpdateRetention && (
+              <Button
+                onClick={() => {
+                  retentionForm.setFieldsValue({ retentionDays: retention?.retentionDays ?? 180 })
+                  setRetentionModalOpen(true)
+                }}
+              >
+                {retention ? '调整保留周期' : '配置保留周期'}
+              </Button>
+            )}
+          </div>
+        </Card>
+      )}
+
+      <Modal
+        open={retentionModalOpen}
+        title="配置审计保留周期"
+        okText="保存"
+        cancelText="取消"
+        confirmLoading={updatingRetention}
+        onCancel={() => setRetentionModalOpen(false)}
+        onOk={() => {
+          retentionForm
+            .validateFields()
+            .then((values) => handleUpdateRetention(values))
+            .catch(() => undefined)
+        }}
+      >
+        <Alert
+          type="warning"
+          showIcon
+          className="mb-4"
+          message="超期审计日志将被物理删除"
+          description="删除仅作用于本租户且已配置保留期的记录，哈希链锚点保持不变。合规要求严格留存的场景请设置足够长的保留天数。"
+        />
+        <Form form={retentionForm} layout="vertical">
+          <Form.Item
+            name="retentionDays"
+            label="保留天数"
+            rules={[{ required: true, message: '请输入保留天数' }]}
+            extra="范围 1 ~ 3650 天"
+          >
+            <InputNumber min={1} max={3650} style={{ width: '100%' }} />
+          </Form.Item>
+        </Form>
+      </Modal>
 
       {analytics && (
         <Row gutter={16}>

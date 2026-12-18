@@ -2,6 +2,7 @@ package cc.ivera.iam.identity.application.port.out;
 
 import cc.ivera.iam.identity.domain.model.UserRole;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,4 +17,11 @@ public interface UserRoleRepository {
     }
 
     void revoke(long tenantId, long userId, long roleId);
+
+    /**
+     * DEF-173 ③: Revokes all active role bindings for an offboarded/disabled user.
+     */
+    default int revokeAllActiveByUser(long tenantId, long userId, Instant now) {
+        return 0;
+    }
 }

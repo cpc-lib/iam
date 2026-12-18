@@ -11,8 +11,10 @@ import {
 import {
   Alert,
   App,
+  Badge,
   Button,
   Card,
+  Checkbox,
   DatePicker,
   Drawer,
   Empty,
@@ -23,6 +25,7 @@ import {
   Space,
   Spin,
   Table,
+  Tabs,
   Tag,
   Tooltip,
   Tree,
@@ -39,9 +42,12 @@ import {
   deleteRole,
   disableRole,
   enableRole,
+  getPermissionCatalog,
   getRoleMenus,
+  getRolePermissions,
   getRoles,
   getRoleUsers,
+  replaceRolePermissions,
   unbindUserRole,
   updateRoleMenus,
 } from '@/api/identity/roles'
@@ -51,7 +57,7 @@ import type { TenantItem } from '@/api/system/tenants'
 import { UserDrawer } from '@/components/UserDrawer'
 import { usePageSchema } from '@/hooks/useServerMetadata'
 import { useAuthStore } from '@/stores/auth'
-import type { MenuNode, RoleItem, UserDetail } from '@/types/identity'
+import type { MenuNode, PermissionCatalogEntry, RoleItem, UserDetail } from '@/types/identity'
 import { dayjs } from '@/utils/dayjs'
 
 const ROLE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{2,63}$/
@@ -162,7 +168,10 @@ export default function RolesPage() {
   const currentUser = useAuthStore((s) => s.user)
   const urlTenantId = searchParams.get('tenantId') || undefined
   const [tenantList, setTenantList] = useState<TenantItem[]>([])
-  const isSuperAdmin = tenantList.length > 1
+  // DEF-180：超管身份以服务端裁决为准——租户列表端点仅对平台管理员开放，
+  // 成功返回即代表平台权限（单租户初始状态下不再误判），失败一律视为非超管。
+  const [tenantsLoaded, setTenantsLoaded] = useState(false)
+  const isSuperAdmin = tenantsLoaded
 
   const [selectedTenantId, setSelectedTenantId] = useState<string | undefined>(
     urlTenantId || currentUser?.tenantId,
@@ -217,28 +226,38 @@ export default function RolesPage() {
     setPage(1)
   }
 
-  // 由服务端返回的租户列表长度驱动多租户视图（AGENTS.md §4.3）
+  // 由服务端返回的租户列表驱动多租户视图（AGENTS.md §4.3）
   useEffect(() => {
     if (!currentUser?.tenantId) return
     getTenants()
       .then((data) => {
         setTenantList(data)
+        setTenantsLoaded(true)
         if (data.length > 1 && !urlTenantId) {
           setSelectedTenantId(undefined)
           setDraftTenantId(undefined)
         }
       })
-      .catch(() => setTenantList([]))
+      .catch(() => {
+        setTenantList([])
+        setTenantsLoaded(false)
+      })
   }, [currentUser?.tenantId, urlTenantId])
 
-  // 角色菜单权限树状态
+  // 角色菜单权限树与后端 API 权限状态（DEF-174 一体化配置）
   const [selectedRole, setSelectedRole] = useState<RoleItem | null>(null)
+  const [activePermTab, setActivePermTab] = useState<'menus' | 'api'>('menus')
   const [menuTree, setMenuTree] = useState<MenuNode[]>([])
   const [treeLoading, setTreeLoading] = useState(false)
   const [checkedMenuKeys, setCheckedMenuKeys] = useState<React.Key[]>([])
   const [halfCheckedKeys, setHalfCheckedKeys] = useState<React.Key[]>([])
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([])
   const [autoExpandParent, setAutoExpandParent] = useState(true)
+  const [apiCatalog, setApiCatalog] = useState<PermissionCatalogEntry[]>([])
+  const [selectedApiPermIds, setSelectedApiPermIds] = useState<string[]>([])
+  const [apiPermLoading, setApiPermLoading] = useState(false)
+  const [apiPermError, setApiPermError] = useState<string | null>(null)
+  const [apiPermKeyword, setApiPermKeyword] = useState('')
 
   const loadRoles = useCallback(async () => {
     setLoading(true)
@@ -289,25 +308,51 @@ export default function RolesPage() {
 
   const openPerms = async (record: RoleItem) => {
     setSelectedRole(record)
+    setActivePermTab('menus')
+    setApiPermKeyword('')
+    setApiPermError(null)
     setActiveModal('perms')
     setTreeLoading(true)
-    try {
-      const targetTenantId = record.tenantId || (isSuperAdmin ? (selectedTenantId || currentUser?.tenantId) : currentUser?.tenantId) || ''
-      const tree = await getMenuTree(targetTenantId)
-      setMenuTree(tree)
-      const allKeys = getAllKeys(tree)
-      setExpandedKeys(allKeys)
+    setApiPermLoading(true)
+    const targetTenantId = record.tenantId || (isSuperAdmin ? (selectedTenantId || currentUser?.tenantId) : currentUser?.tenantId) || ''
 
-      const leafSet = getLeafKeys(tree)
-      const assignedIds = await getRoleMenus(record.id, targetTenantId)
-      const initialChecked = assignedIds.filter((id) => leafSet.has(id))
-      setCheckedMenuKeys(initialChecked)
-      setHalfCheckedKeys([])
-    } catch (error) {
-      message.error(resolveErrorMessage(error))
-    } finally {
-      setTreeLoading(false)
-    }
+    const menuTask = (async () => {
+      try {
+        const tree = await getMenuTree(targetTenantId)
+        setMenuTree(tree)
+        const allKeys = getAllKeys(tree)
+        setExpandedKeys(allKeys)
+
+        const leafSet = getLeafKeys(tree)
+        const assignedIds = await getRoleMenus(record.id, targetTenantId)
+        const initialChecked = assignedIds.filter((id) => leafSet.has(id))
+        setCheckedMenuKeys(initialChecked)
+        setHalfCheckedKeys([])
+      } catch (error) {
+        message.error(resolveErrorMessage(error))
+      } finally {
+        setTreeLoading(false)
+      }
+    })()
+
+    const apiTask = (async () => {
+      try {
+        const [catalog, assigned] = await Promise.all([
+          getPermissionCatalog(),
+          getRolePermissions(record.id),
+        ])
+        setApiCatalog(catalog)
+        setSelectedApiPermIds(assigned.map((item) => item.permissionId))
+      } catch (error) {
+        setApiCatalog([])
+        setSelectedApiPermIds([])
+        setApiPermError(resolveErrorMessage(error))
+      } finally {
+        setApiPermLoading(false)
+      }
+    })()
+
+    await Promise.allSettled([menuTask, apiTask])
   }
 
   const handleCreate = async () => {
@@ -367,13 +412,91 @@ export default function RolesPage() {
       const targetTenant = selectedRole.tenantId || (isSuperAdmin ? (selectedTenantId || currentUser?.tenantId) : currentUser?.tenantId) || ''
       await updateRoleMenus(selectedRole.id, allIds, targetTenant)
       message.success(`角色【${selectedRole.roleName}】菜单权限配置成功，已同步至 iam_role_menu`)
-      setActiveModal(null)
       await loadRoles()
     } catch (error) {
       message.error(resolveErrorMessage(error))
     } finally {
       setSubmitting(false)
     }
+  }
+
+  const handleSaveRoleApiPermissions = async () => {
+    if (!selectedRole) return
+    setSubmitting(true)
+    try {
+      const res = await replaceRolePermissions(selectedRole.id, {
+        roleVersion: selectedRole.version,
+        permissionIds: selectedApiPermIds,
+      })
+      setSelectedRole((prev) => (prev ? { ...prev, version: res.roleVersion } : prev))
+      message.success(
+        `角色【${selectedRole.roleName}】API 操作权限已更新（共 ${selectedApiPermIds.length} 项，策略版本 v${res.permissionVersion}）`,
+      )
+      await loadRoles()
+    } catch (error) {
+      message.error(resolveErrorMessage(error))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const groupedApiPermissions = useMemo(() => {
+    const q = apiPermKeyword.trim().toLowerCase()
+    const groups = new Map<string, { resourceCode: string; resourceName: string; items: PermissionCatalogEntry[] }>()
+    for (const entry of apiCatalog) {
+      if (
+        q &&
+        !entry.resourceCode.toLowerCase().includes(q) &&
+        !entry.resourceName.toLowerCase().includes(q) &&
+        !entry.operationCode.toLowerCase().includes(q) &&
+        !entry.operationName.toLowerCase().includes(q)
+      ) {
+        continue
+      }
+      const existing = groups.get(entry.resourceCode)
+      if (existing) {
+        existing.items.push(entry)
+      } else {
+        groups.set(entry.resourceCode, {
+          resourceCode: entry.resourceCode,
+          resourceName: entry.resourceName || entry.resourceCode,
+          items: [entry],
+        })
+      }
+    }
+    return Array.from(groups.values())
+  }, [apiCatalog, apiPermKeyword])
+
+  const selectedApiPermSet = useMemo(() => new Set(selectedApiPermIds), [selectedApiPermIds])
+
+  const toggleSingleApiPerm = (permissionId: string, checked: boolean) => {
+    setSelectedApiPermIds((prev) => {
+      if (checked) {
+        return prev.includes(permissionId) ? prev : [...prev, permissionId]
+      }
+      return prev.filter((id) => id !== permissionId)
+    })
+  }
+
+  const toggleGroupApiPerms = (groupItems: PermissionCatalogEntry[], checked: boolean) => {
+    const groupIds = groupItems.map((item) => item.permissionId)
+    setSelectedApiPermIds((prev) => {
+      if (checked) {
+        const set = new Set(prev)
+        for (const id of groupIds) set.add(id)
+        return Array.from(set)
+      }
+      const removeSet = new Set(groupIds)
+      return prev.filter((id) => !removeSet.has(id))
+    })
+  }
+
+  const handleSelectAllApiPerms = () => {
+    setSelectedApiPermIds(apiCatalog.map((item) => item.permissionId))
+  }
+
+  const handleClearAllApiPerms = () => {
+    setSelectedApiPermIds([])
   }
 
   const treeData = useMemo(() => buildTreeData(menuTree), [menuTree])
@@ -449,9 +572,10 @@ export default function RolesPage() {
   const [detailUser, setDetailUser] = useState<UserDetail | null>(null)
   const [detailUserDrawerOpen, setDetailUserDrawerOpen] = useState(false)
 
-  // 为角色添加成员模态框状态
+  // 为角色添加成员模态框状态（DEF-176 ② 支持可选 JIT 过期时间）
   const [addMemberModalOpen, setAddMemberModalOpen] = useState(false)
   const [selectedUserIdsToAdd, setSelectedUserIdsToAdd] = useState<string[]>([])
+  const [memberExpireAt, setMemberExpireAt] = useState<Dayjs | null>(null)
   const [availableCandidateUsers, setAvailableCandidateUsers] = useState<UserDetail[]>([])
   const [candidateLoading, setCandidateLoading] = useState(false)
   const [addMemberSubmitting, setAddMemberSubmitting] = useState(false)
@@ -499,6 +623,7 @@ export default function RolesPage() {
     if (!selectedRoleForUsers) return
     setAddMemberModalOpen(true)
     setSelectedUserIdsToAdd([])
+    setMemberExpireAt(null)
     setCandidateLoading(true)
     try {
       const targetTenant = isSuperAdmin
@@ -524,14 +649,20 @@ export default function RolesPage() {
     }
     setAddMemberSubmitting(true)
     try {
+      const expireAtIso = memberExpireAt ? memberExpireAt.toISOString() : null
       for (const uid of selectedUserIdsToAdd) {
         const candidate = availableCandidateUsers.find((u) => u.userId === uid)
         const targetTenant = candidate?.tenantId || (isSuperAdmin ? (selectedTenantId || currentUser?.tenantId) : currentUser?.tenantId) || ''
-        await bindUserRole(uid, selectedRoleForUsers.id, { version: 0 }, targetTenant)
+        await bindUserRole(uid, selectedRoleForUsers.id, { version: 0, expireAt: expireAtIso }, targetTenant)
       }
-      message.success(`成功为角色分配 ${selectedUserIdsToAdd.length} 名用户`)
+      message.success(
+        expireAtIso
+          ? `成功为角色分配 ${selectedUserIdsToAdd.length} 名用户（JIT 临时授权，至 ${memberExpireAt?.format('YYYY-MM-DD HH:mm')} 自动失效）`
+          : `成功为角色分配 ${selectedUserIdsToAdd.length} 名用户`,
+      )
       setAddMemberModalOpen(false)
       setSelectedUserIdsToAdd([])
+      setMemberExpireAt(null)
       void loadRoleUsers(selectedRoleForUsers)
     } catch (error) {
       message.error(resolveErrorMessage(error))
@@ -856,7 +987,7 @@ export default function RolesPage() {
       <Drawer
         title={
           <div className="flex items-center gap-2">
-            <span>配置角色菜单权限</span>
+            <span>配置角色权限（菜单 + API 操作）</span>
             {selectedRole && (
               <Tag color="geekblue">
                 {selectedRole.roleName}（{selectedRole.roleCode}）
@@ -867,69 +998,219 @@ export default function RolesPage() {
         }
         open={activeModal === 'perms'}
         onClose={() => setActiveModal(null)}
-        width={680}
+        width={760}
         destroyOnClose
         extra={
           <Space>
-            <Button onClick={() => setActiveModal(null)}>取消</Button>
-            <Button type="primary" loading={submitting} onClick={() => void handleSaveRoleMenus()}>
-              保存权限配置
-            </Button>
+            <Button onClick={() => setActiveModal(null)}>关闭</Button>
+            {activePermTab === 'menus' ? (
+              <Button type="primary" loading={submitting} onClick={() => void handleSaveRoleMenus()}>
+                保存菜单权限
+              </Button>
+            ) : (
+              <Button
+                type="primary"
+                loading={submitting}
+                disabled={apiPermLoading || Boolean(apiPermError)}
+                onClick={() => void handleSaveRoleApiPermissions()}
+              >
+                保存 API 操作权限
+              </Button>
+            )}
           </Space>
         }
         footer={
           <div className="flex justify-end gap-2">
-            <Button onClick={() => setActiveModal(null)}>取消</Button>
-            <Button type="primary" loading={submitting} onClick={() => void handleSaveRoleMenus()}>
-              保存权限配置
-            </Button>
+            <Button onClick={() => setActiveModal(null)}>关闭</Button>
+            {activePermTab === 'menus' ? (
+              <Button type="primary" loading={submitting} onClick={() => void handleSaveRoleMenus()}>
+                保存菜单权限
+              </Button>
+            ) : (
+              <Button
+                type="primary"
+                loading={submitting}
+                disabled={apiPermLoading || Boolean(apiPermError)}
+                onClick={() => void handleSaveRoleApiPermissions()}
+              >
+                保存 API 操作权限
+              </Button>
+            )}
           </div>
         }
       >
-        <div className="space-y-3 pt-2">
-          <Alert
-            type="info"
-            showIcon
-            message="菜单权限说明"
-            description="勾选该角色可访问的页面与功能菜单。系统在左侧侧边栏渲染及后端数据过滤（iam_role_menu 表）时将依据此配置直接生效。"
-          />
+        <Tabs
+          activeKey={activePermTab}
+          onChange={(key) => setActivePermTab(key as 'menus' | 'api')}
+          items={[
+            {
+              key: 'menus',
+              label: (
+                <Space size={6}>
+                  <span>菜单可见性</span>
+                  <Badge count={checkedMenuKeys.length} showZero color="#2563eb" overflowCount={999} />
+                </Space>
+              ),
+              children: (
+                <div className="space-y-3 pt-1">
+                  <Alert
+                    type="info"
+                    showIcon
+                    message="菜单权限说明"
+                    description="勾选该角色可访问的页面与功能菜单（iam_role_menu）。自定义角色还需在「后端 API 操作权限」标签页勾选对应接口操作，后端 PEP 鉴权才会放行。"
+                  />
 
-          <div className="flex items-center justify-between border-b pb-2 pt-1 text-xs">
-            <Space size="small">
-              <Button size="small" onClick={handleSelectAll}>全选</Button>
-              <Button size="small" onClick={handleClearAll}>全不选</Button>
-              <Button size="small" onClick={handleExpandAll}>展开全部</Button>
-              <Button size="small" onClick={handleCollapseAll}>折叠全部</Button>
-            </Space>
-            <span className="text-slate-500 font-medium">
-              已选 <span className="text-blue-600 font-bold">{checkedMenuKeys.length}</span> / {allMenuKeys.length} 项
-            </span>
-          </div>
+                  <div className="flex items-center justify-between border-b pb-2 pt-1 text-xs">
+                    <Space size="small">
+                      <Button size="small" onClick={handleSelectAll}>全选</Button>
+                      <Button size="small" onClick={handleClearAll}>全不选</Button>
+                      <Button size="small" onClick={handleExpandAll}>展开全部</Button>
+                      <Button size="small" onClick={handleCollapseAll}>折叠全部</Button>
+                    </Space>
+                    <span className="text-slate-500 font-medium">
+                      已选 <span className="text-blue-600 font-bold">{checkedMenuKeys.length}</span> / {allMenuKeys.length} 项
+                    </span>
+                  </div>
 
-          <div className="max-h-[420px] overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/50 p-3">
-            {treeLoading ? (
-              <div className="flex justify-center items-center py-12">
-                <Spin tip="正在加载菜单权限树..." />
-              </div>
-            ) : menuTree.length === 0 ? (
-              <Empty description="暂无菜单数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-            ) : (
-              <Tree
-                checkable
-                checkStrictly={false}
-                checkedKeys={checkedMenuKeys}
-                onCheck={onTreeCheck}
-                expandedKeys={expandedKeys}
-                autoExpandParent={autoExpandParent}
-                onExpand={(keys) => {
-                  setExpandedKeys(keys)
-                  setAutoExpandParent(false)
-                }}
-                treeData={treeData}
-              />
-            )}
-          </div>
-        </div>
+                  <div className="max-h-[460px] overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/50 p-3">
+                    {treeLoading ? (
+                      <div className="flex justify-center items-center py-12">
+                        <Spin tip="正在加载菜单权限树..." />
+                      </div>
+                    ) : menuTree.length === 0 ? (
+                      <Empty description="暂无菜单数据" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                    ) : (
+                      <Tree
+                        checkable
+                        checkStrictly={false}
+                        checkedKeys={checkedMenuKeys}
+                        onCheck={onTreeCheck}
+                        expandedKeys={expandedKeys}
+                        autoExpandParent={autoExpandParent}
+                        onExpand={(keys) => {
+                          setExpandedKeys(keys)
+                          setAutoExpandParent(false)
+                        }}
+                        treeData={treeData}
+                      />
+                    )}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'api',
+              label: (
+                <Space size={6}>
+                  <span>后端 API 操作权限</span>
+                  <Badge count={selectedApiPermIds.length} showZero color="#7c3aed" overflowCount={999} />
+                </Space>
+              ),
+              children: (
+                <div className="space-y-3 pt-1">
+                  <Alert
+                    type="info"
+                    showIcon
+                    message="后端接口授权说明（DEF-174）"
+                    description="此处绑定 iam_role_permission，保存后立即推进租户 permissionVersion 并刷新授权决策引擎，直接控制自定义角色对各微服务 API 的真实访问权限。"
+                  />
+
+                  {apiPermError ? (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      message="未能加载后端权限目录"
+                      description={apiPermError}
+                    />
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 pt-1 text-xs">
+                        <Space size="small" wrap>
+                          <Input
+                            allowClear
+                            size="small"
+                            style={{ width: 220 }}
+                            prefix={<SearchOutlined className="text-slate-400" />}
+                            placeholder="搜索资源或操作编码/名称"
+                            value={apiPermKeyword}
+                            onChange={(e) => setApiPermKeyword(e.target.value)}
+                          />
+                          <Button size="small" onClick={handleSelectAllApiPerms}>
+                            全选全部
+                          </Button>
+                          <Button size="small" onClick={handleClearAllApiPerms}>
+                            清空全部
+                          </Button>
+                        </Space>
+                        <span className="text-slate-500 font-medium">
+                          已选 <span className="text-violet-600 font-bold">{selectedApiPermIds.length}</span> / {apiCatalog.length} 项
+                        </span>
+                      </div>
+
+                      <div className="max-h-[460px] overflow-y-auto space-y-2.5 pr-1">
+                        {apiPermLoading ? (
+                          <div className="flex justify-center items-center py-12">
+                            <Spin tip="正在加载后端权限目录..." />
+                          </div>
+                        ) : groupedApiPermissions.length === 0 ? (
+                          <Empty description="未匹配到权限项" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                        ) : (
+                          groupedApiPermissions.map((group) => {
+                            const selectedCount = group.items.filter((item) =>
+                              selectedApiPermSet.has(item.permissionId),
+                            ).length
+                            const allChecked = selectedCount === group.items.length
+                            const indeterminate = selectedCount > 0 && !allChecked
+                            return (
+                              <div
+                                key={group.resourceCode}
+                                className="rounded-lg border border-slate-200 bg-white p-3"
+                              >
+                                <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2">
+                                  <Checkbox
+                                    checked={allChecked}
+                                    indeterminate={indeterminate}
+                                    onChange={(e) => toggleGroupApiPerms(group.items, e.target.checked)}
+                                  >
+                                    <span className="font-medium text-slate-800">{group.resourceName}</span>
+                                    <Tag color="purple" className="ml-2 font-mono text-[11px]">
+                                      {group.resourceCode}
+                                    </Tag>
+                                  </Checkbox>
+                                  <span className="text-xs text-slate-400">
+                                    {selectedCount} / {group.items.length}
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3">
+                                  {group.items.map((item) => (
+                                    <Checkbox
+                                      key={item.permissionId}
+                                      checked={selectedApiPermSet.has(item.permissionId)}
+                                      onChange={(e) => toggleSingleApiPerm(item.permissionId, e.target.checked)}
+                                    >
+                                      <Tooltip title={`${item.resourceCode}:${item.operationCode} (#${item.permissionId})`}>
+                                        <span className="text-xs text-slate-700">
+                                          {item.operationName || item.operationCode}
+                                          <span className="ml-1 font-mono text-[11px] text-slate-400">
+                                            ({item.operationCode})
+                                          </span>
+                                        </span>
+                                      </Tooltip>
+                                    </Checkbox>
+                                  ))}
+                                </div>
+                              </div>
+                            )
+                          })
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              ),
+            },
+          ]}
+        />
       </Drawer>
 
       {/* 角色已分配用户抽屉 */}
@@ -1129,6 +1410,20 @@ export default function RolesPage() {
               }
             })}
           />
+          <div className="space-y-1.5 pt-1">
+            <div className="text-xs font-medium text-slate-600">
+              授权有效期（可选 · JIT 临时授权，DEF-176）
+            </div>
+            <DatePicker
+              showTime
+              allowClear
+              style={{ width: '100%' }}
+              placeholder="留空表示永久生效；选择未来时间则到期自动失效"
+              value={memberExpireAt}
+              disabledDate={(current) => Boolean(current && current.isBefore(dayjs().startOf('day')))}
+              onChange={(val) => setMemberExpireAt(val)}
+            />
+          </div>
         </div>
       </Drawer>
     </div>

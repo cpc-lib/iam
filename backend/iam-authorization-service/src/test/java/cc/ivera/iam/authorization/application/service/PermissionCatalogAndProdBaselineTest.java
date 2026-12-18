@@ -100,6 +100,28 @@ class PermissionCatalogAndProdBaselineTest {
     }
 
     @Test
+    void platformDeadLetterPermissionsAreCatalogedButNotGrantedToTenantAdminByDefault() {
+        assertThat(BootstrapTenantPermissionsUseCase.builtinCatalog().get("mq-dead-letter"))
+                .contains("platform-read", "platform-replay", "platform-discard");
+        assertThat(BootstrapTenantPermissionsUseCase.tenantAdminCatalog().get("mq-dead-letter"))
+                .containsExactly("read", "replay", "discard")
+                .doesNotContain("platform-read", "platform-replay", "platform-discard");
+    }
+
+    @Test
+    void platformControlPlanePermissionsAreNotGrantedToTenantAdminByDefault() {
+        // DEF-167: tenant lifecycle writes and scheduled-job management stay platform-only.
+        assertThat(BootstrapTenantPermissionsUseCase.builtinCatalog().get("tenant"))
+                .contains("update", "enable", "disable");
+        assertThat(BootstrapTenantPermissionsUseCase.builtinCatalog().get("job"))
+                .contains("read", "execute", "pause", "resume");
+        assertThat(BootstrapTenantPermissionsUseCase.tenantAdminCatalog().get("tenant"))
+                .containsExactly("read");
+        assertThat(BootstrapTenantPermissionsUseCase.tenantAdminCatalog())
+                .doesNotContainKey("job");
+    }
+
+    @Test
     void allProductionProfilesEnforceFailClosedSecurityDefaults() throws IOException {
         Path backendRoot = resolveBackendRoot();
 

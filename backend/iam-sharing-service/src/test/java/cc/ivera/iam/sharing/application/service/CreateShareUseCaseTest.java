@@ -1,10 +1,13 @@
 package cc.ivera.iam.sharing.application.service;
 
+import cc.ivera.iam.audit.client.AuditEvent;
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.sharing.application.command.CreateShareCommand;
 import cc.ivera.iam.sharing.application.exception.ShareDomainInvariantException;
 import cc.ivera.iam.sharing.application.model.CreateShareResult;
 import cc.ivera.iam.sharing.domain.model.ShareAcl;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -20,6 +23,7 @@ import static cc.ivera.iam.sharing.application.service.CreateShareUseCaseOutboxT
 import static cc.ivera.iam.sharing.domain.model.ShareTargetType.USER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
 
 class CreateShareUseCaseTest {
 
@@ -28,10 +32,12 @@ class CreateShareUseCaseTest {
 
     private final RecordingShareRepository shareRepository = new RecordingShareRepository();
     private final RecordingShareAclRepository aclRepository = new RecordingShareAclRepository();
+    private final AuditEventRecorder auditEventRecorder = Mockito.mock(AuditEventRecorder.class);
 
     private CreateShareUseCase useCase() {
         return new CreateShareUseCase(
-                shareRepository, aclRepository, new SequenceIdGenerator(9000L), CLOCK);
+                shareRepository, aclRepository, new SequenceIdGenerator(9000L), CLOCK,
+                null, null, auditEventRecorder);
     }
 
     @Test
@@ -62,6 +68,10 @@ class CreateShareUseCaseTest {
                 .singleElement()
                 .satisfies(field -> assertThat(field.fieldId()).isEqualTo(303L));
         assertThat(shareRepository.saved).containsKey(result.shareId());
+        verify(auditEventRecorder).record(new AuditEvent(
+                1L, 13L, "GRANT", "SHARE", result.shareId(),
+                Map.of("resourceId", 9L, "targetType", "USER", "targetId", 11L),
+                null, null));
     }
 
     @Test

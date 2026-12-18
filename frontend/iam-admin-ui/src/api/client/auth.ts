@@ -4,7 +4,8 @@ import http, {
   refreshAccessToken,
 } from './http'
 
-export type IdentityType = 'USERNAME' | 'EMAIL' | 'PHONE'
+import type { IdentityType } from '@/utils/identityType'
+export { detectIdentityType, type IdentityType } from '@/utils/identityType'
 
 export interface LoginParams {
   tenantCode: string
@@ -20,6 +21,7 @@ export interface LoginData {
   sessionId: string
   userId: string
   tenantId: string
+  passwordResetRequired?: boolean
 }
 
 export interface RefreshData {
@@ -57,11 +59,27 @@ export async function confirmLoginDelivery(
   if (userId) {
     headers['X-User-Id'] = userId
   }
-  await http.post(
-    AUTH_LOGIN_DELIVERY_CONFIRM_URL,
-    { sessionId },
-    { headers },
-  )
+  // Allow brief propagation window for async Outbox -> Redis session projection right after login
+  const maxAttempts = 6
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await http.post(
+        AUTH_LOGIN_DELIVERY_CONFIRM_URL,
+        { sessionId },
+        { headers },
+      )
+      return
+    } catch (error: unknown) {
+      const status =
+        typeof error === 'object' && error !== null && 'status' in error
+          ? (error as { status?: number }).status
+          : undefined
+      if (status !== 401 || attempt === maxAttempts) {
+        throw error
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400))
+    }
+  }
 }
 
 /** 使用 HttpOnly refresh cookie 换取新的 accessToken（与 401 拦截器共享单飞刷新协调器，防止 RFC 9700 令牌复用误杀会话） */

@@ -2,8 +2,10 @@ import http from '@/api/client/http'
 import type {
   AuditAnalyticsSummary,
   AuditArchiveExportResult,
+  AuditChainVerificationResult,
   AuditLog,
   AuditLogQueryParams,
+  AuditRetentionPolicy,
   DeadLetterDetail,
   DeadLetterQueryParams,
   DeadLetterSummary,
@@ -85,5 +87,102 @@ export async function discardDeadLetter(
     `/admin/v1/audit/dead-letters/${encodeURIComponent(deadLetterId)}/discard`,
     note ? { note } : {},
   )
+  return data
+}
+
+// ---------- 平台作用域死信（tenant=0，DEF-163 / DEF-180） ----------
+
+/**
+ * 平台作用域死信查询 —— DeadLetterController#listPlatform
+ * （GET /admin/v1/audit/platform-dead-letters，mq-dead-letter:platform-read）。
+ */
+export async function queryPlatformDeadLetters(
+  params: DeadLetterQueryParams,
+): Promise<DeadLetterSummary[]> {
+  const { data } = await http.get<DeadLetterSummary[]>(
+    '/admin/v1/audit/platform-dead-letters',
+    { params },
+  )
+  return data
+}
+
+/** 平台作用域死信详情（mq-dead-letter:platform-read）。 */
+export async function fetchPlatformDeadLetterDetail(
+  deadLetterId: string,
+): Promise<DeadLetterDetail> {
+  const { data } = await http.get<DeadLetterDetail>(
+    `/admin/v1/audit/platform-dead-letters/${encodeURIComponent(deadLetterId)}`,
+  )
+  return data
+}
+
+/** 平台作用域死信重投（mq-dead-letter:platform-replay）。 */
+export async function replayPlatformDeadLetter(
+  deadLetterId: string,
+  note?: string,
+): Promise<DeadLetterSummary> {
+  const { data } = await http.post<DeadLetterSummary>(
+    `/admin/v1/audit/platform-dead-letters/${encodeURIComponent(deadLetterId)}/replay`,
+    note ? { note } : {},
+  )
+  return data
+}
+
+/** 平台作用域死信丢弃（mq-dead-letter:platform-discard）。 */
+export async function discardPlatformDeadLetter(
+  deadLetterId: string,
+  note?: string,
+): Promise<DeadLetterSummary> {
+  const { data } = await http.post<DeadLetterSummary>(
+    `/admin/v1/audit/platform-dead-letters/${encodeURIComponent(deadLetterId)}/discard`,
+    note ? { note } : {},
+  )
+  return data
+}
+
+// ---------- 统一审计管线：防篡改哈希链与保留周期（spec §14.2.7） ----------
+
+/**
+ * 按租户重算审计哈希链 —— AuditChainVerificationController#verify
+ * （GET /admin/v1/audit/chain-verification，audit:verify）。
+ * 保留期清理删除的历史行不参与校验，窗口首行以其 prev_digest 作为既定前缀。
+ */
+export async function verifyAuditChain(
+  tenantId: string,
+  options?: { afterId?: string; limit?: number },
+): Promise<AuditChainVerificationResult> {
+  const params: Record<string, string | number> = { tenantId }
+  if (options?.afterId) params.afterId = options.afterId
+  if (options?.limit) params.limit = options.limit
+  const { data } = await http.get<AuditChainVerificationResult>(
+    '/admin/v1/audit/chain-verification',
+    { params },
+  )
+  return data
+}
+
+/**
+ * 查询本租户审计保留策略（GET /admin/v1/audit/retention-policy，audit:retention-read）。
+ * 未配置策略时服务端返回 404 IAM_AUDIT_RETENTION_NOT_FOUND（默认无限保留、永不清理）。
+ */
+export async function fetchAuditRetentionPolicy(
+  tenantId: string,
+): Promise<AuditRetentionPolicy> {
+  const { data } = await http.get<AuditRetentionPolicy>('/admin/v1/audit/retention-policy', {
+    params: { tenantId },
+  })
+  return data
+}
+
+/**
+ * 调整本租户审计保留天数（PUT /admin/v1/audit/retention-policy，audit:retention-update）。
+ * 租户与操作人由服务端可信委托上下文裁决。
+ */
+export async function updateAuditRetentionPolicy(
+  retentionDays: number,
+): Promise<AuditRetentionPolicy> {
+  const { data } = await http.put<AuditRetentionPolicy>('/admin/v1/audit/retention-policy', {
+    retentionDays,
+  })
   return data
 }

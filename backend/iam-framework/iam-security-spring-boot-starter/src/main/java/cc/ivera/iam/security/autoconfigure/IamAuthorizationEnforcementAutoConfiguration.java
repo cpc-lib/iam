@@ -7,6 +7,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -34,12 +35,14 @@ public class IamAuthorizationEnforcementAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     PermissionDecisionClient permissionDecisionClient(
-            IamAuthorizationEnforcementProperties properties) {
+            IamAuthorizationEnforcementProperties properties,
+            @Value("${spring.application.name}") String serviceName) {
         properties.validateEnabledConfiguration();
         return new HttpPermissionDecisionClient(
                 properties.getDecisionUrl(),
                 properties.getInternalTokenHeader(),
                 properties.getInternalToken(),
+                serviceName,
                 properties.getTimeout());
     }
 

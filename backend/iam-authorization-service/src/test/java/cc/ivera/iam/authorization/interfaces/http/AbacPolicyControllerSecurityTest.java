@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -36,7 +37,10 @@ class AbacPolicyControllerSecurityTest {
     @BeforeEach
     void setUp() {
         useCase = Mockito.mock(AbacPolicyUseCase.class);
-        mockMvc = MockMvcBuilders.standaloneSetup(new AbacPolicyController(useCase)).build();
+        mockMvc = MockMvcBuilders
+                .standaloneSetup(new AbacPolicyController(useCase))
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
+                .build();
     }
 
     @Test
@@ -64,7 +68,7 @@ class AbacPolicyControllerSecurityTest {
                 .andExpect(jsonPath("$.code").value("IAM_TENANT_CONTEXT_MISMATCH"));
 
         verify(useCase, never()).create(anyLong(), anyString(), anyString(), anyString(), anyString(),
-                any(), any(), anyString(), any());
+                any(), any(), anyString(), any(), any());
     }
 
     @Test
@@ -80,7 +84,7 @@ class AbacPolicyControllerSecurityTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("IAM_TENANT_CONTEXT_MISMATCH"));
 
-        verify(useCase, never()).updateStatus(anyLong(), anyLong(), anyString());
+        verify(useCase, never()).updateStatus(anyLong(), anyLong(), anyString(), any());
     }
 
     @Test
@@ -89,7 +93,7 @@ class AbacPolicyControllerSecurityTest {
                 1001L, 2001L, 3001L, "tok-1", "req-1", Instant.now().plusSeconds(30));
         Instant now = Instant.parse("2026-12-10T00:00:00Z");
         when(useCase.create(anyLong(), anyString(), anyString(), anyString(), anyString(),
-                any(), anyInt(), anyString(), any()))
+                any(), anyInt(), anyString(), any(), any()))
                 .thenReturn(new AbacPolicy(88L, 1001L, "p1", "Policy 1", "user", "read",
                         GrantEffect.ALLOW, 10, "true", null, "ACTIVE", 1L, now, now));
 
@@ -111,6 +115,7 @@ class AbacPolicyControllerSecurityTest {
                 .andExpect(jsonPath("$.data.tenantId").value("1001"));
 
         mockMvc.perform(post("/api/v1/abac-policies")
+                        .requestAttr(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, true)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {

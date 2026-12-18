@@ -8,6 +8,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.Optional;
 
@@ -18,7 +21,8 @@ class IamDelegationSecurityAutoConfigurationTest {
     private final WebApplicationContextRunner contextRunner =
             new WebApplicationContextRunner()
                     .withConfiguration(AutoConfigurations.of(
-                            IamDelegationSecurityAutoConfiguration.class));
+                            IamDelegationSecurityAutoConfiguration.class,
+                            IamDelegationSecurityModeAutoConfiguration.class));
 
     @Test
     void remainsDisabledUnlessExplicitlyEnabled() {
@@ -145,6 +149,59 @@ class IamDelegationSecurityAutoConfigurationTest {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure())
                             .hasStackTraceContaining("jwks-allow-http");
+                });
+    }
+
+    @Test
+    void defaultModeRejectsProtectedRequestWithoutDelegation() {
+        contextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+            FilterRegistrationBean<?> registration = context.getBean(
+                    "iamTrustedDelegationFilterRegistration",
+                    FilterRegistrationBean.class);
+            TrustedDelegationFilter filter = (TrustedDelegationFilter) registration.getFilter();
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/internal/v1/resource");
+            request.addHeader("X-Tenant-Id", "1001");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            assertThat(response.getStatus()).isEqualTo(401);
+            assertThat(response.getContentAsString()).contains("IAM_AUTHENTICATION_REQUIRED");
+            assertThat(chain.getRequest()).isNull();
+        });
+    }
+
+    @Test
+    void explicitDevelopmentFallbackMarksRequestWithoutAcceptingItSilently() {
+        contextRunner
+                .withPropertyValues("iam.security.delegation.allow-untrusted-tenant-header=true")
+                .run(context -> {
+                    FilterRegistrationBean<?> registration = context.getBean(
+                            "iamTrustedDelegationFilterRegistration",
+                            FilterRegistrationBean.class);
+                    TrustedDelegationFilter filter = (TrustedDelegationFilter) registration.getFilter();
+                    MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/resource");
+                    MockHttpServletResponse response = new MockHttpServletResponse();
+                    MockFilterChain chain = new MockFilterChain();
+
+                    filter.doFilter(request, response, chain);
+
+                    assertThat(chain.getRequest()).isSameAs(request);
+                    assertThat(request.getAttribute(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE))
+                            .isEqualTo(Boolean.TRUE);
+                });
+    }
+
+    @Test
+    void productionProfileFailsStartupWhenDelegationIsDisabled() {
+        contextRunner
+                .withPropertyValues("spring.profiles.active=prod")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .hasStackTraceContaining("iam.security.delegation.enabled must be true");
                 });
     }
 }

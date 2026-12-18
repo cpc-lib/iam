@@ -42,4 +42,14 @@ public final class JdbcResourceFieldRepository implements ResourceFieldRepositor
             }
         });
     }
+
+    @Override
+    public List<ResourceFieldSummary> listByTenantAndResource(long tenantId, long resourceId) {
+        return mapper.selectResourceFieldsByTenantAndResource(tenantId, resourceId).stream()
+                .map(row -> new ResourceFieldSummary(
+                        row.id(), row.resourceId(), row.fieldCode(), row.propertyPath(),
+                        row.columnName(), row.dataType(), row.sensitiveLevel(),
+                        Boolean.TRUE.equals(row.systemManaged()), row.status(), row.version()))
+                .toList();
+    }
 }

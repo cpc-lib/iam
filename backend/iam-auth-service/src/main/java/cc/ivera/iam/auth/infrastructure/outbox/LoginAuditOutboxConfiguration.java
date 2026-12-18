@@ -7,8 +7,8 @@ import cc.ivera.iam.outbox.OutboxWriter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -35,7 +35,7 @@ public class LoginAuditOutboxConfiguration {
     }
 
     @Bean("loginSucceededAuditOutboxEventHandler")
-    @ConditionalOnBean(DomainEventGateway.class)
+    @ConditionalOnProperty(prefix = "iam.mq", name = "enabled", havingValue = "true")
     OutboxEventHandler loginSucceededAuditOutboxEventHandler(
             LoginAuditEventCodec codec,
             DomainEventGateway gateway,
@@ -48,7 +48,7 @@ public class LoginAuditOutboxConfiguration {
     }
 
     @Bean("loginOrphanAuditOutboxEventHandler")
-    @ConditionalOnBean(DomainEventGateway.class)
+    @ConditionalOnProperty(prefix = "iam.mq", name = "enabled", havingValue = "true")
     OutboxEventHandler loginOrphanAuditOutboxEventHandler(
             LoginAuditEventCodec codec,
             DomainEventGateway gateway,
@@ -61,7 +61,7 @@ public class LoginAuditOutboxConfiguration {
     }
 
     @Bean("passwordChangedAuditOutboxEventHandler")
-    @ConditionalOnBean(DomainEventGateway.class)
+    @ConditionalOnProperty(prefix = "iam.mq", name = "enabled", havingValue = "true")
     OutboxEventHandler passwordChangedAuditOutboxEventHandler(
             LoginAuditEventCodec codec,
             DomainEventGateway gateway,

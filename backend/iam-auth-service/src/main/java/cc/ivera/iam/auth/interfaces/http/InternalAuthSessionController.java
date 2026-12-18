@@ -70,7 +70,7 @@ public class InternalAuthSessionController {
     public ResponseEntity<ApiResponse<Void>> resetPasswordCredential(
             @Valid @RequestBody ResetPasswordCredentialRequest request) {
         sessionQueryUseCase.upsertPasswordCredentialAndRevoke(
-                request.tenantId(), request.userId(), request.passwordPhc());
+                request.tenantId(), request.userId(), request.passwordPhc(), Boolean.TRUE.equals(request.requireReset()));
         return ResponseEntity.ok(ApiResponse.ok(null, TraceContextConstants.currentTraceId()));
     }
 
@@ -91,6 +91,11 @@ public class InternalAuthSessionController {
     public record ResetPasswordCredentialRequest(
             @NotNull Long tenantId,
             @NotNull Long userId,
-            @NotBlank String passwordPhc) {
+            @NotBlank String passwordPhc,
+            Boolean requireReset) {
+
+        public ResetPasswordCredentialRequest(Long tenantId, Long userId, String passwordPhc) {
+            this(tenantId, userId, passwordPhc, Boolean.FALSE);
+        }
     }
 }

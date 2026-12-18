@@ -5,6 +5,7 @@ import cc.ivera.iam.audit.domain.model.AuditAnalyticsSummary;
 import cc.ivera.iam.audit.domain.model.AuditBucketCount;
 import cc.ivera.iam.audit.infrastructure.persistence.mapper.AuditLogPersistenceMapper;
 
+import cc.ivera.iam.audit.infrastructure.persistence.row.RiskCountRow;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,7 +49,7 @@ public final class ConfigurableAuditAnalyticsAdapter implements AuditAnalyticsPo
                 highRiskCount += bucket.count();
             }
         }
-        AuditLogPersistenceMapper.RiskCountRow exactRiskCounts = mapper.countDenyAndHighRiskByTenant(tenantId);
+        RiskCountRow exactRiskCounts = mapper.countDenyAndHighRiskByTenant(tenantId);
         if (exactRiskCounts != null) {
             denyCount = exactRiskCounts.denyCount();
             highRiskCount = exactRiskCounts.highRiskCount();

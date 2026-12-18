@@ -27,7 +27,7 @@
     <update id="incrementFileObjectReferenceCount">
         UPDATE iam_file_object
         SET reference_count = reference_count + 1, updated_at = #{now}
-        WHERE id = #{objectId}
+        WHERE id = #{objectId} AND status = 'ACTIVE'
     </update>
 
     <update id="decrementFileObjectReferenceCount">
@@ -63,6 +63,44 @@
         WHERE object_id = #{objectId}
           AND id &lt;&gt; #{excludingFileId}
           AND status &lt;&gt; 'PURGED'
+    </select>
+
+    <select id="countNonPurgedFilesForObject" resultType="int">
+        SELECT COUNT(*)
+        FROM iam_file
+        WHERE object_id = #{objectId}
+          AND status &lt;&gt; 'PURGED'
+    </select>
+
+    <!-- Global iam_file_object rows with no live (non-PURGED) iam_file reference in ANY shard.
+         The join to the sharded iam_file carries no tenant predicate and therefore broadcasts
+         (§10.9.1), which is required to prove unreference before deleting storage bytes.
+         DEF-152: only ACTIVE rows older than the caller-supplied grace cutoff qualify, so an
+         object inside the ds0-committed / dsN-pending window is never mistaken for an orphan. -->
+    <select id="selectOrphanObjects"
+            resultType="cc.ivera.iam.file.infrastructure.persistence.row.OrphanObjectRow">
+        SELECT o.id, o.bucket_name, o.object_key, o.status
+        FROM iam_file_object o
+        LEFT JOIN iam_file f
+            ON f.object_id = o.id AND f.status &lt;&gt; 'PURGED'
+        WHERE o.status = 'ACTIVE'
+          AND o.created_at &lt;= #{createdBefore}
+          AND f.id IS NULL
+        ORDER BY o.id ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- DEF-154: files stranded in PURGING because a later Saga step failed or the process
+         crashed. Ordered oldest-first so the reconciler converges them idempotently. -->
+    <select id="selectStalePurgingFiles"
+            resultType="cc.ivera.iam.file.application.model.PurgeCandidate">
+        SELECT f.tenant_id, f.id AS fileId, f.object_id, o.bucket_name, o.object_key, f.version
+        FROM iam_file f
+        JOIN iam_file_object o ON o.id = f.object_id
+        WHERE f.status = 'PURGING'
+          AND f.updated_at &lt;= #{staleBefore}
+        ORDER BY f.updated_at ASC, f.id ASC
+        LIMIT #{limit}
     </select>
 
     <update id="markFilePurging">
@@ -111,7 +149,7 @@
             #{now}, #{now})
     </insert>
 
-    <select id="findFileReferenceById" resultType="cc.ivera.iam.file.application.model.FileReferenceRow">
+    <select id="findFileReferenceById" resultType="cc.ivera.iam.file.application.model.FileReference">
         SELECT id, tenant_id, file_id, resource_id, resource_instance_key, reference_type,
             field_id, sort_order, status, active_slot, version
         FROM iam_file_reference
@@ -134,6 +172,20 @@
             legal_hold, delete_marker, version
         FROM iam_file
         WHERE tenant_id = #{tenantId} AND id = #{fileId}
+    </select>
+
+    <select id="findReusableObjectIdForOwner" resultType="long">
+        SELECT object_id
+        FROM iam_file
+        WHERE tenant_id = #{tenantId}
+          AND owner_user_id = #{ownerUserId}
+          AND sha256 = UNHEX(#{sha256Hex})
+          AND file_size = #{fileSize}
+          AND status = 'AVAILABLE'
+          AND scan_status = 'CLEAN'
+          AND delete_marker = 0
+        ORDER BY id DESC
+        LIMIT 1
     </select>
 
     <select id="findFilesByTenant" resultType="cc.ivera.iam.file.application.model.FileAggregate">
@@ -188,7 +240,7 @@
     </sql>
 
     <select id="findRetryCandidates"
-            resultType="cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper$RetryCandidateRow">
+            resultType="cc.ivera.iam.file.infrastructure.persistence.row.RetryCandidateRow">
         SELECT f.id AS fileId, f.tenant_id, f.file_name, f.declared_content_type, f.file_size,
             LOWER(HEX(f.sha256)) AS sha256Hex, f.version, r.scan_attempt AS lastAttempt,
             r.completed_at AS lastCompletedAt
@@ -247,7 +299,7 @@
             version = version + 1, updated_at = VALUES(updated_at)
     </insert>
 
-    <select id="findUploadParts" resultType="cc.ivera.iam.file.application.model.FileUploadPartRow">
+    <select id="findUploadParts" resultType="cc.ivera.iam.file.application.model.FileUploadPart">
         SELECT id, tenant_id, upload_session_id, part_number, part_size,
             LOWER(HEX(part_sha256)) AS partSha256Hex, storage_etag, status, uploaded_at, version
         FROM iam_file_upload_part
@@ -255,7 +307,7 @@
         ORDER BY part_number
     </select>
 
-    <select id="findUploadPart" resultType="cc.ivera.iam.file.application.model.FileUploadPartRow">
+    <select id="findUploadPart" resultType="cc.ivera.iam.file.application.model.FileUploadPart">
         SELECT id, tenant_id, upload_session_id, part_number, part_size,
             LOWER(HEX(part_sha256)) AS partSha256Hex, storage_etag, status, uploaded_at, version
         FROM iam_file_upload_part
@@ -277,7 +329,7 @@
     </insert>
 
     <select id="findUploadSession"
-            resultType="cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper$UploadSessionRow">
+            resultType="cc.ivera.iam.file.infrastructure.persistence.row.UploadSessionRow">
         SELECT id, tenant_id, user_id, file_name, file_size, LOWER(HEX(whole_sha256)) AS wholeSha256Hex,
             declared_content_type, storage_upload_id, bucket_name, object_key, part_size, part_count,
             uploaded_part_count, status, expire_at, completed_file_id, quota_reservation_bytes, version
@@ -296,7 +348,7 @@
         UPDATE iam_file_upload_session
         SET uploaded_part_count = uploaded_part_count + 1,
             status = CASE WHEN status = 'INIT' THEN 'UPLOADING' ELSE status END,
-            version = version + 1, updated_at = #{now}
+            updated_at = #{now}
         WHERE tenant_id = #{tenantId}
           AND id = #{uploadId}
           AND status IN ('INIT','UPLOADING','VERIFYING')
@@ -311,7 +363,7 @@
           AND status IN ('INIT','UPLOADING','VERIFYING','MERGING')
     </update>
 
-    <select id="findAllTenantQuotas" resultType="cc.ivera.iam.file.application.model.TenantQuotaRow">
+    <select id="findAllTenantQuotas" resultType="cc.ivera.iam.file.application.model.TenantQuotaSnapshot">
         SELECT tenant_id, quota_bytes, used_logical_bytes, reserved_bytes, version
         FROM iam_file_tenant_quota
     </select>

@@ -50,9 +50,58 @@ mybatis-plus:
     arg-name-based-constructor-auto-mapping: true
 
 iam:
+  # SPEC §10.9 分库分表：默认关闭；启用后 spring.datasource 不再参与运行时数据源构建。
+  # iam_file_object 是跨租户内容寻址去重表（无 tenant_id），登记为全局表固定路由 ds0。
+  # 启用前置约束（§10.9.8，红线）：CompleteFileUploadUseCase 当前在同一事务内写
+  # iam_file_object（ds0）与 iam_file / iam_file_upload_session / iam_file_tenant_quota（按租户分片），
+  # 属跨分片事务，LOCAL 模式不保证原子性；启用分片前必须先重构解耦，否则违反单分片事务铁律。
+  sharding:
+    enabled: ${IAM_SHARDING_ENABLED:false}
+    sharding-column: tenant_id
+    validate-topology: true
+    global-tables:
+      - iam_file_object
+    shards:
+      - name: ds0
+        url: ${IAM_SHARDING_DS0_URL:jdbc:mysql://localhost:3306/iam_file_0?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+      - name: ds1
+        url: ${IAM_SHARDING_DS1_URL:jdbc:mysql://localhost:3306/iam_file_1?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+    migration:
+      locations: classpath:db/migration
+      history-table: flyway_schema_history
+  audit:
+    client:
+      source-service: iam-file-service
+  mq:
+    enabled: ${IAM_MQ_ENABLED:false}
+    host: ${IAM_MQ_HOST:rabbitmq}
+    port: ${IAM_MQ_PORT:5672}
+    virtual-host: ${IAM_MQ_VIRTUAL_HOST:/}
+    username: ${IAM_MQ_USERNAME:guest}
+    password: ${IAM_MQ_PASSWORD:guest}
+    exchange-name: ${IAM_MQ_EXCHANGE_NAME:${IAM_MQ_EXCHANGE:iam.domain.events}}
+  outbox:
+    relay:
+      enabled: ${IAM_OUTBOX_RELAY_ENABLED:false}
+      batch-size: ${IAM_OUTBOX_BATCH_SIZE:50}
+      max-attempts: ${IAM_OUTBOX_MAX_ATTEMPTS:5}
+      poll-delay: ${IAM_OUTBOX_POLL_DELAY:1s}
+      lease-duration: ${IAM_OUTBOX_LEASE_DURATION:30s}
+      initial-backoff: ${IAM_OUTBOX_INITIAL_BACKOFF:1s}
+      maximum-backoff: ${IAM_OUTBOX_MAXIMUM_BACKOFF:5m}
   file:
     enabled: ${IAM_FILE_ENABLED:true}
     node-id: ${IAM_FILE_NODE_ID:3}
+    # DEF-175：水印 HMAC 密钥必须外置。此处默认值仅供本地开发；prod profile 覆盖为
+    # 无默认占位（${IAM_FILE_WATERMARK_HMAC_SECRET}），缺配即启动失败（Fail-Closed）。
+    watermark:
+      hmac-secret: ${IAM_FILE_WATERMARK_HMAC_SECRET:dev-only-watermark-secret-do-not-use-in-prod}
     storage:
       public-endpoint: ${IAM_FILE_S3_PUBLIC_ENDPOINT:https://storage.local}
       bucket-name: ${IAM_FILE_S3_BUCKET:iam-file-local}
@@ -110,6 +159,7 @@ iam:
       issuer: iam-gateway
       audience: iam-file-service
       protected-paths:
+        - /internal/**
         - /api/v1/files
         - /api/v1/files/**
         - /api/v1/file-uploads

@@ -33,6 +33,50 @@ mybatis-plus:
     arg-name-based-constructor-auto-mapping: true
 
 iam:
+  # SPEC §10.9 分库分表：默认关闭；启用后 spring.datasource 不再参与运行时数据源构建。
+  # 启用前置约束（§10.9.8，红线）：分片仅在 iam.workflow.engine=native 时可用。
+  # 默认 flowable 引擎会在启动时自建 40+ 张 ACT_* 表，这些表无 tenant_id 列，
+  # 会触发 Fail-Closed 拓扑校验（ShardTopologyValidator）导致启动失败。
+  # 切到 native 后 NativeEngineFlowableExclusionPostProcessor 排除全部 Flowable 自动装配，
+  # 库内仅余 iam_wf_* 与 iam_idempotency_record，均含 tenant_id，可正常分片。
+  sharding:
+    enabled: ${IAM_SHARDING_ENABLED:false}
+    sharding-column: tenant_id
+    validate-topology: true
+    shards:
+      - name: ds0
+        url: ${IAM_SHARDING_DS0_URL:jdbc:mysql://localhost:3306/iam_workflow_0?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:15}
+      - name: ds1
+        url: ${IAM_SHARDING_DS1_URL:jdbc:mysql://localhost:3306/iam_workflow_1?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:15}
+    migration:
+      locations: classpath:db/migration
+      history-table: flyway_schema_history
+  audit:
+    client:
+      source-service: iam-workflow-service
+  mq:
+    enabled: ${IAM_MQ_ENABLED:false}
+    host: ${IAM_MQ_HOST:rabbitmq}
+    port: ${IAM_MQ_PORT:5672}
+    virtual-host: ${IAM_MQ_VIRTUAL_HOST:/}
+    username: ${IAM_MQ_USERNAME:guest}
+    password: ${IAM_MQ_PASSWORD:guest}
+    exchange-name: ${IAM_MQ_EXCHANGE_NAME:${IAM_MQ_EXCHANGE:iam.domain.events}}
+  outbox:
+    relay:
+      enabled: ${IAM_OUTBOX_RELAY_ENABLED:false}
+      batch-size: ${IAM_OUTBOX_BATCH_SIZE:50}
+      max-attempts: ${IAM_OUTBOX_MAX_ATTEMPTS:5}
+      poll-delay: ${IAM_OUTBOX_POLL_DELAY:1s}
+      lease-duration: ${IAM_OUTBOX_LEASE_DURATION:30s}
+      initial-backoff: ${IAM_OUTBOX_INITIAL_BACKOFF:1s}
+      maximum-backoff: ${IAM_OUTBOX_MAXIMUM_BACKOFF:5m}
   workflow:
     enabled: ${IAM_WORKFLOW_ENABLED:true}
     # Pluggable approval engine: "flowable" (Flowable 7.2.0 BPMN) or "native" (Self-developed multi-stage engine)
@@ -60,6 +104,7 @@ iam:
       issuer: iam-gateway
       audience: iam-workflow-service
       protected-paths:
+        - /internal/**
         - /admin/v1/workflow/**
         - /api/v1/workflow/**
       maximum-ttl: 30s

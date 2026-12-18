@@ -1,6 +1,6 @@
 package cc.ivera.iam.sharing.infrastructure.outbox;
 
-import cc.ivera.iam.outbox.OutboxEventToAppend;
+import cc.ivera.iam.outbox.model.OutboxEventToAppend;
 import cc.ivera.iam.outbox.OutboxWriter;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
 import cc.ivera.iam.sharing.application.port.out.ShareAclEventAppender;

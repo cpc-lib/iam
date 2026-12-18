@@ -1,5 +1,7 @@
 package cc.ivera.iam.sharing.application.service;
 
+import cc.ivera.iam.audit.client.AuditEvent;
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.sharing.application.command.RevokeShareCommand;
 import cc.ivera.iam.sharing.application.model.CreateShareResult;
 import cc.ivera.iam.sharing.application.port.out.ShareAclEventAppender;
@@ -8,7 +10,6 @@ import cc.ivera.iam.sharing.application.port.out.ShareProjectionEpochStore;
 import cc.ivera.iam.sharing.application.port.out.ShareRepository;
 import cc.ivera.iam.sharing.application.port.out.ShareRevocationSecurityCoordinator;
 import cc.ivera.iam.sharing.domain.model.Share;
-import cc.ivera.iam.sharing.domain.model.ShareAcl;
 import cc.ivera.iam.sharing.domain.model.ShareStatus;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +19,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -32,19 +34,7 @@ public class RevokeShareUseCase {
     private final ShareAclEventAppender eventAppender;
     private final ShareRevocationSecurityCoordinator revocationSecurityCoordinator;
     private final Clock clock;
-
-    public RevokeShareUseCase(ShareRepository shareRepository) {
-        this(shareRepository, null, null, null, null, Clock.systemUTC());
-    }
-
-    public RevokeShareUseCase(
-            ShareRepository shareRepository,
-            ShareAclRepository shareAclRepository,
-            ShareProjectionEpochStore epochStore,
-            ShareAclEventAppender eventAppender,
-            Clock clock) {
-        this(shareRepository, shareAclRepository, epochStore, eventAppender, null, clock);
-    }
+    private final AuditEventRecorder auditEventRecorder;
 
     public RevokeShareUseCase(
             ShareRepository shareRepository,
@@ -52,13 +42,15 @@ public class RevokeShareUseCase {
             ShareProjectionEpochStore epochStore,
             ShareAclEventAppender eventAppender,
             ShareRevocationSecurityCoordinator revocationSecurityCoordinator,
-            Clock clock) {
+            Clock clock,
+            AuditEventRecorder auditEventRecorder) {
         this.shareRepository = Objects.requireNonNull(shareRepository);
         this.shareAclRepository = shareAclRepository;
         this.epochStore = epochStore;
         this.eventAppender = eventAppender;
         this.revocationSecurityCoordinator = revocationSecurityCoordinator;
         this.clock = Objects.requireNonNull(clock);
+        this.auditEventRecorder = Objects.requireNonNull(auditEventRecorder);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -87,6 +79,18 @@ public class RevokeShareUseCase {
         Instant now = clock.instant();
         emitRevocationEvents(command.tenantId(), share, now);
         cascadeRevokeDescendants(command.tenantId(), share.id(), command.revokedBy(), now);
+
+        if (command.revokedBy() != null && command.revokedBy() > 0) {
+            auditEventRecorder.record(new AuditEvent(
+                    command.tenantId(),
+                    command.revokedBy(),
+                    "REVOKE",
+                    "SHARE",
+                    share.id(),
+                    Map.of("resourceId", share.resourceId()),
+                    null,
+                    null));
+        }
 
         return new CreateShareResult(share.id(), share.status(), share.version());
     }

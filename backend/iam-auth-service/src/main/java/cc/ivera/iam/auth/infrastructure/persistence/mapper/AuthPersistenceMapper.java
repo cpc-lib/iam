@@ -1,10 +1,22 @@
 package cc.ivera.iam.auth.infrastructure.persistence.mapper;
 
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-
+import cc.ivera.iam.auth.infrastructure.persistence.row.ActiveSessionRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.CredentialRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.LockedCredentialRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.LockedSecurityStateRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.LoginIdentityProjectionRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.LoginIdentityRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.PasswordChangeSessionRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.RevocableSessionRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredLoginDeliveryRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredRefreshTokenRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredSessionRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.WebAuthnChallengeRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.WebAuthnCredentialRow;
 import java.time.Instant;
 import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface AuthPersistenceMapper {
@@ -14,9 +26,18 @@ public interface AuthPersistenceMapper {
 
     Integer performEnumerationResistantDummyLookup();
 
-    LoginIdentityRow findLoginIdentity(@Param("tenantCode") String tenantCode,
-                                       @Param("identityType") String identityType,
-                                       @Param("identityKey") String identityKey);
+    LoginIdentityRow findLoginIdentityFromProjection(@Param("tenantCode") String tenantCode,
+                                                     @Param("identityType") String identityType,
+                                                     @Param("identityKey") String identityKey);
+
+    int upsertLoginIdentityProjection(LoginIdentityProjectionRow row);
+
+    int markLoginIdentityProjectionDeleted(@Param("identityId") long identityId,
+                                           @Param("tenantId") long tenantId);
+
+    int updateTenantProjectionStatus(@Param("tenantId") long tenantId,
+                                     @Param("tenantCode") String tenantCode,
+                                     @Param("tenantStatus") String tenantStatus);
 
     int revokeSession(@Param("tenantId") long tenantId,
                       @Param("sessionId") long sessionId,
@@ -296,6 +317,7 @@ public interface AuthPersistenceMapper {
             @Param("tenantId") long tenantId,
             @Param("userId") long userId,
             @Param("passwordPhc") String passwordPhc,
+            @Param("status") String status,
             @Param("now") Instant now);
 
     int upsertUserSecurityState(
@@ -330,113 +352,4 @@ public interface AuthPersistenceMapper {
     int deleteExpiredActiveLoginSessionsBefore(@Param("cutoff") Instant cutoff, @Param("limit") int limit);
 
     int deleteTerminalLoginDeliveriesBefore(@Param("cutoff") Instant cutoff, @Param("limit") int limit);
-
-    record RevocableSessionRow(
-            long sessionId,
-            long userId,
-            Instant idleExpireAt,
-            Instant absoluteExpireAt,
-            long sessionVersion,
-            long tokenVersion) {
-    }
-
-    record ActiveSessionRow(
-            long id,
-            long tenantId,
-            long sessionId,
-            long userId,
-            String status,
-            String deviceType,
-            Instant lastAccessAt,
-            Instant idleExpireAt,
-            Instant absoluteExpireAt,
-            Instant lastStrongAuthAt,
-            Instant revokedAt,
-            String revokeReason,
-            long sessionVersion,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
-
-    record CredentialRow(
-            long tenantId,
-            long userId,
-            String passwordPhc,
-            String status,
-            Instant lockUntil) {
-    }
-
-    record LoginIdentityRow(long tenantId, long userId, String userStatus) {
-    }
-
-    record StoredRefreshTokenRow(
-            long id,
-            long tenantId,
-            long userId,
-            long sessionId,
-            long tokenFamilyId,
-            String status,
-            Instant expireAt) {
-    }
-
-    record StoredSessionRow(
-            long userId,
-            String status,
-            Instant idleExpireAt,
-            Instant absoluteExpireAt,
-            long sessionVersion) {
-    }
-
-    record StoredLoginDeliveryRow(
-            long tenantId,
-            long userId,
-            long sessionId,
-            String requestId,
-            String deliveryStatus,
-            Instant confirmBefore) {
-    }
-
-    record LockedSecurityStateRow(long tokenVersion, long passwordVersion) {
-    }
-
-    record LockedCredentialRow(
-            String passwordPhc,
-            long passwordVersion,
-            String status) {
-    }
-
-    record PasswordChangeSessionRow(
-            long sessionId,
-            Instant idleExpireAt,
-            Instant absoluteExpireAt,
-            long sessionVersion) {
-    }
-
-    record WebAuthnChallengeRow(
-            String challengeId,
-            long tenantId,
-            Long userId,
-            String username,
-            String ceremonyType,
-            String challengeB64,
-            String rpId,
-            String status,
-            Instant expiresAt,
-            Instant createdAt) {
-    }
-
-    record WebAuthnCredentialRow(
-            long id,
-            long tenantId,
-            long userId,
-            String credentialId,
-            String publicKeyCose,
-            long signCount,
-            String aaguid,
-            String transports,
-            String deviceName,
-            String status,
-            Instant createdAt,
-            Instant lastUsedAt) {
-    }
 }

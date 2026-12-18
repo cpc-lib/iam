@@ -2,6 +2,7 @@ package cc.ivera.iam.file.interfaces.rest;
 
 import cc.ivera.iam.common.web.json.IamWebJacksonAutoConfiguration;
 import cc.ivera.iam.file.application.model.FileResult;
+import cc.ivera.iam.file.application.exception.FileContentProofException;
 import cc.ivera.iam.file.application.model.SignPartResult;
 import cc.ivera.iam.file.application.model.UploadSessionResult;
 import cc.ivera.iam.file.application.service.AbortFileUploadSessionUseCase;
@@ -14,6 +15,7 @@ import cc.ivera.iam.file.domain.model.FileScanStatus;
 import cc.ivera.iam.file.domain.model.FileState;
 import cc.ivera.iam.file.domain.model.UploadMode;
 import cc.ivera.iam.file.domain.model.UploadSessionStatus;
+import cc.ivera.iam.security.delegation.TrustedDelegationFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,6 +83,8 @@ class FileUploadControllerTest {
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new FileExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
+                .defaultRequest(get("/")
+                        .requestAttr(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, true))
                 .build();
     }
 
@@ -177,6 +181,22 @@ class FileUploadControllerTest {
                 .andExpect(jsonPath("$.data.status").value("VERIFYING"))
                 .andExpect(jsonPath("$.data.scanStatus").value("PENDING"))
                 .andExpect(jsonPath("$.data.version").value(0));
+    }
+
+    @Test
+    void completeWithFailedContentOwnershipProofReturns422() throws Exception {
+        when(completeUseCase.execute(any())).thenThrow(new FileContentProofException("proof mismatch"));
+
+        mockMvc.perform(post("/api/v1/file-uploads/7001/complete")
+                        .header("X-Tenant-Id", "7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "version", 0,
+                                "wholeSha256", SHA256,
+                                "parts", List.of(Map.of(
+                                        "partNumber", 1, "storageEtag", "etag-1"))))))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("IAM_FILE_CONTENT_PROOF_FAILED"));
     }
 
     @Test

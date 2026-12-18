@@ -6,7 +6,7 @@ import cc.ivera.iam.organization.domain.model.DepartmentMember;
 import cc.ivera.iam.organization.domain.model.Organization;
 import cc.ivera.iam.organization.domain.model.OrganizationStatus;
 import cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper;
-import cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper.OrganizationRow;
+import cc.ivera.iam.organization.infrastructure.persistence.row.OrganizationRow;
 
 import java.time.Instant;
 import java.util.List;
@@ -147,10 +147,15 @@ public class JdbcOrganizationRepository implements OrganizationRepository {
 
     @Override
     public List<DepartmentMember> findMembers(long tenantId, long organizationId) {
+        return findMembers(tenantId, organizationId, true);
+    }
+
+    @Override
+    public List<DepartmentMember> findMembers(long tenantId, long organizationId, boolean includeSecondary) {
         if (memberDirectoryPort == null) {
             return List.of();
         }
-        return memberDirectoryPort.findMembers(tenantId, organizationId);
+        return memberDirectoryPort.findMembers(tenantId, organizationId, includeSecondary);
     }
 
     @Override

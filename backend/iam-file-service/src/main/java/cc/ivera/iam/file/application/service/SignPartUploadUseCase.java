@@ -57,9 +57,8 @@ public final class SignPartUploadUseCase {
         if (callerUserId != null && callerUserId != session.userId()) {
             throw new UploadSessionAccessDeniedException("upload session belongs to another user");
         }
-        if (session.version() != command.version()) {
-            throw new VersionConflictException("session version mismatch");
-        }
+        // OPT-FILE-01: signPart is a side-effect-free URL signing operation; decouple from session.version
+        // so browsers can sign and upload multiple parts concurrently without 409 version lock contention.
         UploadSessionStatus status = session.status();
         if (status != UploadSessionStatus.INIT && status != UploadSessionStatus.UPLOADING) {
             throw new VersionConflictException("session is not signable in status " + status);
@@ -85,8 +84,8 @@ public final class SignPartUploadUseCase {
                 command.expectedSize(),
                 SIGN_TTL);
         Map<String, String> requiredHeaders = new LinkedHashMap<>();
+        // OPT-FILE-03: do not emit browser Forbidden Header "Content-Length" in requiredHeaders.
         requiredHeaders.put("Content-Type", "application/octet-stream");
-        requiredHeaders.put("Content-Length", String.valueOf(command.expectedSize()));
         return new SignPartResult(uploadUrl, expiresAt, requiredHeaders);
     }
 

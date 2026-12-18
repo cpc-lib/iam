@@ -1,9 +1,11 @@
 package cc.ivera.iam.sharing.infrastructure.persistence.mapper;
 
-import org.apache.ibatis.annotations.Param;
-
+import cc.ivera.iam.sharing.infrastructure.persistence.row.ShareAclOperationRow;
+import cc.ivera.iam.sharing.infrastructure.persistence.row.ShareFieldPermissionRow;
+import cc.ivera.iam.sharing.infrastructure.persistence.row.ShareRow;
 import java.time.Instant;
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 
 public interface SharingPersistenceMapper {
 
@@ -65,6 +67,10 @@ public interface SharingPersistenceMapper {
     ShareRow findShareById(
             @Param("tenantId") long tenantId,
             @Param("shareId") long shareId);
+
+    List<ShareRow> findSharesForSubject(
+            @Param("tenantId") long tenantId,
+            @Param("subjectId") long subjectId);
 
     ShareRow findShareByIdForUpdate(
             @Param("tenantId") long tenantId,
@@ -142,77 +148,4 @@ public interface SharingPersistenceMapper {
             @Param("resourceId") long resourceId,
             @Param("epoch") long epoch,
             @Param("now") Instant now);
-
-    record ShareRow(
-            long id,
-            long tenantId,
-            long resourceId,
-            String resourceInstanceKey,
-            String targetType,
-            long targetId,
-            long creatorUserId,
-            Long parentShareId,
-            long rootShareId,
-            int shareDepth,
-            String status,
-            Instant startTime,
-            Instant expireTime,
-            boolean canReshare,
-            Integer activeSlot,
-            String revokeReason,
-            Long revokedBy,
-            Instant revokedAt,
-            long version,
-            Instant createdAt,
-            Instant updatedAt,
-            String scopeType,
-            String folderPath,
-            String collectionResourceIdsJson) {
-
-        public ShareRow(
-                long id,
-                long tenantId,
-                long resourceId,
-                String resourceInstanceKey,
-                String targetType,
-                long targetId,
-                long creatorUserId,
-                Long parentShareId,
-                long rootShareId,
-                int shareDepth,
-                String status,
-                Instant startTime,
-                Instant expireTime,
-                boolean canReshare,
-                Integer activeSlot,
-                String revokeReason,
-                Long revokedBy,
-                Instant revokedAt,
-                long version,
-                Instant createdAt,
-                Instant updatedAt) {
-            this(id, tenantId, resourceId, resourceInstanceKey, targetType, targetId,
-                    creatorUserId, parentShareId, rootShareId, shareDepth, status,
-                    startTime, expireTime, canReshare, activeSlot, revokeReason,
-                    revokedBy, revokedAt, version, createdAt, updatedAt,
-                    "INSTANCE", null, null);
-        }
-    }
-
-    record ShareAclOperationRow(
-            long id,
-            long tenantId,
-            long shareId,
-            long operationId,
-            long version,
-            Instant createdAt) {
-    }
-
-    record ShareFieldPermissionRow(
-            long fieldId,
-            boolean readable,
-            boolean writable,
-            boolean hidden,
-            Long maskStrategyId) {
-    }
 }

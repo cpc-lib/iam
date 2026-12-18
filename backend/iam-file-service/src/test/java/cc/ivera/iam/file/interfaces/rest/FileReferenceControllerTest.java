@@ -11,6 +11,7 @@ import cc.ivera.iam.file.application.service.DeleteLogicalFileUseCase;
 import cc.ivera.iam.file.domain.model.FileAccessMode;
 import cc.ivera.iam.file.domain.model.FileScanStatus;
 import cc.ivera.iam.file.domain.model.FileState;
+import cc.ivera.iam.security.delegation.TrustedDelegationFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,6 +64,8 @@ class FileReferenceControllerTest {
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new FileExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
+                .defaultRequest(post("/")
+                        .requestAttr(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, true))
                 .build();
     }
 

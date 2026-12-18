@@ -4,6 +4,7 @@ import cc.ivera.iam.file.application.port.out.FileGovernanceRepository;
 import cc.ivera.iam.file.application.port.out.FileObjectStoragePort;
 import cc.ivera.iam.file.application.port.out.FilePurgeRepository;
 import cc.ivera.iam.file.application.port.out.FileRepository;
+import cc.ivera.iam.file.application.port.out.FileUploadSessionRepository;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
 import cc.ivera.iam.file.application.port.out.QuotaReconcileRepository;
 import cc.ivera.iam.file.application.port.out.UploadSessionReaperRepository;
@@ -28,8 +29,12 @@ public class FileLifecycleConfiguration {
 
     @Bean
     public UploadSessionReaperUseCase uploadSessionReaperUseCase(
-            UploadSessionReaperRepository uploadSessionReaperRepository, Clock fileClock) {
-        return new UploadSessionReaperUseCase(uploadSessionReaperRepository, fileClock);
+            UploadSessionReaperRepository uploadSessionReaperRepository,
+            Clock fileClock,
+            FileUploadSessionRepository fileUploadSessionRepository,
+            FileObjectStoragePort fileObjectStoragePort) {
+        return new UploadSessionReaperUseCase(
+                uploadSessionReaperRepository, fileClock, fileUploadSessionRepository, fileObjectStoragePort);
     }
 
     @Bean
@@ -55,8 +60,10 @@ public class FileLifecycleConfiguration {
             FileGovernanceRepository governanceRepository,
             PositiveIdGenerator idGenerator,
             Clock fileClock,
-            @Value("${iam.file.watermark.hmac-secret:}") String watermarkHmacSecret) {
+            FileObjectStoragePort fileObjectStoragePort,
+            @Value("${iam.file.watermark.hmac-secret}") String watermarkHmacSecret) {
         return new FileWatermarkAndDlpUseCase(
-                fileRepository, governanceRepository, idGenerator, fileClock, watermarkHmacSecret);
+                fileRepository, governanceRepository, idGenerator, fileClock,
+                watermarkHmacSecret, fileObjectStoragePort);
     }
 }

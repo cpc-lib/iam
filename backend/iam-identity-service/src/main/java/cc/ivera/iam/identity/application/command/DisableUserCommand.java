@@ -7,7 +7,8 @@ public record DisableUserCommand(
         long userId,
         long version,
         String reason,
-        String requestId) {
+        String requestId,
+        Long operatorId) {
 
     public DisableUserCommand {
         if (tenantId <= 0 || userId <= 0) {

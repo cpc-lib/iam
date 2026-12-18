@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -21,6 +22,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -43,7 +45,10 @@ class AuthControllerLogoutSecurityTest {
                 sessionRevoker,
                 Mockito.mock(LoginDeliveryConfirmer.class),
                 Mockito.mock(ChangePasswordUseCase.class));
-        mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        mockMvc = MockMvcBuilders
+                .standaloneSetup(controller)
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
+                .build();
     }
 
     @Test
@@ -75,7 +80,8 @@ class AuthControllerLogoutSecurityTest {
 
     @Test
     void logoutWithoutTrustedContextOrHeadersReturns400() throws Exception {
-        mockMvc.perform(post("/api/v1/auth/logout"))
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .requestAttr(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, true))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("IAM_INVALID_REQUEST"));
     }
@@ -90,7 +96,10 @@ class AuthControllerLogoutSecurityTest {
                 Mockito.mock(ChangePasswordUseCase.class));
         configurable.setCookieSecure(false);
         configurable.setCookieSameSite("Lax");
-        MockMvc customMvc = MockMvcBuilders.standaloneSetup(configurable).build();
+        MockMvc customMvc = MockMvcBuilders
+                .standaloneSetup(configurable)
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
+                .build();
 
         TrustedRequestContext trusted = new TrustedRequestContext(
                 1001L, 2001L, 3001L, "tok-1", "req-1", Instant.now().plusSeconds(30));

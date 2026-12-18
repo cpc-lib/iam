@@ -4,7 +4,9 @@ import cc.ivera.iam.common.web.ApiErrorResponses;
 import cc.ivera.iam.common.web.ApiResponse;
 import cc.ivera.iam.file.application.exception.DomainInvariantException;
 import cc.ivera.iam.file.application.exception.FileLockedException;
+import cc.ivera.iam.file.application.exception.FileContentProofException;
 import cc.ivera.iam.file.application.exception.FileResourceException;
+import cc.ivera.iam.file.application.exception.FileSizeLimitExceededException;
 import cc.ivera.iam.file.application.exception.ResourceNotFoundException;
 import cc.ivera.iam.file.application.exception.UploadSessionAccessDeniedException;
 import cc.ivera.iam.file.application.exception.VersionConflictException;
@@ -42,9 +44,19 @@ public class FileExceptionHandler {
         return ApiErrorResponses.error(HttpStatus.FORBIDDEN, ex.code());
     }
 
+    @ExceptionHandler(FileContentProofException.class)
+    public ResponseEntity<ApiResponse<Object>> handleContentProof(FileContentProofException ex) {
+        return ApiErrorResponses.error(HttpStatus.UNPROCESSABLE_ENTITY, ex.code());
+    }
+
     @ExceptionHandler(FileLockedException.class)
     public ResponseEntity<ApiResponse<Object>> handleLocked(FileLockedException ex) {
         return ApiErrorResponses.error(HttpStatus.LOCKED, ex.code());
+    }
+
+    @ExceptionHandler(FileSizeLimitExceededException.class)
+    public ResponseEntity<ApiResponse<Object>> handleSizeLimitExceeded(FileSizeLimitExceededException ex) {
+        return ApiErrorResponses.error(HttpStatus.PAYLOAD_TOO_LARGE, ex.code());
     }
 
     @ExceptionHandler(FileResourceException.class)

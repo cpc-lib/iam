@@ -70,7 +70,7 @@ public class JdbcRoleRepository implements RoleRepository {
 
     @Override
     public List<Long> findRoleMenuIds(long tenantId, long roleId) {
-        return mapper.selectRoleMenuIds(roleId);
+        return mapper.selectRoleMenuIds(tenantId, roleId);
     }
 
     @Override
@@ -78,7 +78,7 @@ public class JdbcRoleRepository implements RoleRepository {
     public void replaceRoleMenus(long tenantId, long roleId, List<Long> menuIds) {
         Long roleTenantId = mapper.selectTenantIdByRoleId(roleId);
         long targetTenantId = (roleTenantId != null && roleTenantId > 0) ? roleTenantId : tenantId;
-        mapper.deleteRoleMenus(roleId);
+        mapper.deleteRoleMenus(targetTenantId, roleId);
         if (menuIds != null && !menuIds.isEmpty()) {
             Instant now = Instant.now();
             for (Long menuId : menuIds) {
@@ -106,8 +106,8 @@ public class JdbcRoleRepository implements RoleRepository {
             throw new IllegalStateException("删除角色失败，角色可能不存在或版本已被修改");
         }
         Instant now = Instant.now();
-        mapper.deleteRoleMenus(roleId);
-        mapper.revokeUserRolesByRoleId(roleId, now);
+        mapper.deleteRoleMenus(tenantId, roleId);
+        mapper.revokeUserRolesByRoleId(tenantId, roleId, now);
     }
 
     @Override

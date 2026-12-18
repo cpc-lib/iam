@@ -18,7 +18,7 @@
     </insert>
 
     <select id="findShareById"
-            resultType="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareRow">
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.row.ShareRow">
         SELECT id, tenant_id, resource_id, resource_instance_key, target_type, target_id,
             creator_user_id, parent_share_id, root_share_id, share_depth, status, start_time,
             expire_time, can_reshare, active_slot, revoke_reason, revoked_by, revoked_at,
@@ -28,8 +28,24 @@
         WHERE tenant_id = #{tenantId} AND id = #{shareId}
     </select>
 
+    <select id="findSharesForSubject"
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.row.ShareRow">
+        SELECT id, tenant_id, resource_id, resource_instance_key, target_type, target_id,
+            creator_user_id, parent_share_id, root_share_id, share_depth, status, start_time,
+            expire_time, can_reshare, active_slot, revoke_reason, revoked_by, revoked_at,
+            version, created_at, updated_at,
+            scope_type, folder_path, collection_resource_ids_json
+        FROM iam_resource_share
+        WHERE tenant_id = #{tenantId}
+          AND active_slot = 1
+          AND (creator_user_id = #{subjectId}
+               OR (target_type = 'USER' AND target_id = #{subjectId}))
+        ORDER BY created_at DESC, id DESC
+        LIMIT 500
+    </select>
+
     <select id="findShareByIdForUpdate"
-            resultType="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareRow">
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.row.ShareRow">
         SELECT id, tenant_id, resource_id, resource_instance_key, target_type, target_id,
             creator_user_id, parent_share_id, root_share_id, share_depth, status, start_time,
             expire_time, can_reshare, active_slot, revoke_reason, revoked_by, revoked_at,
@@ -41,7 +57,7 @@
     </select>
 
     <select id="findActiveChildrenByParentIdForUpdate"
-            resultType="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareRow">
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.row.ShareRow">
         SELECT id, tenant_id, resource_id, resource_instance_key, target_type, target_id,
             creator_user_id, parent_share_id, root_share_id, share_depth, status, start_time,
             expire_time, can_reshare, active_slot, revoke_reason, revoked_by, revoked_at,
@@ -56,7 +72,7 @@
     </select>
 
     <select id="findDueExpiringSharesForUpdate"
-            resultType="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareRow">
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.row.ShareRow">
         SELECT id, tenant_id, resource_id, resource_instance_key, target_type, target_id,
             creator_user_id, parent_share_id, root_share_id, share_depth, status, start_time,
             expire_time, can_reshare, active_slot, revoke_reason, revoked_by, revoked_at,
@@ -112,7 +128,7 @@
     </insert>
 
     <select id="findShareAclOperations"
-            resultType="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareAclOperationRow">
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.row.ShareAclOperationRow">
         SELECT id, tenant_id, share_id, operation_id, version, created_at
         FROM iam_resource_share_operation
         WHERE tenant_id = #{tenantId} AND share_id = #{shareId}
@@ -120,7 +136,7 @@
     </select>
 
     <select id="findShareFields"
-            resultType="cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper$ShareFieldPermissionRow">
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.row.ShareFieldPermissionRow">
         SELECT field_id, readable, writable, hidden, mask_strategy_id
         FROM iam_resource_share_field
         WHERE tenant_id = #{tenantId} AND share_id = #{shareId} AND operation_id = #{operationId}

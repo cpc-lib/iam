@@ -1,11 +1,12 @@
 package cc.ivera.iam.identity.application.service;
 
-import cc.ivera.iam.identity.application.port.out.ApprovalWorkflowClientPort;
+import cc.ivera.iam.identity.application.port.out.ApprovalWorkflowOutboxPort;
 import cc.ivera.iam.identity.application.port.out.PermissionApprovalRepository;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
 import cc.ivera.iam.identity.application.port.out.ResourceShareExecutionPort;
 import cc.ivera.iam.identity.application.port.out.RoleRepository;
 import cc.ivera.iam.identity.application.port.out.TeamRoleAssignmentPort;
+import cc.ivera.iam.identity.application.port.out.UserDepartmentRepository;
 import cc.ivera.iam.identity.application.port.out.UserRepository;
 import cc.ivera.iam.identity.application.port.out.UserRoleRepository;
 import cc.ivera.iam.identity.domain.model.ApprovalRequestType;
@@ -57,11 +58,11 @@ public class PermissionApprovalUseCase {
             Clock clock,
             TeamRoleAssignmentPort teamRoleAssignmentPort,
             ResourceShareExecutionPort resourceShareExecutionPort,
-            ApprovalWorkflowClientPort workflowClientPort,
+            ApprovalWorkflowOutboxPort workflowOutboxPort,
             UserRepository userRepository,
             boolean strictWorkflowRequired) {
         this(approvalRepository, userRoleRepository, sodPolicyUseCase, idGenerator, clock,
-                teamRoleAssignmentPort, resourceShareExecutionPort, workflowClientPort,
+                teamRoleAssignmentPort, resourceShareExecutionPort, workflowOutboxPort,
                 userRepository, null, strictWorkflowRequired);
     }
 
@@ -73,8 +74,26 @@ public class PermissionApprovalUseCase {
             Clock clock,
             TeamRoleAssignmentPort teamRoleAssignmentPort,
             ResourceShareExecutionPort resourceShareExecutionPort,
-            ApprovalWorkflowClientPort workflowClientPort,
+            ApprovalWorkflowOutboxPort workflowOutboxPort,
             UserRepository userRepository,
+            RoleRepository roleRepository,
+            boolean strictWorkflowRequired) {
+        this(approvalRepository, userRoleRepository, sodPolicyUseCase, idGenerator, clock,
+                teamRoleAssignmentPort, resourceShareExecutionPort, workflowOutboxPort,
+                userRepository, null, roleRepository, strictWorkflowRequired);
+    }
+
+    public PermissionApprovalUseCase(
+            PermissionApprovalRepository approvalRepository,
+            UserRoleRepository userRoleRepository,
+            SodPolicyUseCase sodPolicyUseCase,
+            PositiveIdGenerator idGenerator,
+            Clock clock,
+            TeamRoleAssignmentPort teamRoleAssignmentPort,
+            ResourceShareExecutionPort resourceShareExecutionPort,
+            ApprovalWorkflowOutboxPort workflowOutboxPort,
+            UserRepository userRepository,
+            UserDepartmentRepository userDepartmentRepository,
             RoleRepository roleRepository,
             boolean strictWorkflowRequired) {
         this.approvalRepository = Objects.requireNonNull(approvalRepository, "approvalRepository must not be null");
@@ -83,14 +102,29 @@ public class PermissionApprovalUseCase {
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.roleGuard = new ApprovalRoleGuard(userRoleRepository, roleRepository, sodPolicyUseCase);
         this.workflowCoordinator = new ApprovalWorkflowCoordinator(
-                workflowClientPort, userRepository, strictWorkflowRequired);
+                workflowOutboxPort, userRepository, userDepartmentRepository, strictWorkflowRequired);
         this.grantExecutor = new ApprovalGrantExecutor(
                 userRoleRepository, idGenerator, teamRoleAssignmentPort, resourceShareExecutionPort);
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public PermissionApprovalRequest submitRequest(
             long tenantId,
             long applicantUserId,
+            ApprovalRequestType requestType,
+            long targetId,
+            String targetName,
+            String justification,
+            int durationHours) {
+        return submitRequest(
+                tenantId, applicantUserId, null, requestType, targetId, targetName, justification, durationHours);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public PermissionApprovalRequest submitRequest(
+            long tenantId,
+            long applicantUserId,
+            Long applicantDepartmentId,
             ApprovalRequestType requestType,
             long targetId,
             String targetName,
@@ -115,16 +149,17 @@ public class PermissionApprovalUseCase {
         long requestId = idGenerator.nextId();
         Instant now = clock.instant();
 
-        ApprovalWorkflowCoordinator.WorkflowStartOutcome workflow =
-                workflowCoordinator.start(
-                        tenantId,
-                        requestId,
-                        applicantUserId,
-                        requestType,
-                        targetId,
-                        targetName,
-                        justification,
-                        resolvedDuration);
+        ApprovalStatus initialStatus = workflowCoordinator.beginSubmit(
+                tenantId,
+                requestId,
+                applicantUserId,
+                applicantDepartmentId,
+                requestType,
+                targetId,
+                targetName,
+                justification,
+                resolvedDuration,
+                now);
 
         PermissionApprovalRequest request = new PermissionApprovalRequest(
                 requestId,
@@ -135,22 +170,31 @@ public class PermissionApprovalUseCase {
                 targetName.trim(),
                 justification.trim(),
                 resolvedDuration,
-                workflow.initialStatus(),
-                workflow.processInstanceId(),
-                workflow.workflowKey(),
-                workflow.workflowVersion(),
+                initialStatus,
+                null,
+                null,
+                null,
                 null,
                 null,
                 null,
                 1L,
                 now);
-        try {
-            return approvalRepository.save(request);
-        } catch (RuntimeException ex) {
-            workflowCoordinator.compensatePersistFailure(
-                    tenantId, requestId, applicantUserId, workflow.processInstanceId(), ex);
-            throw ex;
-        }
+        return approvalRepository.save(request);
+    }
+
+    /**
+     * 工作流已受理：回填流程实例信息并把 {@code SUBMITTING} 推进到 {@code IN_PROGRESS}。
+     * 重复投递命中 0 行视为幂等成功（SPEC §5.4）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void applyWorkflowStarted(
+            long tenantId,
+            long requestId,
+            String processInstanceId,
+            String workflowKey,
+            Integer workflowVersion) {
+        approvalRepository.updateWorkflowStarted(
+                tenantId, requestId, processInstanceId, workflowKey, workflowVersion);
     }
 
     public List<PermissionApprovalRequest> listRequests(long tenantId, String status) {
@@ -228,6 +272,7 @@ public class PermissionApprovalUseCase {
         throw new IllegalArgumentException("Unsupported workflow callback status: " + callbackStatus);
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public PermissionApprovalRequest resubmitRequest(
             long tenantId,
             long requestId,
@@ -249,8 +294,9 @@ public class PermissionApprovalUseCase {
         if (request.requestType() == ApprovalRequestType.ROLE_ASSIGN && roleGuard.sodPolicyEnabled()) {
             roleGuard.enforceRoleSodPolicy(tenantId, applicantUserId, request.targetId());
         }
-        workflowCoordinator.resubmitIfConfigured(
-                tenantId, requestId, applicantUserId, justification.trim(), resolvedDuration);
+        workflowCoordinator.appendResubmit(
+                tenantId, requestId, applicantUserId, justification.trim(), resolvedDuration,
+                request.version(), clock.instant());
         if (!approvalRepository.updateRevisionSubmission(tenantId, requestId, justification.trim(), resolvedDuration)) {
             throw new IllegalStateException("IAM_APPROVAL_CONFLICT: failed to resubmit request");
         }
@@ -258,6 +304,7 @@ public class PermissionApprovalUseCase {
                 .orElseThrow(() -> new IllegalStateException("Resubmitted request could not be reloaded"));
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public PermissionApprovalRequest cancelRequest(
             long tenantId,
             long requestId,
@@ -271,10 +318,10 @@ public class PermissionApprovalUseCase {
         if (request.isTerminal()) {
             throw new IllegalStateException("IAM_APPROVAL_ALREADY_DECIDED: request is already terminal");
         }
-        workflowCoordinator.cancelIfStarted(
-                tenantId, requestId, applicantUserId, request.processInstanceId(), reason);
         Instant now = clock.instant();
         String resolvedReason = (reason == null || reason.isBlank()) ? "Cancelled by applicant" : reason.trim();
+        workflowCoordinator.appendCancel(
+                tenantId, requestId, applicantUserId, resolvedReason, request.version(), now);
         approvalRepository.updateWorkflowDecision(
                 tenantId, requestId, ApprovalStatus.CANCELLED, applicantUserId, resolvedReason, now);
         return approvalRepository.findById(tenantId, requestId)

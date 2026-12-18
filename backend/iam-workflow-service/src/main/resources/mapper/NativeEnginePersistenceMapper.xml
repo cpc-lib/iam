@@ -19,7 +19,7 @@
     </insert>
 
     <select id="selectDefinitionById"
-            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeDefinitionRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.row.NativeDefinitionRow">
         SELECT id, tenant_id, process_def_id, process_def_key, model_name, def_version,
                deployment_id, bpmn_xml, created_at
         FROM iam_wf_native_definition
@@ -28,7 +28,7 @@
     </select>
 
     <select id="selectLatestDefinitionByKey"
-            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeDefinitionRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.row.NativeDefinitionRow">
         SELECT id, tenant_id, process_def_id, process_def_key, model_name, def_version,
                deployment_id, bpmn_xml, created_at
         FROM iam_wf_native_definition
@@ -50,7 +50,7 @@
     </insert>
 
     <select id="selectInstanceByPid"
-            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeInstanceRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.row.NativeInstanceRow">
         SELECT id, tenant_id, process_instance_id, process_def_id, process_def_key, def_version,
                business_key, applicant_user_id, status, variables_json, completed_flows_json,
                started_at, completed_at, version
@@ -82,7 +82,7 @@
     </insert>
 
     <select id="selectNodeInstanceById"
-            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeNodeInstanceRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.row.NativeNodeInstanceRow">
         SELECT id, tenant_id, process_instance_id, activity_id, activity_name, node_type,
                approval_mode, quorum_threshold, total_tasks, approved_count, rejected_count,
                next_activity_override, status, loop_round, started_at, completed_at, version
@@ -93,7 +93,7 @@
     </select>
 
     <select id="selectNodeInstancesByPid"
-            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeNodeInstanceRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.row.NativeNodeInstanceRow">
         SELECT id, tenant_id, process_instance_id, activity_id, activity_name, node_type,
                approval_mode, quorum_threshold, total_tasks, approved_count, rejected_count,
                next_activity_override, status, loop_round, started_at, completed_at, version
@@ -141,7 +141,7 @@
     </insert>
 
     <select id="selectTaskByTaskId"
-            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.row.NativeTaskRow">
         SELECT id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
                assignee_user_id, owner_user_id, delegation_state, task_kind, status, comment,
                created_at, completed_at, version
@@ -151,7 +151,7 @@
     </select>
 
     <select id="selectPendingTasksByAssignee"
-            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.row.NativeTaskRow">
         SELECT id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
                assignee_user_id, owner_user_id, delegation_state, task_kind, status, comment,
                created_at, completed_at, version
@@ -164,7 +164,7 @@
     </select>
 
     <select id="selectHandledTasksByAssignee"
-            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.row.NativeTaskRow">
         SELECT id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
                assignee_user_id, owner_user_id, delegation_state, task_kind, status, comment,
                created_at, completed_at, version
@@ -177,7 +177,7 @@
     </select>
 
     <select id="selectPendingTasksByPid"
-            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeTaskRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.row.NativeTaskRow">
         SELECT id, tenant_id, task_id, process_instance_id, node_instance_id, activity_id, activity_name,
                assignee_user_id, owner_user_id, delegation_state, task_kind, status, comment,
                created_at, completed_at, version
@@ -243,7 +243,7 @@
     </insert>
 
     <select id="selectUnconsumedAfterAddSigns"
-            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeAfterAddSignRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.row.NativeAfterAddSignRow">
         SELECT id, tenant_id, process_instance_id, source_node_inst_id, seq_no,
                injected_activity_id, injected_name, assignee_user_id, consumed, created_at
         FROM iam_wf_native_after_queue
@@ -261,7 +261,7 @@
     </update>
 
     <select id="selectOverduePendingTasks"
-            resultType="cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper$NativeOverdueTaskRow">
+            resultType="cc.ivera.iam.workflow.infrastructure.persistence.row.NativeOverdueTaskRow">
         SELECT t.tenant_id, t.task_id, t.process_instance_id, i.business_key,
                t.activity_id, t.activity_name, t.assignee_user_id, t.due_at, t.timeout_action
         FROM iam_wf_native_task t

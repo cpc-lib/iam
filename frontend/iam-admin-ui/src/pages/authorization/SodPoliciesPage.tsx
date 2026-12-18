@@ -365,10 +365,11 @@ export default function SodPoliciesPage() {
                 <Select
                   options={[
                     { value: 'STATIC', label: 'STATIC (赋权阻断)' },
-                    { value: 'DYNAMIC', label: 'DYNAMIC (会话阻断)' },
                   ]}
                 />
               </Form.Item>
+              {/* DEF-175：DYNAMIC（会话阻断）尚无 PDP 运行时执行引擎，诚实收缩为仅 STATIC；
+                  服务端对存量 DYNAMIC 策略按保守口径在赋权时执行，杜绝纸面合规。 */}
             </Col>
             <Col span={8}>
               <Form.Item name="severity" label="严重程度" rules={[{ required: true }]}>

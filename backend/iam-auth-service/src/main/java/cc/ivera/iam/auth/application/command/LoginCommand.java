@@ -16,6 +16,7 @@ public final class LoginCommand {
     private final String identity;
     private final String requestId;
     private final char[] password;
+    private final String totpCode;
     private boolean destroyed;
 
     public LoginCommand(
@@ -24,6 +25,16 @@ public final class LoginCommand {
             String identity,
             char[] password,
             String requestId) {
+        this(tenantCode, identityType, identity, password, requestId, null);
+    }
+
+    public LoginCommand(
+            String tenantCode,
+            IdentityType identityType,
+            String identity,
+            char[] password,
+            String requestId,
+            String totpCode) {
         this.tenantCode = requireTenantCode(tenantCode);
         this.identityType = Objects.requireNonNull(identityType, "identityType must not be null");
         this.identity = requireText(identity, "identity", 1, 320);
@@ -33,6 +44,11 @@ public final class LoginCommand {
             throw new IllegalArgumentException("password length must be between 1 and 128");
         }
         this.password = Arrays.copyOf(password, password.length);
+        this.totpCode = (totpCode == null || totpCode.isBlank()) ? null : totpCode.trim();
+    }
+
+    public String totpCode() {
+        return totpCode;
     }
 
     public String tenantCode() {

@@ -102,6 +102,12 @@ public class TenantController {
         });
     }
 
+    private Long resolveCallerUserId(HttpServletRequest httpRequest) {
+        return TrustedRequestContextResolver.current(httpRequest)
+                .map(ctx -> ctx.subjectId())
+                .orElse(null);
+    }
+
     @GetMapping
     @RequirePermission(resource = "tenant", operation = "read")
     public ResponseEntity<ApiResponse<List<TenantDto>>> list(
@@ -165,7 +171,7 @@ public class TenantController {
         enforceTenantAccessBoundary(httpRequest, tenantId);
         String traceId = UUID.randomUUID().toString();
         if (enableTenantUseCase != null) {
-            enableTenantUseCase.enableTenant(tenantId);
+            enableTenantUseCase.enableTenant(tenantId, resolveCallerUserId(httpRequest));
         }
         return ResponseEntity.ok(ApiResponse.ok(null, traceId));
     }
@@ -178,7 +184,7 @@ public class TenantController {
         enforceTenantAccessBoundary(httpRequest, tenantId);
         String traceId = UUID.randomUUID().toString();
         if (disableTenantUseCase != null) {
-            disableTenantUseCase.disableTenant(tenantId);
+            disableTenantUseCase.disableTenant(tenantId, resolveCallerUserId(httpRequest));
         }
         return ResponseEntity.ok(ApiResponse.ok(null, traceId));
     }
@@ -196,6 +202,36 @@ public class TenantController {
                             "A valid X-IAM-Bootstrap-Token header is required",
                             traceId));
         }
+        return doBootstrap(request, traceId);
+    }
+
+    /**
+     * DEF-180：管理端创建租户走正常平台鉴权（可信委托上下文 + 平台管理员角色 +
+     * {@code tenant:create} PEP 校验），不再要求浏览器表单携带基础设施引导令牌；
+     * {@code X-IAM-Bootstrap-Token} 仅保留给无人值守 CLI/CI 冷启动。
+     */
+    @PostMapping
+    @RequirePermission(resource = "tenant", operation = "create")
+    public ResponseEntity<ApiResponse<TenantBootstrapResponse>> createTenant(
+            @Valid @RequestBody TenantBootstrapRequest request,
+            HttpServletRequest httpRequest) {
+        String traceId = UUID.randomUUID().toString();
+        var context = TrustedRequestContextResolver.current(httpRequest)
+                .orElseThrow(() -> new TrustedContextViolationException(
+                        "IAM_TENANT_CONTEXT_REQUIRED",
+                        "Trusted delegation context is required to create tenants"));
+        boolean isPlatformAdmin = userRepository != null
+                && userRepository.isPlatformAdmin(context.tenantId(), context.subjectId());
+        if (!isPlatformAdmin) {
+            throw new TrustedContextViolationException(
+                    "IAM_PERMISSION_DENIED",
+                    "Only platform administrators can create tenants");
+        }
+        return doBootstrap(request, traceId);
+    }
+
+    private ResponseEntity<ApiResponse<TenantBootstrapResponse>> doBootstrap(
+            TenantBootstrapRequest request, String traceId) {
         var command = new TenantBootstrapCommand(
                 request.tenantCode(),
                 request.tenantName(),

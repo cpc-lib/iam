@@ -9,6 +9,16 @@ iam:
     internal-token:
       enabled: true
       secret: ${IAM_INTERNAL_SERVICE_TOKEN:}
+      allowed-callers:
+        iam-auth-service: "*"
+        iam-identity-service: "*"
+        iam-organization-service: "*"
+        iam-authorization-service: "*"
+        iam-sharing-service: "*"
+        iam-file-service: "*"
+        iam-audit-service: "*"
+        iam-job-service: "*"
+        iam-workflow-service: "*"
     delegation:
       enabled: true
       jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}

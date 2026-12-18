@@ -1,6 +1,6 @@
 package cc.ivera.iam.file.infrastructure.persistence;
 
-import cc.ivera.iam.file.application.model.FileReferenceRow;
+import cc.ivera.iam.file.application.model.FileReference;
 import cc.ivera.iam.file.application.port.out.FileReferenceRepository;
 import cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper;
 
@@ -17,7 +17,7 @@ public final class JdbcFileReferenceRepository implements FileReferenceRepositor
     }
 
     @Override
-    public FileReferenceRow save(FileReferenceRow reference) {
+    public FileReference save(FileReference reference) {
         int updated = mapper.insertFileReference(reference, Instant.now());
         if (updated != 1) {
             throw new IllegalStateException("file reference insert did not affect exactly one row");
@@ -26,7 +26,7 @@ public final class JdbcFileReferenceRepository implements FileReferenceRepositor
     }
 
     @Override
-    public Optional<FileReferenceRow> findById(long tenantId, long referenceId) {
+    public Optional<FileReference> findById(long tenantId, long referenceId) {
         return Optional.ofNullable(mapper.findFileReferenceById(tenantId, referenceId));
     }
 }

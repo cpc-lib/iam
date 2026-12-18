@@ -27,13 +27,15 @@ import {
 } from 'antd'
 import type { FormInstance, TableColumnsType } from 'antd'
 import type { Dayjs } from 'dayjs'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { resolveErrorMessage } from '@/api/client/errors'
 import {
   addTeamMember,
   bindTeamMemberRole,
   createTeam,
   createTeamRole,
+  listTeamRoles,
+  listTeams,
   moveTeam,
   removeTeamMember,
   replaceTeamRolePermissions,
@@ -176,6 +178,55 @@ export default function TeamsPage() {
 
   const [teams, setTeams] = useSessionList<SessionTeam>(`${TEAMS_KEY}:${tenantScope}`)
   const [teamRoles, setTeamRoles] = useSessionList<SessionTeamRole>(`${TEAM_ROLES_KEY}:${tenantScope}`)
+
+  /** DEF-178 / DEF-181: 从服务端加载持久化团队与团队角色列表 */
+  const loadPersistedTeams = useCallback(async () => {
+    if (!tenantScope || tenantScope === 'anon') return
+    try {
+      const serverTeams = await listTeams()
+      const mappedTeams: SessionTeam[] = serverTeams.map((t) => ({
+        id: t.id,
+        teamCode: t.teamCode,
+        teamName: t.teamName,
+        organizationId: t.organizationId,
+        parentTeamId: t.parentTeamId ?? null,
+        status: t.status,
+        version: t.version,
+        createdAt: t.createdAt ?? new Date().toISOString(),
+      }))
+      setTeams(mappedTeams)
+
+      if (serverTeams.length > 0) {
+        const roleBatches = await Promise.allSettled(
+          serverTeams.slice(0, 50).map((t) => listTeamRoles(t.id)),
+        )
+        const allRoles: SessionTeamRole[] = []
+        for (const batch of roleBatches) {
+          if (batch.status === 'fulfilled') {
+            for (const r of batch.value) {
+              allRoles.push({
+                id: r.id,
+                teamId: r.teamId,
+                roleCode: r.roleCode,
+                roleName: r.roleName,
+                description: r.description ?? null,
+                status: r.status,
+                version: r.version,
+                createdAt: r.createdAt ?? new Date().toISOString(),
+              })
+            }
+          }
+        }
+        setTeamRoles(allRoles)
+      }
+    } catch {
+      // 无 team:read 权限或服务端不可用时保留会话缓存兜底
+    }
+  }, [tenantScope, setTeams, setTeamRoles])
+
+  useEffect(() => {
+    void loadPersistedTeams()
+  }, [loadPersistedTeams])
 
   const [activeModal, setActiveModal] = useState<ActiveModal>(null)
   const [submitting, setSubmitting] = useState(false)

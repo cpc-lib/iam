@@ -3,7 +3,7 @@ package cc.ivera.iam.auth.infrastructure.persistence;
 import cc.ivera.iam.auth.application.command.ChangePasswordCommand;
 import cc.ivera.iam.auth.application.model.SensitiveRefreshToken;
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.StoredRefreshTokenRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredRefreshTokenRow;
 import cc.ivera.iam.auth.infrastructure.security.HmacSha256RefreshTokenHasher;
 
 import java.time.Clock;

@@ -60,6 +60,12 @@ public class StartWorkflowInstanceUseCase {
                                 + command.requestType()));
 
         String businessKey = Long.toUnsignedString(command.requestId());
+        // 至少一次投递：同一 requestId 的重放直接返回既有实例，绝不重复启动流程实例。
+        java.util.Optional<WorkflowInstanceExt> existing =
+                instanceExtRepository.findByBusinessKey(command.tenantId(), businessKey);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
         Map<String, Object> variables = new LinkedHashMap<>();
         variables.put("tenantId", command.tenantId());
         variables.put("requestId", command.requestId());

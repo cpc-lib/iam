@@ -2,6 +2,7 @@ package cc.ivera.iam.idempotency;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -69,6 +70,7 @@ class IdempotentRequestFilterTest {
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new FailAdvice())
                 .addFilters(filter)
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
                 .build();
     }
 

@@ -80,9 +80,9 @@ public class JobManagementController {
     @RequirePermission(resource = "job", operation = "execute")
     public ResponseEntity<ApiResponse<JobExecutionLogDto>> triggerJob(
             @PathVariable String jobCode, HttpServletRequest servletRequest) {
-        requirePlatformTenant(servletRequest);
+        long initiatorTenantId = requirePlatformTenant(servletRequest);
         String traceId = UUID.randomUUID().toString();
-        JobExecutionLog executionLog = triggerJobUseCase.trigger(jobCode);
+        JobExecutionLog executionLog = triggerJobUseCase.trigger(jobCode, initiatorTenantId);
         return ResponseEntity.ok(ApiResponse.ok(toDto(executionLog), traceId));
     }
 
@@ -120,13 +120,14 @@ public class JobManagementController {
         return ResponseEntity.ok(ApiResponse.ok(dtos, traceId));
     }
 
-    private void requirePlatformTenant(HttpServletRequest servletRequest) {
+    private long requirePlatformTenant(HttpServletRequest servletRequest) {
         Long callerTenantId = TrustedRequestContextResolver.resolveOptionalTenantId(servletRequest, null);
-        if (callerTenantId != null && callerTenantId != platformTenantId) {
+        if (callerTenantId == null || callerTenantId != platformTenantId) {
             throw new TrustedContextViolationException(
                     "IAM_PLATFORM_TENANT_REQUIRED",
                     "cluster-wide job controls require platform tenant context");
         }
+        return callerTenantId;
     }
 
     private JobDefinitionDto toDto(JobDefinition job) {
@@ -147,6 +148,7 @@ public class JobManagementController {
                 String.valueOf(log.getId()),
                 log.getJobCode(),
                 log.getExecutionId(),
+                String.valueOf(log.getInitiatorTenantId()),
                 log.getStatus().name(),
                 log.getStartTime(),
                 log.getEndTime(),

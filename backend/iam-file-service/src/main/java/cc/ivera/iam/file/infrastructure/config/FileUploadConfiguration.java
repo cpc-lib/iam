@@ -14,10 +14,12 @@ import cc.ivera.iam.file.application.service.CreateFileUploadSessionUseCase;
 import cc.ivera.iam.file.application.service.GetFileUploadSessionUseCase;
 import cc.ivera.iam.file.application.service.ReportFileUploadPartUseCase;
 import cc.ivera.iam.file.application.service.SignPartUploadUseCase;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 
@@ -37,7 +39,8 @@ public class FileUploadConfiguration {
             Clock fileClock,
             @Value("${iam.file.storage.bucket-name:iam-file-local}") String bucketName,
             FileObjectStoragePort fileObjectStoragePort,
-            TenantQuotaEnforcementPort tenantQuotaEnforcementPort) {
+            TenantQuotaEnforcementPort tenantQuotaEnforcementPort,
+            ObjectProvider<TransactionTemplate> fileTransactionTemplate) {
         return new CreateFileUploadSessionUseCase(
                 sessionRepository,
                 fileObjectRepository,
@@ -46,7 +49,8 @@ public class FileUploadConfiguration {
                 fileClock,
                 bucketName,
                 fileObjectStoragePort,
-                tenantQuotaEnforcementPort);
+                tenantQuotaEnforcementPort,
+                fileTransactionTemplate.getIfAvailable());
     }
 
     @Bean
@@ -74,7 +78,8 @@ public class FileUploadConfiguration {
             PositiveIdGenerator idGenerator,
             FileObjectStoragePort fileObjectStoragePort,
             TenantQuotaEnforcementPort tenantQuotaEnforcementPort,
-            Clock fileClock) {
+            Clock fileClock,
+            ObjectProvider<TransactionTemplate> fileTransactionTemplate) {
         return new CompleteFileUploadUseCase(
                 sessionRepository,
                 fileObjectRepository,
@@ -82,7 +87,8 @@ public class FileUploadConfiguration {
                 idGenerator,
                 fileObjectStoragePort,
                 tenantQuotaEnforcementPort,
-                fileClock);
+                fileClock,
+                fileTransactionTemplate.getIfAvailable());
     }
 
     @Bean

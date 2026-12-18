@@ -2,6 +2,8 @@ package cc.ivera.iam.identity.interfaces.http;
 
 import cc.ivera.iam.common.web.ApiErrorResponses;
 import cc.ivera.iam.common.web.ApiResponse;
+import cc.ivera.iam.identity.domain.model.PlatformGovernanceException;
+import cc.ivera.iam.identity.domain.model.UserAssignmentException;
 import cc.ivera.iam.security.delegation.TrustedContextViolationException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -18,6 +20,25 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice(basePackages = "cc.ivera.iam.identity.interfaces.http")
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class IdentityExceptionHandler {
+
+    @ExceptionHandler(PlatformGovernanceException.class)
+    public ResponseEntity<ApiResponse<Void>> handlePlatformGovernanceException(
+            PlatformGovernanceException exception) {
+        HttpStatus status = HttpStatus.resolve(exception.httpStatus());
+        return ApiErrorResponses.error(
+                status == null ? HttpStatus.BAD_REQUEST : status,
+                exception.errorCode(),
+                exception.getMessage());
+    }
+
+    @ExceptionHandler(UserAssignmentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUserAssignmentException(UserAssignmentException exception) {
+        HttpStatus status = HttpStatus.resolve(exception.httpStatus());
+        return ApiErrorResponses.error(
+                status == null ? HttpStatus.BAD_REQUEST : status,
+                exception.errorCode(),
+                exception.getMessage());
+    }
 
     @ExceptionHandler(TrustedContextViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleTrustedContextViolation(

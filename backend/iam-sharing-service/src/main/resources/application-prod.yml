@@ -12,6 +12,9 @@ iam:
     internal-token:
       enabled: true
       secret: ${IAM_INTERNAL_SERVICE_TOKEN:}
+      allowed-callers:
+        iam-identity-service: "*"
+        iam-job-service: "0"
     delegation:
       enabled: true
       jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}

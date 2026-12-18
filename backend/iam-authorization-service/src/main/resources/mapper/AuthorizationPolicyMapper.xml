@@ -42,6 +42,8 @@
             p.resource_id, p.operation_id, rp.effect, TRUE AS active,
             rp.start_time, rp.expire_time, NULL AS team_id
         FROM iam_user_role ur
+        JOIN iam_role r
+          ON r.tenant_id = ur.tenant_id AND r.id = ur.role_id
         JOIN iam_role_permission rp
           ON rp.tenant_id = ur.tenant_id AND rp.role_id = ur.role_id
         JOIN iam_permission p
@@ -51,6 +53,7 @@
           AND ur.status = 'ACTIVE' AND ur.active_slot = 1
           AND ur.start_time &lt;= CURRENT_TIMESTAMP(3)
           AND (ur.expire_time IS NULL OR ur.expire_time &gt; CURRENT_TIMESTAMP(3))
+          AND r.status = 'ACTIVE' AND r.delete_marker = 0
           AND rp.status = 'ACTIVE' AND rp.active_slot = 1
           AND p.status = 'ACTIVE'
     </select>
@@ -84,6 +87,31 @@
             #{customPolicyId}, 'ACTIVE', 0, 0, #{now}, #{now})
     </insert>
 
+    <update id="updateDataScope">
+        UPDATE iam_data_scope
+        SET scope_name = #{scopeName},
+            scope_type = #{scopeType},
+            custom_policy_id = #{customPolicyId},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+          AND status = 'ACTIVE'
+          AND delete_marker = 0
+    </update>
+
+    <update id="softDeleteDataScope">
+        UPDATE iam_data_scope
+        SET status = 'DISABLED',
+            delete_marker = id,
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+          AND status = 'ACTIVE'
+          AND delete_marker = 0
+    </update>
+
     <insert id="insertFieldPolicy">
         INSERT INTO iam_field_policy (
             id, tenant_id, resource_id, operation_id, field_id, readable, writable,
@@ -92,6 +120,30 @@
             #{readable}, #{writable}, #{hidden}, #{maskStrategyId}, #{priority},
             'ACTIVE', 0, #{now}, #{now})
     </insert>
+
+    <update id="updateFieldPolicy">
+        UPDATE iam_field_policy
+        SET readable = #{readable},
+            writable = #{writable},
+            hidden = #{hidden},
+            mask_strategy_id = #{maskStrategyId},
+            priority = #{priority},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+          AND status = 'ACTIVE'
+    </update>
+
+    <update id="softDeleteFieldPolicy">
+        UPDATE iam_field_policy
+        SET status = 'DISABLED',
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+          AND status = 'ACTIVE'
+    </update>
 
     <insert id="upsertTenantPermissionVersion">
         INSERT INTO iam_permission_version (
@@ -375,5 +427,92 @@
           AND permission_id = #{permissionId}
           AND status = 'ACTIVE'
           AND active_slot = 1
+    </select>
+
+    <update id="revokeRolePermissionsByPermissionId">
+        UPDATE iam_role_permission
+        SET status = 'REVOKED', active_slot = NULL, version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND permission_id = #{permissionId}
+          AND status = 'ACTIVE'
+          AND active_slot = 1
+    </update>
+
+    <select id="selectPermissionCatalog"
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.PermissionCatalogRow">
+        SELECT p.id AS permission_id, r.resource_code, r.resource_name,
+            o.operation_code, o.operation_name
+        FROM iam_permission p
+        JOIN iam_resource r
+          ON r.tenant_id = p.tenant_id AND r.id = p.resource_id
+        JOIN iam_operation o
+          ON o.tenant_id = p.tenant_id AND o.id = p.operation_id
+        WHERE p.tenant_id = #{tenantId}
+          AND p.status = 'ACTIVE'
+          AND r.status = 'ACTIVE' AND r.delete_marker = 0
+          AND o.status = 'ACTIVE'
+        ORDER BY r.resource_code, o.operation_code, p.id
+    </select>
+
+    <select id="selectRolePermissionCatalog"
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.PermissionCatalogRow">
+        SELECT p.id AS permission_id, r.resource_code, r.resource_name,
+            o.operation_code, o.operation_name
+        FROM iam_role_permission rp
+        JOIN iam_permission p
+          ON p.tenant_id = rp.tenant_id AND p.id = rp.permission_id
+        JOIN iam_resource r
+          ON r.tenant_id = p.tenant_id AND r.id = p.resource_id
+        JOIN iam_operation o
+          ON o.tenant_id = p.tenant_id AND o.id = p.operation_id
+        WHERE rp.tenant_id = #{tenantId} AND rp.role_id = #{roleId}
+          AND rp.status = 'ACTIVE' AND rp.active_slot = 1
+          AND p.status = 'ACTIVE'
+          AND r.status = 'ACTIVE' AND r.delete_marker = 0
+          AND o.status = 'ACTIVE'
+        ORDER BY r.resource_code, o.operation_code, p.id
+    </select>
+
+    <select id="selectDataScopesByTenant"
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.DataScopeListRow">
+        SELECT id, scope_code, scope_name, scope_type, custom_policy_id, version, created_at
+        FROM iam_data_scope
+        WHERE tenant_id = #{tenantId}
+          AND status = 'ACTIVE'
+          AND delete_marker = 0
+        ORDER BY created_at DESC, id DESC
+        LIMIT 500
+    </select>
+
+    <select id="selectFieldPoliciesByTenant"
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.FieldPolicyListRow">
+        SELECT fp.id, fp.resource_id, r.resource_code, fp.operation_id, o.operation_code,
+            fp.field_id, rf.field_code, fp.readable, fp.writable, fp.hidden,
+            fp.mask_strategy_id, fp.priority, fp.version
+        FROM iam_field_policy fp
+        JOIN iam_resource r
+          ON r.tenant_id = fp.tenant_id AND r.id = fp.resource_id
+        JOIN iam_operation o
+          ON o.tenant_id = fp.tenant_id AND o.id = fp.operation_id
+        LEFT JOIN iam_resource_field rf
+          ON rf.tenant_id = fp.tenant_id AND rf.id = fp.field_id
+        WHERE fp.tenant_id = #{tenantId}
+          AND fp.status = 'ACTIVE'
+          AND r.status = 'ACTIVE' AND r.delete_marker = 0
+          AND o.status = 'ACTIVE'
+        ORDER BY fp.created_at DESC, fp.id DESC
+        LIMIT 500
+    </select>
+
+    <select id="selectResourceFieldsByTenantAndResource"
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ResourceFieldListRow">
+        SELECT id, resource_id, field_code, property_path, column_name, data_type,
+            sensitive_level, system_managed, status, version
+        FROM iam_resource_field
+        WHERE tenant_id = #{tenantId}
+          AND resource_id = #{resourceId}
+          AND status = 'ACTIVE'
+        ORDER BY field_code, id
     </select>
 </mapper>

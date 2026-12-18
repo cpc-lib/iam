@@ -5,11 +5,11 @@ import cc.ivera.iam.auth.application.port.out.LoginAuditOutboxAppender;
 import cc.ivera.iam.auth.application.port.out.SessionProjectionOutboxAppender;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.LockedCredentialRow;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.LockedSecurityStateRow;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.PasswordChangeSessionRow;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.StoredLoginDeliveryRow;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.StoredRefreshTokenRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.LockedCredentialRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.LockedSecurityStateRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.PasswordChangeSessionRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredLoginDeliveryRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredRefreshTokenRow;
 import cc.ivera.iam.common.security.session.SessionProjectionStatus;
 import cc.ivera.iam.common.security.session.SessionSecurityProjection;
 

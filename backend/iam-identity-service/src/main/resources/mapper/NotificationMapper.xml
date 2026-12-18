@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ivera.iam.identity.infrastructure.persistence.mapper.NotificationMapper">
+
+    <insert id="insertMessage">
+        INSERT INTO iam_notification_message
+            (id, tenant_id, recipient_user_id, category, severity, title, content, action_url,
+             channel_type, delivery_status, created_by, created_at)
+        VALUES
+            (#{id}, #{tenantId}, #{recipientUserId}, #{category}, #{severity}, #{title}, #{content}, #{actionUrl},
+             #{channelType}, #{deliveryStatus}, #{createdBy}, #{createdAt})
+    </insert>
+
+    <select id="listMessagesByCursor"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.NotificationMessageRow">
+        SELECT id,
+               tenant_id AS tenantId,
+               recipient_user_id AS recipientUserId,
+               category,
+               severity,
+               title,
+               content,
+               action_url AS actionUrl,
+               channel_type AS channelType,
+               delivery_status AS deliveryStatus,
+               read_at AS readAt,
+               created_by AS createdBy,
+               created_at AS createdAt
+        FROM iam_notification_message
+        WHERE tenant_id = #{tenantId}
+          AND recipient_user_id = #{recipientUserId}
+        <if test="unreadOnly">
+          AND read_at IS NULL
+        </if>
+        <if test="cursorId != null">
+          AND id &lt; #{cursorId}
+        </if>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="countUnread" resultType="long">
+        SELECT COUNT(*)
+        FROM iam_notification_message
+        WHERE tenant_id = #{tenantId}
+          AND recipient_user_id = #{recipientUserId}
+          AND read_at IS NULL
+    </select>
+
+    <update id="markRead">
+        UPDATE iam_notification_message
+        SET read_at = #{readAt}
+        WHERE tenant_id = #{tenantId}
+          AND recipient_user_id = #{recipientUserId}
+          AND id = #{notificationId}
+          AND read_at IS NULL
+    </update>
+
+    <update id="markAllRead">
+        UPDATE iam_notification_message
+        SET read_at = #{readAt}
+        WHERE tenant_id = #{tenantId}
+          AND recipient_user_id = #{recipientUserId}
+          AND read_at IS NULL
+    </update>
+
+    <select id="listChannels"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.NotificationChannelRow">
+        SELECT id,
+               tenant_id AS tenantId,
+               channel_type AS channelType,
+               channel_name AS channelName,
+               endpoint_url AS endpointUrl,
+               enabled,
+               quiet_hours_start AS quietHoursStart,
+               quiet_hours_end AS quietHoursEnd,
+               updated_by AS updatedBy,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_notification_channel
+        WHERE tenant_id = #{tenantId}
+        ORDER BY channel_type ASC
+    </select>
+
+    <select id="findChannel"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.NotificationChannelRow">
+        SELECT id,
+               tenant_id AS tenantId,
+               channel_type AS channelType,
+               channel_name AS channelName,
+               endpoint_url AS endpointUrl,
+               enabled,
+               quiet_hours_start AS quietHoursStart,
+               quiet_hours_end AS quietHoursEnd,
+               updated_by AS updatedBy,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_notification_channel
+        WHERE tenant_id = #{tenantId}
+          AND channel_type = #{channelType}
+        LIMIT 1
+    </select>
+
+    <insert id="insertChannel">
+        INSERT INTO iam_notification_channel
+            (id, tenant_id, channel_type, channel_name, endpoint_url, enabled,
+             quiet_hours_start, quiet_hours_end, updated_by, created_at, updated_at)
+        VALUES
+            (#{id}, #{tenantId}, #{channelType}, #{channelName}, #{endpointUrl}, #{enabled},
+             #{quietHoursStart}, #{quietHoursEnd}, #{updatedBy}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="updateChannel">
+        UPDATE iam_notification_channel
+        SET channel_name = #{channelName},
+            endpoint_url = #{endpointUrl},
+            enabled = #{enabled},
+            quiet_hours_start = #{quietHoursStart},
+            quiet_hours_end = #{quietHoursEnd},
+            updated_by = #{updatedBy},
+            updated_at = #{updatedAt}
+        WHERE tenant_id = #{tenantId}
+          AND channel_type = #{channelType}
+    </update>
+
+</mapper>

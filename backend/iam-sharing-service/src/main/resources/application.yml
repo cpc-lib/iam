@@ -27,6 +27,25 @@ mybatis-plus:
     arg-name-based-constructor-auto-mapping: true
 
 iam:
+  # SPEC §10.9 分库分表：默认关闭；启用后 spring.datasource 不再参与运行时数据源构建。
+  sharding:
+    enabled: ${IAM_SHARDING_ENABLED:false}
+    sharding-column: tenant_id
+    validate-topology: true
+    shards:
+      - name: ds0
+        url: ${IAM_SHARDING_DS0_URL:jdbc:mysql://localhost:3306/iam_sharing_0?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+      - name: ds1
+        url: ${IAM_SHARDING_DS1_URL:jdbc:mysql://localhost:3306/iam_sharing_1?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+    migration:
+      locations: classpath:db/migration
+      history-table: flyway_schema_history
   sharing:
     enabled: ${IAM_SHARING_ENABLED:true}
     node-id: ${IAM_SHARING_NODE_ID:1}
@@ -35,6 +54,9 @@ iam:
       mode: ${IAM_SHARING_SEATA_MODE:AT}
       require-global-tx: ${IAM_SHARING_SEATA_REQUIRE_GLOBAL_TX:false}
       tx-service-group: ${IAM_SHARING_SEATA_TX_SERVICE_GROUP:default_tx_group}
+  audit:
+    client:
+      source-service: iam-sharing-service
   idempotency:
     enabled: ${IAM_IDEMPOTENCY_ENABLED:false}
     paths: [/api/v1/shares, /api/v1/shares/*/revoke, /api/v1/shares/*/reshare]
@@ -61,8 +83,13 @@ iam:
       issuer: iam-gateway
       audience: iam-sharing-service
       protected-paths:
+        - /internal/**
         - /api/v1/shares
         - /api/v1/shares/**
+        - /admin/v1/sharing/outbox-events
+        - /admin/v1/sharing/outbox-events/**
+      excluded-paths:
+        - /api/v1/public/guest-shares/verify
       maximum-ttl: 30s
       clock-skew: 5s
       jwks-cache-ttl: 5m

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ivera.iam.audit.infrastructure.persistence.mapper.AuditRetentionPersistenceMapper">
+
+    <resultMap id="retentionPolicyResultMap" type="cc.ivera.iam.audit.domain.model.AuditRetentionPolicy">
+        <constructor>
+            <idArg column="tenant_id" javaType="_long"/>
+            <arg column="retention_days" javaType="_int"/>
+            <arg column="updated_by" javaType="java.lang.Long"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+            <arg column="version" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectPolicyByTenantId" resultMap="retentionPolicyResultMap">
+        SELECT tenant_id, retention_days, updated_by, updated_at, version
+        FROM iam_audit_retention_policy
+        WHERE tenant_id = #{tenantId}
+    </select>
+
+    <select id="selectAllPolicies" resultMap="retentionPolicyResultMap">
+        SELECT tenant_id, retention_days, updated_by, updated_at, version
+        FROM iam_audit_retention_policy
+        ORDER BY tenant_id ASC
+    </select>
+
+    <insert id="insertPolicy">
+        INSERT INTO iam_audit_retention_policy
+            (tenant_id, retention_days, updated_by, updated_at, version)
+        VALUES
+            (#{tenantId}, #{retentionDays}, #{updatedBy}, #{updatedAt}, 0)
+    </insert>
+
+    <update id="updatePolicyByVersion">
+        UPDATE iam_audit_retention_policy
+        SET retention_days = #{retentionDays},
+            updated_by = #{updatedBy},
+            updated_at = #{updatedAt},
+            version = version + 1
+        WHERE tenant_id = #{tenantId} AND version = #{version}
+    </update>
+
+    <delete id="deleteExpiredBatch">
+        DELETE FROM iam_audit_log
+        WHERE tenant_id = #{tenantId} AND created_at &lt; #{cutoff}
+        ORDER BY id
+        LIMIT #{limit}
+    </delete>
+</mapper>

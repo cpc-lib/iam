@@ -1,6 +1,6 @@
 package cc.ivera.iam.file.application.port.out;
 
-import cc.ivera.iam.file.application.model.TenantQuotaRow;
+import cc.ivera.iam.file.application.model.TenantQuotaSnapshot;
 
 import java.util.List;
 
@@ -10,7 +10,7 @@ import java.util.List;
  */
 public interface QuotaReconcileRepository {
 
-    List<TenantQuotaRow> findAll();
+    List<TenantQuotaSnapshot> findAll();
 
     /** SUM(file_size) of consuming file statuses (DELETED/PURGING/PURGED do not consume). */
     long sumLogicalUsage(long tenantId);

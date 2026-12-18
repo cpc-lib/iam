@@ -9,11 +9,11 @@ import cc.ivera.iam.workflow.domain.model.NativeBpmnGraph;
 import cc.ivera.iam.workflow.domain.service.CountersignDecisionEvaluator;
 import cc.ivera.iam.workflow.domain.service.NativeBpmnGraphParser;
 import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeAfterAddSignRow;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeDefinitionRow;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeInstanceRow;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeNodeInstanceRow;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeTaskRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeAfterAddSignRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeDefinitionRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeInstanceRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeNodeInstanceRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeTaskRow;
 
 import java.time.Clock;
 import java.time.Instant;

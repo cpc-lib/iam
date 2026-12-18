@@ -42,7 +42,12 @@ public class SessionQueryUseCase {
     }
 
     public void upsertPasswordCredentialAndRevoke(long tenantId, long userId, String passwordPhc) {
-        sessionQueryRepository.upsertPasswordCredentialAndRevoke(tenantId, userId, passwordPhc);
+        upsertPasswordCredentialAndRevoke(tenantId, userId, passwordPhc, false);
+    }
+
+    public void upsertPasswordCredentialAndRevoke(
+            long tenantId, long userId, String passwordPhc, boolean requireReset) {
+        sessionQueryRepository.upsertPasswordCredentialAndRevoke(tenantId, userId, passwordPhc, requireReset);
     }
 
     public record SessionPageResult(

@@ -4,7 +4,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.core.Ordered;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Configuration for service-to-service authentication on {@code /internal/**} endpoints (DEF-019).
@@ -16,7 +18,8 @@ public final class IamInternalTokenSecurityProperties {
     private String secret = "";
     private String headerName = "X-IAM-Internal-Token";
     private List<String> protectedPaths = new ArrayList<>(List.of("/internal/**"));
-    private int filterOrder = Ordered.HIGHEST_PRECEDENCE + 20;
+    private Map<String, List<String>> allowedCallers = new LinkedHashMap<>();
+    private int filterOrder = Ordered.HIGHEST_PRECEDENCE + 10;
 
     public void validateEnabledConfiguration() {
         if (!enabled) {
@@ -61,6 +64,17 @@ public final class IamInternalTokenSecurityProperties {
 
     public void setProtectedPaths(List<String> protectedPaths) {
         this.protectedPaths = protectedPaths == null ? new ArrayList<>() : new ArrayList<>(protectedPaths);
+    }
+
+    public Map<String, List<String>> getAllowedCallers() {
+        LinkedHashMap<String, List<String>> copy = new LinkedHashMap<>();
+        allowedCallers.forEach((service, tenants) -> copy.put(service,
+                tenants == null ? List.of() : List.copyOf(tenants)));
+        return Map.copyOf(copy);
+    }
+
+    public void setAllowedCallers(Map<String, List<String>> allowedCallers) {
+        this.allowedCallers = allowedCallers == null ? new LinkedHashMap<>() : new LinkedHashMap<>(allowedCallers);
     }
 
     public int getFilterOrder() {

@@ -1,5 +1,6 @@
 package cc.ivera.iam.sharing.application.service;
 
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.sharing.application.command.CreateShareCommand;
 import cc.ivera.iam.sharing.application.command.ReshareCommand;
 import cc.ivera.iam.sharing.application.model.CreateShareResult;
@@ -12,6 +13,7 @@ import cc.ivera.iam.sharing.domain.model.ShareAclStatus;
 import cc.ivera.iam.sharing.domain.model.ShareStatus;
 import cc.ivera.iam.sharing.domain.model.ShareTargetType;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -34,7 +36,8 @@ class ReshareUseCaseTest {
     private final StubShareAclRepository shareAclRepository = new StubShareAclRepository();
     private final StubIdGenerator idGenerator = new StubIdGenerator(1000L);
     private final CreateShareUseCase createShareUseCase =
-            new CreateShareUseCase(shareRepository, shareAclRepository, idGenerator, CLOCK);
+            new CreateShareUseCase(shareRepository, shareAclRepository, idGenerator, CLOCK,
+                    null, null, Mockito.mock(AuditEventRecorder.class));
     private final ReshareUseCase useCase =
             new ReshareUseCase(shareRepository, shareAclRepository, createShareUseCase, CLOCK);
 

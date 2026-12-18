@@ -30,6 +30,8 @@ public final class ServletTraceMdcFilter extends OncePerRequestFilter {
                 request.getHeader(TraceContextConstants.HEADER_TENANT_ID));
         String userId = TraceContextConstants.sanitizeNumericId(
                 request.getHeader(TraceContextConstants.HEADER_USER_ID));
+        String clientIp = sanitizeHeaderValue(resolveClientIp(request), 64);
+        String userAgent = sanitizeHeaderValue(request.getHeader("User-Agent"), 256);
 
         try {
             MDC.put(TraceContextConstants.MDC_TRACE_ID, ctx.traceId());
@@ -41,6 +43,12 @@ public final class ServletTraceMdcFilter extends OncePerRequestFilter {
             }
             if (userId != null) {
                 MDC.put(TraceContextConstants.MDC_USER_ID, userId);
+            }
+            if (clientIp != null) {
+                MDC.put(TraceContextConstants.MDC_CLIENT_IP, clientIp);
+            }
+            if (userAgent != null) {
+                MDC.put(TraceContextConstants.MDC_USER_AGENT, userAgent);
             }
 
             response.setHeader(TraceContextConstants.HEADER_TRACE_ID, ctx.traceId());
@@ -54,6 +62,28 @@ public final class ServletTraceMdcFilter extends OncePerRequestFilter {
             MDC.remove(TraceContextConstants.MDC_REQUEST_ID);
             MDC.remove(TraceContextConstants.MDC_TENANT_ID);
             MDC.remove(TraceContextConstants.MDC_USER_ID);
+            MDC.remove(TraceContextConstants.MDC_CLIENT_IP);
+            MDC.remove(TraceContextConstants.MDC_USER_AGENT);
         }
+    }
+
+    private static String resolveClientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            int comma = forwarded.indexOf(',');
+            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
+        }
+        return request.getRemoteAddr();
+    }
+
+    private static String sanitizeHeaderValue(String raw, int maxLen) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String cleaned = raw.replace('\r', ' ').replace('\n', ' ').trim();
+        if (cleaned.isEmpty()) {
+            return null;
+        }
+        return cleaned.length() > maxLen ? cleaned.substring(0, maxLen) : cleaned;
     }
 }

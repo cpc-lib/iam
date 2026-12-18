@@ -1,6 +1,7 @@
 package cc.ivera.iam.outbox;
 
 import cc.ivera.iam.outbox.mapper.OutboxPersistenceMapper;
+import cc.ivera.iam.outbox.model.OutboxEvent;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;

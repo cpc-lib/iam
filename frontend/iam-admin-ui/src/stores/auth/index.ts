@@ -35,6 +35,7 @@ export interface AuthUser {
   sessionId: string
   tenantCode?: string
   displayName?: string
+  passwordResetRequired?: boolean
 }
 
 export type PasswordChangeResult =
@@ -86,6 +87,7 @@ export const useAuthStore = create<AuthState>()(
               sessionId: data.sessionId,
               tenantCode: params.tenantCode,
               displayName: params.identity,
+              passwordResetRequired: Boolean(data.passwordResetRequired),
             }
             state.status = 'authenticated'
           })
@@ -166,6 +168,7 @@ export const useAuthStore = create<AuthState>()(
               if (data.sessionId) {
                 state.user.sessionId = data.sessionId
               }
+              state.user.passwordResetRequired = false
               state.status = 'authenticated'
               state.error = null
               refreshed = true

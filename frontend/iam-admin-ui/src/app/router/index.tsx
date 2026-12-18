@@ -6,11 +6,15 @@ import { BasicLayout } from '@/layouts/BasicLayout'
 import { useAuthStore } from '@/stores/auth'
 
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
+const ActivateAccountPage = lazy(() => import('@/pages/auth/ActivateAccountPage'))
+const GuestShareAccessPage = lazy(() => import('@/pages/sharing/GuestShareAccessPage'))
 const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage'))
+const ProfilePage = lazy(() => import('@/pages/profile/ProfilePage'))
 const UsersPage = lazy(() => import('@/pages/identity/UsersPage'))
 const RolesPage = lazy(() => import('@/pages/identity/RolesPage'))
 const MenusPage = lazy(() => import('@/pages/identity/MenusPage'))
 const ApprovalsPage = lazy(() => import('@/pages/identity/ApprovalsPage'))
+const LeaveRequestsPage = lazy(() => import('@/pages/identity/LeaveRequestsPage'))
 const WorkflowModelsPage = lazy(() => import('@/pages/workflow/WorkflowModelsPage'))
 const OrganizationsPage = lazy(() => import('@/pages/organization/OrganizationsPage'))
 const PositionsPage = lazy(() => import('@/pages/organization/PositionsPage'))
@@ -64,16 +68,20 @@ export function AppRoutes() {
       <Routes>
         <Route element={<AuthLayout />}>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/activate" element={<ActivateAccountPage />} />
         </Route>
+        <Route path="/guest-share/:token" element={<GuestShareAccessPage />} />
 
         <Route element={<RequireAuth />}>
           <Route path="/" element={<BasicLayout />}>
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
+            <Route path="profile" element={<ProfilePage />} />
             <Route path="identity/users" element={<UsersPage />} />
             <Route path="identity/roles" element={<RolesPage />} />
             <Route path="identity/menus" element={<MenusPage />} />
             <Route path="identity/approvals" element={<ApprovalsPage />} />
+            <Route path="identity/leave-requests" element={<LeaveRequestsPage />} />
             <Route path="workflow/models" element={<WorkflowModelsPage />} />
             <Route path="organization/orgs" element={<OrganizationsPage />} />
             <Route path="organization/positions" element={<PositionsPage />} />

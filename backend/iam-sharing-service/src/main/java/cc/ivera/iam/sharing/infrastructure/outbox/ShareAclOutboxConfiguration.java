@@ -11,7 +11,6 @@ import cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistence
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -57,7 +56,7 @@ public class ShareAclOutboxConfiguration {
     }
 
     @Bean
-    @ConditionalOnBean(DomainEventGateway.class)
+    @ConditionalOnProperty(prefix = "iam.mq", name = "enabled", havingValue = "true")
     @ConditionalOnMissingBean(name = "shareAclGrantedOutboxEventHandler")
     OutboxEventHandler shareAclGrantedOutboxEventHandler(
             ShareAclEventCodec codec,
@@ -67,7 +66,7 @@ public class ShareAclOutboxConfiguration {
     }
 
     @Bean
-    @ConditionalOnBean(DomainEventGateway.class)
+    @ConditionalOnProperty(prefix = "iam.mq", name = "enabled", havingValue = "true")
     @ConditionalOnMissingBean(name = "shareAclRevokedOutboxEventHandler")
     OutboxEventHandler shareAclRevokedOutboxEventHandler(
             ShareAclEventCodec codec,

@@ -5,6 +5,7 @@ import cc.ivera.iam.workflow.domain.model.WorkflowModel;
 import cc.ivera.iam.workflow.domain.model.WorkflowModelStatus;
 import cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper;
 
+import cc.ivera.iam.workflow.infrastructure.persistence.row.WorkflowModelRow;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -62,7 +63,7 @@ public final class JdbcWorkflowModelRepository implements WorkflowModelRepositor
         return mapper.updateModelStatus(tenantId, id, status.name(), updatedAt) == 1;
     }
 
-    private static WorkflowModel toDomain(WorkflowPersistenceMapper.WorkflowModelRow r) {
+    private static WorkflowModel toDomain(WorkflowModelRow r) {
         return new WorkflowModel(
                 r.id(), r.tenantId(), r.modelKey(), r.modelName(), r.category(), r.description(),
                 r.bpmnXml(), WorkflowModelStatus.valueOf(r.status()),

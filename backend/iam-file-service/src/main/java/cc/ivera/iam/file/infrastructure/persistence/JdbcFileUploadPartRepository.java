@@ -1,6 +1,6 @@
 package cc.ivera.iam.file.infrastructure.persistence;
 
-import cc.ivera.iam.file.application.model.FileUploadPartRow;
+import cc.ivera.iam.file.application.model.FileUploadPart;
 import cc.ivera.iam.file.application.port.out.FileUploadPartRepository;
 import cc.ivera.iam.file.domain.model.UploadPartStatus;
 import cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper;
@@ -27,12 +27,12 @@ public final class JdbcFileUploadPartRepository implements FileUploadPartReposit
     }
 
     @Override
-    public List<FileUploadPartRow> findBySession(long tenantId, long uploadSessionId) {
+    public List<FileUploadPart> findBySession(long tenantId, long uploadSessionId) {
         return mapper.findUploadParts(tenantId, uploadSessionId);
     }
 
     @Override
-    public Optional<FileUploadPartRow> findBySessionAndPartNumber(long tenantId, long uploadSessionId,
+    public Optional<FileUploadPart> findBySessionAndPartNumber(long tenantId, long uploadSessionId,
                                                                   int partNumber) {
         return Optional.ofNullable(mapper.findUploadPart(tenantId, uploadSessionId, partNumber));
     }

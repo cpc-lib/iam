@@ -11,7 +11,6 @@ import cc.ivera.iam.organization.domain.model.Position;
 import cc.ivera.iam.organization.domain.model.PositionStatus;
 import cc.ivera.iam.common.web.ApiResponse;
 import cc.ivera.iam.organization.interfaces.rest.dto.CreatePositionRequest;
-import cc.ivera.iam.organization.interfaces.rest.dto.EntityResponse;
 import cc.ivera.iam.organization.interfaces.rest.dto.PositionResponse;
 import cc.ivera.iam.organization.interfaces.rest.dto.UpdatePositionRequest;
 import cc.ivera.iam.organization.interfaces.rest.dto.VersionCommand;

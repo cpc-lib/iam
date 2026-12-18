@@ -2,11 +2,11 @@ package cc.ivera.iam.auth.infrastructure.persistence;
 
 import cc.ivera.iam.auth.domain.exception.PasswordChangeRejectedException;
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.LockedCredentialRow;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.LockedSecurityStateRow;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.PasswordChangeSessionRow;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.StoredLoginDeliveryRow;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.StoredRefreshTokenRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.LockedCredentialRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.LockedSecurityStateRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.PasswordChangeSessionRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredLoginDeliveryRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredRefreshTokenRow;
 
 import java.time.Instant;
 import java.util.HashSet;
@@ -62,7 +62,8 @@ public final class PasswordChangeStateLocks {
         if (rows.size() > 1) {
             throw new PasswordChangeException("password credential is duplicated");
         }
-        if (rows.isEmpty() || !"ACTIVE".equals(rows.get(0).status())) {
+        if (rows.isEmpty()
+                || (!"ACTIVE".equals(rows.get(0).status()) && !"RESET_REQUIRED".equals(rows.get(0).status()))) {
             throw new PasswordChangeRejectedException();
         }
         LockedCredentialRow credential = rows.get(0);

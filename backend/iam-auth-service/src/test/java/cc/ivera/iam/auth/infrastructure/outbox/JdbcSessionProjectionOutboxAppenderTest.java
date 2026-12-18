@@ -1,6 +1,6 @@
 package cc.ivera.iam.auth.infrastructure.outbox;
 
-import cc.ivera.iam.outbox.OutboxEventToAppend;
+import cc.ivera.iam.outbox.model.OutboxEventToAppend;
 import cc.ivera.iam.outbox.OutboxWriter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;

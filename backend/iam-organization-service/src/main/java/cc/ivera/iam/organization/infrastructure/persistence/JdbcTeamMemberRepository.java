@@ -4,7 +4,7 @@ import cc.ivera.iam.organization.application.port.out.TeamMemberRepository;
 import cc.ivera.iam.organization.domain.model.TeamMember;
 import cc.ivera.iam.organization.domain.model.TeamMemberStatus;
 import cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper;
-import cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper.TeamMemberRow;
+import cc.ivera.iam.organization.infrastructure.persistence.row.TeamMemberRow;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;

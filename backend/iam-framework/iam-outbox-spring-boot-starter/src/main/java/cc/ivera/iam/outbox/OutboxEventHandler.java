@@ -1,5 +1,7 @@
 package cc.ivera.iam.outbox;
 
+import cc.ivera.iam.outbox.model.OutboxEvent;
+
 public interface OutboxEventHandler {
 
     String eventType();

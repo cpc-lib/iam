@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -45,8 +46,12 @@ class ShareControllerSecurityTest {
                 Mockito.mock(CreateShareUseCase.class),
                 Mockito.mock(RevokeShareUseCase.class),
                 Mockito.mock(ReshareUseCase.class),
-                new GetShareUseCase(shareRepository, aclRepository));
-        mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+                new GetShareUseCase(shareRepository, aclRepository),
+                Mockito.mock(cc.ivera.iam.sharing.application.service.ListSharesUseCase.class));
+        mockMvc = MockMvcBuilders
+                .standaloneSetup(controller)
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
+                .build();
     }
 
     @Test

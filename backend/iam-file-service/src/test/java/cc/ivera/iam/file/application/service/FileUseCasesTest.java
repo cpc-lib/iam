@@ -9,19 +9,21 @@ import cc.ivera.iam.file.application.command.FileAccessCommand;
 import cc.ivera.iam.file.application.command.GetUploadSessionCommand;
 import cc.ivera.iam.file.application.command.ReportPartCommand;
 import cc.ivera.iam.file.application.command.SignPartCommand;
+import cc.ivera.iam.file.application.exception.FileContentProofException;
 import cc.ivera.iam.file.application.exception.FileLockedException;
 import cc.ivera.iam.file.application.exception.ResourceNotFoundException;
 import cc.ivera.iam.file.application.exception.VersionConflictException;
 import cc.ivera.iam.file.application.model.FileAccessResult;
 import cc.ivera.iam.file.application.model.FileAggregate;
 import cc.ivera.iam.file.application.model.FileObject;
-import cc.ivera.iam.file.application.model.FileReferenceRow;
+import cc.ivera.iam.file.application.model.FileReference;
 import cc.ivera.iam.file.application.model.FileResult;
-import cc.ivera.iam.file.application.model.FileUploadPartRow;
+import cc.ivera.iam.file.application.model.FileUploadPart;
 import cc.ivera.iam.file.application.model.SignPartResult;
 import cc.ivera.iam.file.application.model.UploadSession;
 import cc.ivera.iam.file.application.model.UploadSessionResult;
 import cc.ivera.iam.file.application.port.out.FileObjectRepository;
+import cc.ivera.iam.file.application.port.out.FileObjectStoragePort;
 import cc.ivera.iam.file.application.port.out.FileReferenceRepository;
 import cc.ivera.iam.file.application.port.out.FileRepository;
 import cc.ivera.iam.file.application.port.out.FileUploadPartRepository;
@@ -76,17 +78,72 @@ class FileUseCasesTest {
     }
 
     @Test
-    void createFileUploadSessionInstantMode() {
+    void createFileUploadSessionInstantModeOnlyForExistingOwner() {
+        objects.store.put(201L, new FileObject(201L, SHA, 1024L, "iam-file-local",
+                "7/original.txt", null, "STANDARD", FileObjectStatus.ACTIVE, 1L));
+        files.store.put(101L, new FileAggregate(101L, 7L, 201L, "doc.txt", "text/plain", 1024L,
+                SHA, 11L, FileState.AVAILABLE, FileScanStatus.CLEAN, false, 0L, 0L));
         var useCase = new CreateFileUploadSessionUseCase(sessions, objects, files, ids, clock);
         var cmd = new CreateUploadSessionCommand(7L, 11L, "doc.txt", 1024L, SHA,
                 "text/plain", 100L, "invoice-1", null, "trace-1");
+
         UploadSessionResult result = useCase.execute(cmd);
+
         assertThat(result.mode()).isEqualTo(UploadMode.INSTANT);
         assertThat(result.fileId()).isPositive();
         assertThat(result.uploadId()).isNull();
         assertThat(result.status()).isEqualTo(UploadSessionStatus.COMPLETED);
-        assertThat(files.store).hasSize(1);
+        assertThat(files.store).hasSize(2);
+        assertThat(files.store.get(result.fileId()).objectId()).isEqualTo(201L);
         assertThat(objects.store).hasSize(1);
+        assertThat(objects.store.get(201L).referenceCount()).isEqualTo(2L);
+    }
+
+    @Test
+    void createFileUploadSessionWithoutOwnershipProofRequiresRealUpload() {
+        var useCase = new CreateFileUploadSessionUseCase(sessions, objects, files, ids, clock);
+        var cmd = new CreateUploadSessionCommand(7L, 11L, "doc.txt", 1024L, SHA,
+                "text/plain", 100L, "invoice-1", null, "trace-1");
+
+        UploadSessionResult result = useCase.execute(cmd);
+
+        assertThat(result.mode()).isEqualTo(UploadMode.MULTIPART);
+        assertThat(result.partCount()).isOne();
+        assertThat(result.status()).isEqualTo(UploadSessionStatus.INIT);
+        assertThat(objects.store).isEmpty();
+        assertThat(files.store).isEmpty();
+    }
+
+    @Test
+    void createFileUploadSessionDoesNotReuseAnotherTenantsHash() {
+        objects.store.put(201L, new FileObject(201L, SHA, 1024L, "iam-file-local",
+                "8/original.txt", null, "STANDARD", FileObjectStatus.ACTIVE, 1L));
+        files.store.put(101L, new FileAggregate(101L, 8L, 201L, "doc.txt", "text/plain", 1024L,
+                SHA, 11L, FileState.AVAILABLE, FileScanStatus.CLEAN, false, 0L, 0L));
+        var useCase = new CreateFileUploadSessionUseCase(sessions, objects, files, ids, clock);
+
+        UploadSessionResult result = useCase.execute(new CreateUploadSessionCommand(7L, 11L, "doc.txt", 1024L, SHA,
+                "text/plain", 100L, "invoice-1", null, "trace-cross-tenant"));
+
+        assertThat(result.mode()).isEqualTo(UploadMode.MULTIPART);
+        assertThat(objects.store.get(201L).referenceCount()).isEqualTo(1L);
+        assertThat(files.store).hasSize(1);
+    }
+
+    @Test
+    void createFileUploadSessionDoesNotReuseAnotherUsersHashInSameTenant() {
+        objects.store.put(201L, new FileObject(201L, SHA, 1024L, "iam-file-local",
+                "7/original.txt", null, "STANDARD", FileObjectStatus.ACTIVE, 1L));
+        files.store.put(101L, new FileAggregate(101L, 7L, 201L, "doc.txt", "text/plain", 1024L,
+                SHA, 99L, FileState.AVAILABLE, FileScanStatus.CLEAN, false, 0L, 0L));
+        var useCase = new CreateFileUploadSessionUseCase(sessions, objects, files, ids, clock);
+
+        UploadSessionResult result = useCase.execute(new CreateUploadSessionCommand(7L, 11L, "doc.txt", 1024L, SHA,
+                "text/plain", 100L, "invoice-1", null, "trace-cross-user"));
+
+        assertThat(result.mode()).isEqualTo(UploadMode.MULTIPART);
+        assertThat(objects.store.get(201L).referenceCount()).isEqualTo(1L);
+        assertThat(files.store).hasSize(1);
     }
 
     @Test
@@ -114,7 +171,7 @@ class FileUseCasesTest {
                 1, created.version(), 5L * 1024 * 1024, null, "trace-2"));
         assertThat(result.uploadUrl()).startsWith("https://storage.local/upload/");
         assertThat(result.requiredHeaders()).containsEntry("Content-Type", "application/octet-stream");
-        assertThat(result.requiredHeaders()).containsEntry("Content-Length", String.valueOf(5L * 1024 * 1024));
+        assertThat(result.requiredHeaders()).doesNotContainKey("Content-Length");
         assertThat(result.expiresAt()).isEqualTo(NOW.plus(SignPartUploadUseCase.SIGN_TTL));
     }
 
@@ -135,18 +192,103 @@ class FileUseCasesTest {
         var useCase = new CreateFileUploadSessionUseCase(sessions, objects, files, ids, clock);
         var created = useCase.execute(new CreateUploadSessionCommand(7L, 11L, "doc.txt",
                 10L * 1024 * 1024, SHA, "text/plain", 100L, "invoice-1", null, "trace-1"));
-        var completeUseCase = new CompleteFileUploadUseCase(sessions, objects, files, ids);
+        StubProofStorage proofStorage = new StubProofStorage();
+        var completeUseCase = new CompleteFileUploadUseCase(sessions, objects, files, ids, proofStorage);
         FileResult result = completeUseCase.execute(new CompleteUploadCommand(7L, created.uploadId(),
                 created.version(), SHA,
                 List.of(new CompleteUploadCommand.PartEtag(1, "etag-1"),
                         new CompleteUploadCommand.PartEtag(2, "etag-2")),
                 "trace-4"));
+        assertThat(proofStorage.proofCount).isOne();
         assertThat(result.status()).isEqualTo(FileState.VERIFYING);
         assertThat(result.scanStatus()).isEqualTo(FileScanStatus.PENDING);
         assertThat(result.version()).isZero();
         assertThat(objects.store).hasSize(1);
         assertThat(files.store).hasSize(1);
         assertThat(sessions.find(7L, created.uploadId()).get().status()).isEqualTo(UploadSessionStatus.COMPLETED);
+    }
+
+    @Test
+    void completeNewUploadAlsoFailsProofBeforeCreatingAnyObject() {
+        var useCase = new CreateFileUploadSessionUseCase(sessions, objects, files, ids, clock);
+        var created = useCase.execute(new CreateUploadSessionCommand(7L, 11L, "doc.txt",
+                1024L, SHA, "text/plain", 100L, "invoice-1", null, "trace-new-proof-create"));
+        StubProofStorage proofStorage = new StubProofStorage();
+        proofStorage.fail = true;
+        var completeUseCase = new CompleteFileUploadUseCase(sessions, objects, files, ids, proofStorage);
+
+        assertThatThrownBy(() -> completeUseCase.execute(new CompleteUploadCommand(7L, created.uploadId(),
+                created.version(), SHA, List.of(new CompleteUploadCommand.PartEtag(1, "etag-1")), "trace-new-proof")))
+                .isInstanceOf(FileContentProofException.class);
+
+        assertThat(proofStorage.proofCount).isOne();
+        assertThat(objects.store).isEmpty();
+        assertThat(files.store).isEmpty();
+        assertThat(sessions.find(7L, created.uploadId()).get().status()).isEqualTo(UploadSessionStatus.INIT);
+    }
+
+    @Test
+    void completeUploadReusesExistingObjectOnlyAfterContentProof() {
+        var useCase = new CreateFileUploadSessionUseCase(sessions, objects, files, ids, clock);
+        var created = useCase.execute(new CreateUploadSessionCommand(7L, 11L, "doc.txt",
+                1024L, SHA, "text/plain", 100L, "invoice-1", null, "trace-proof-create"));
+        objects.store.put(201L, new FileObject(201L, SHA, 1024L, "iam-file-local",
+                "8/original.txt", null, "STANDARD", FileObjectStatus.ACTIVE, 1L));
+        files.store.put(101L, new FileAggregate(101L, 8L, 201L, "doc.txt", "text/plain", 1024L,
+                SHA, 99L, FileState.AVAILABLE, FileScanStatus.CLEAN, false, 0L, 0L));
+        StubProofStorage proofStorage = new StubProofStorage();
+        var completeUseCase = new CompleteFileUploadUseCase(sessions, objects, files, ids, proofStorage);
+
+        FileResult result = completeUseCase.execute(new CompleteUploadCommand(7L, created.uploadId(),
+                created.version(), SHA, List.of(new CompleteUploadCommand.PartEtag(1, "etag-1")), "trace-proof"));
+
+        assertThat(result.fileId()).isPositive();
+        assertThat(proofStorage.proofCount).isOne();
+        assertThat(proofStorage.lastSha256).isEqualTo(SHA);
+        assertThat(proofStorage.lastSize).isEqualTo(1024L);
+        assertThat(objects.store.get(201L).referenceCount()).isEqualTo(2L);
+        assertThat(files.store.get(result.fileId()).objectId()).isEqualTo(201L);
+    }
+
+    @Test
+    void completeUploadRejectsContentProofFailureWithoutReusingObject() {
+        var useCase = new CreateFileUploadSessionUseCase(sessions, objects, files, ids, clock);
+        var created = useCase.execute(new CreateUploadSessionCommand(7L, 11L, "doc.txt",
+                1024L, SHA, "text/plain", 100L, "invoice-1", null, "trace-proof-create"));
+        objects.store.put(201L, new FileObject(201L, SHA, 1024L, "iam-file-local",
+                "8/original.txt", null, "STANDARD", FileObjectStatus.ACTIVE, 1L));
+        files.store.put(101L, new FileAggregate(101L, 8L, 201L, "doc.txt", "text/plain", 1024L,
+                SHA, 99L, FileState.AVAILABLE, FileScanStatus.CLEAN, false, 0L, 0L));
+        StubProofStorage proofStorage = new StubProofStorage();
+        proofStorage.fail = true;
+        var completeUseCase = new CompleteFileUploadUseCase(sessions, objects, files, ids, proofStorage);
+
+        assertThatThrownBy(() -> completeUseCase.execute(new CompleteUploadCommand(7L, created.uploadId(),
+                created.version(), SHA, List.of(new CompleteUploadCommand.PartEtag(1, "etag-1")), "trace-proof-fail")))
+                .isInstanceOf(FileContentProofException.class);
+
+        assertThat(proofStorage.proofCount).isOne();
+        assertThat(objects.store.get(201L).referenceCount()).isEqualTo(1L);
+        assertThat(files.store).hasSize(1);
+        assertThat(sessions.find(7L, created.uploadId()).get().status()).isEqualTo(UploadSessionStatus.INIT);
+    }
+
+    @Test
+    void completeUploadFailsClosedWhenStorageCannotProveContent() {
+        var useCase = new CreateFileUploadSessionUseCase(sessions, objects, files, ids, clock);
+        var created = useCase.execute(new CreateUploadSessionCommand(7L, 11L, "doc.txt",
+                1024L, SHA, "text/plain", 100L, "invoice-1", null, "trace-proof-create"));
+        objects.store.put(201L, new FileObject(201L, SHA, 1024L, "iam-file-local",
+                "8/original.txt", null, "STANDARD", FileObjectStatus.ACTIVE, 1L));
+        var completeUseCase = new CompleteFileUploadUseCase(sessions, objects, files, ids);
+
+        assertThatThrownBy(() -> completeUseCase.execute(new CompleteUploadCommand(7L, created.uploadId(),
+                created.version(), SHA, List.of(new CompleteUploadCommand.PartEtag(1, "etag-1")), "trace-no-proof")))
+                .isInstanceOf(FileContentProofException.class);
+
+        assertThat(objects.store.get(201L).referenceCount()).isEqualTo(1L);
+        assertThat(files.store).isEmpty();
+        assertThat(sessions.find(7L, created.uploadId()).get().status()).isEqualTo(UploadSessionStatus.INIT);
     }
 
     @Test
@@ -335,28 +477,50 @@ class FileUseCasesTest {
     }
 
     private static class StubPartRepository implements FileUploadPartRepository {
-        final Map<String, FileUploadPartRow> store = new HashMap<>();
+        final Map<String, FileUploadPart> store = new HashMap<>();
 
         @Override
         public void upsertUploaded(long id, long tenantId, long uploadSessionId, int partNumber, long partSize,
                                    String partSha256Hex, String storageEtag, UploadPartStatus status,
                                    Instant uploadedAt) {
             String key = tenantId + ":" + uploadSessionId + ":" + partNumber;
-            store.put(key, new FileUploadPartRow(id, tenantId, uploadSessionId, partNumber, partSize,
+            store.put(key, new FileUploadPart(id, tenantId, uploadSessionId, partNumber, partSize,
                     partSha256Hex, storageEtag, status, uploadedAt, 0L));
         }
 
         @Override
-        public List<FileUploadPartRow> findBySession(long tenantId, long uploadSessionId) {
+        public List<FileUploadPart> findBySession(long tenantId, long uploadSessionId) {
             return store.values().stream()
                     .filter(p -> p.tenantId() == tenantId && p.uploadSessionId() == uploadSessionId)
                     .toList();
         }
 
         @Override
-        public Optional<FileUploadPartRow> findBySessionAndPartNumber(long tenantId, long uploadSessionId,
+        public Optional<FileUploadPart> findBySessionAndPartNumber(long tenantId, long uploadSessionId,
                                                                       int partNumber) {
             return Optional.ofNullable(store.get(tenantId + ":" + uploadSessionId + ":" + partNumber));
+        }
+    }
+
+    private static class StubProofStorage implements FileObjectStoragePort {
+        int proofCount;
+        boolean fail;
+        String lastSha256;
+        long lastSize;
+
+        @Override
+        public void delete(String bucketName, String objectKey) {
+        }
+
+        @Override
+        public void verifyContentHash(
+                String bucketName, String objectKey, String expectedSha256Hex, long expectedSize) {
+            proofCount++;
+            lastSha256 = expectedSha256Hex;
+            lastSize = expectedSize;
+            if (fail) {
+                throw new FileContentProofException("stub content proof failed");
+            }
         }
     }
 
@@ -372,6 +536,15 @@ class FileUseCasesTest {
         @Override
         public Optional<FileObject> findById(long objectId) {
             return Optional.ofNullable(store.get(objectId));
+        }
+
+        @Override
+        public Optional<FileObject> findActiveBySha256AndSize(String sha256Hex, long fileSize) {
+            return store.values().stream()
+                    .filter(object -> object.status() == FileObjectStatus.ACTIVE)
+                    .filter(object -> object.sha256Hex().equalsIgnoreCase(sha256Hex))
+                    .filter(object -> object.fileSize() == fileSize)
+                    .findFirst();
         }
 
         @Override
@@ -407,6 +580,22 @@ class FileUseCasesTest {
         }
 
         @Override
+        public Optional<Long> findReusableObjectIdForOwner(
+                long tenantId, long ownerUserId, String sha256Hex, long fileSize) {
+            return store.values().stream()
+                    .filter(file -> file.tenantId() == tenantId)
+                    .filter(file -> file.ownerUserId() == ownerUserId)
+                    .filter(file -> file.sha256Hex().equalsIgnoreCase(sha256Hex))
+                    .filter(file -> file.fileSize() == fileSize)
+                    .filter(file -> file.status() == FileState.AVAILABLE)
+                    .filter(file -> file.scanStatus() == FileScanStatus.CLEAN)
+                    .filter(file -> file.deleteMarker() == 0L)
+                    .sorted((left, right) -> Long.compare(right.id(), left.id()))
+                    .map(FileAggregate::objectId)
+                    .findFirst();
+        }
+
+        @Override
         public int deleteLogical(long tenantId, long fileId, long deleteMarker, long expectedVersion) {
             FileAggregate current = store.get(fileId);
             if (current == null || current.version() != expectedVersion) {
@@ -421,16 +610,16 @@ class FileUseCasesTest {
     }
 
     private static class StubReferenceRepository implements FileReferenceRepository {
-        final Map<Long, FileReferenceRow> store = new HashMap<>();
+        final Map<Long, FileReference> store = new HashMap<>();
 
         @Override
-        public FileReferenceRow save(FileReferenceRow reference) {
+        public FileReference save(FileReference reference) {
             store.put(reference.id(), reference);
             return reference;
         }
 
         @Override
-        public Optional<FileReferenceRow> findById(long tenantId, long referenceId) {
+        public Optional<FileReference> findById(long tenantId, long referenceId) {
             return Optional.ofNullable(store.get(referenceId));
         }
     }

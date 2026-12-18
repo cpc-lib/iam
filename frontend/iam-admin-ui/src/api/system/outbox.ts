@@ -19,7 +19,7 @@ export interface DeadOutboxEvent {
 }
 
 /** Outbox 数据来源服务。 */
-export type OutboxEventSource = 'auth' | 'sharing'
+export type OutboxEventSource = 'auth' | 'sharing' | 'identity' | 'authorization' | 'workflow'
 
 export interface OutboxSourceDefinition {
   key: OutboxEventSource
@@ -45,6 +45,24 @@ export const OUTBOX_SOURCES: readonly OutboxSourceDefinition[] = [
     label: '共享服务',
     description: 'iam-sharing-service · 共享 ACL 投影事件',
     basePath: '/admin/v1/sharing/outbox-events',
+  },
+  {
+    key: 'identity',
+    label: '身份服务',
+    description: 'iam-identity-service · 审批命令投影事件',
+    basePath: '/admin/v1/identity/outbox-events',
+  },
+  {
+    key: 'authorization',
+    label: '授权服务',
+    description: 'iam-authorization-service · 授权域 Outbox 事件',
+    basePath: '/admin/v1/authorization/outbox-events',
+  },
+  {
+    key: 'workflow',
+    label: '工作流服务',
+    description: 'iam-workflow-service · 审批回调死信（无重投预算，重投前须先修根因）',
+    basePath: '/admin/v1/workflow/outbox-events',
   },
 ]
 

@@ -10,10 +10,14 @@ import cc.ivera.iam.audit.domain.model.DeadLetterStateException;
 import cc.ivera.iam.audit.domain.model.DeadLetterStatus;
 import cc.ivera.iam.common.security.delegation.TrustedRequestContext;
 import cc.ivera.iam.security.delegation.TrustedDelegationFilter;
+import cc.ivera.iam.security.permission.PermissionCheckCommand;
+import cc.ivera.iam.security.permission.PermissionDecisionClient;
+import cc.ivera.iam.security.permission.PermissionEnforcementInterceptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -48,6 +52,7 @@ class DeadLetterControllerTest {
         mockMvc = MockMvcBuilders
                 .standaloneSetup(new DeadLetterController(listUseCase, replayUseCase, discardUseCase))
                 .setControllerAdvice(new AuditExceptionHandler())
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
                 .build();
     }
 
@@ -123,6 +128,64 @@ class DeadLetterControllerTest {
                         .requestAttr(TrustedDelegationFilter.TRUSTED_CONTEXT_ATTRIBUTE, trustedContext(1001L)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("IAM_INVALID_REQUEST"));
+    }
+
+    @Test
+    void platformEndpointsUseSystemTenantScopeForReadReplayAndDiscard() throws Exception {
+        DeadLetterMessage pending = pending(9001L);
+        when(listUseCase.list(any(DeadLetterQuery.class))).thenReturn(List.of(pending));
+        when(listUseCase.get(0L, 9001L)).thenReturn(pending);
+        when(replayUseCase.replay(anyLong(), anyLong(), anyLong(), anyString()))
+                .thenReturn(pending.replay(2001L, "schema fixed", NOW));
+        when(discardUseCase.discard(anyLong(), anyLong(), anyLong(), anyString()))
+                .thenReturn(pending.discard(2001L, "not recoverable", NOW));
+
+        mockMvc.perform(get("/admin/v1/audit/platform-dead-letters")
+                        .requestAttr(TrustedDelegationFilter.TRUSTED_CONTEXT_ATTRIBUTE, trustedContext(1001L)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/admin/v1/audit/platform-dead-letters/9001")
+                        .requestAttr(TrustedDelegationFilter.TRUSTED_CONTEXT_ATTRIBUTE, trustedContext(1001L)))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/admin/v1/audit/platform-dead-letters/9001/replay")
+                        .contentType("application/json")
+                        .content("{\"note\":\"schema fixed\"}")
+                        .requestAttr(TrustedDelegationFilter.TRUSTED_CONTEXT_ATTRIBUTE, trustedContext(1001L)))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/admin/v1/audit/platform-dead-letters/9001/discard")
+                        .contentType("application/json")
+                        .content("{\"note\":\"not recoverable\"}")
+                        .requestAttr(TrustedDelegationFilter.TRUSTED_CONTEXT_ATTRIBUTE, trustedContext(1001L)))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<DeadLetterQuery> queryCaptor = ArgumentCaptor.forClass(DeadLetterQuery.class);
+        verify(listUseCase).list(queryCaptor.capture());
+        assertThat(queryCaptor.getValue().tenantId()).isZero();
+        verify(listUseCase).get(0L, 9001L);
+        verify(replayUseCase).replay(0L, 9001L, 2001L, "schema fixed");
+        verify(discardUseCase).discard(0L, 9001L, 2001L, "not recoverable");
+    }
+
+    @Test
+    void platformEndpointRequiresDistinctPlatformPermission() throws Exception {
+        PermissionDecisionClient decisionClient = Mockito.mock(PermissionDecisionClient.class);
+        when(decisionClient.decide(any())).thenReturn(PermissionDecisionClient.Decision.DENY);
+        MockMvc securedMvc = MockMvcBuilders
+                .standaloneSetup(new DeadLetterController(listUseCase, replayUseCase, discardUseCase))
+                .setControllerAdvice(new AuditExceptionHandler())
+                .addInterceptors(new PermissionEnforcementInterceptor(decisionClient))
+                .build();
+
+        securedMvc.perform(get("/admin/v1/audit/platform-dead-letters")
+                        .requestAttr(TrustedDelegationFilter.TRUSTED_CONTEXT_ATTRIBUTE, trustedContext(1001L)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("IAM_AUTHORIZATION_DENIED"));
+
+        ArgumentCaptor<PermissionCheckCommand> commandCaptor =
+                ArgumentCaptor.forClass(PermissionCheckCommand.class);
+        verify(decisionClient).decide(commandCaptor.capture());
+        assertThat(commandCaptor.getValue().operationCode()).isEqualTo("platform-read");
+        assertThat(commandCaptor.getValue().tenantId()).isEqualTo(1001L);
+        Mockito.verifyNoInteractions(listUseCase, replayUseCase, discardUseCase);
     }
 
     private static TrustedRequestContext trustedContext(long tenantId) {

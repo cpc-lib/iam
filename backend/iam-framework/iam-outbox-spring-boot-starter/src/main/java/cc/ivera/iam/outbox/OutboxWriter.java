@@ -1,5 +1,7 @@
 package cc.ivera.iam.outbox;
 
+import cc.ivera.iam.outbox.model.OutboxEventToAppend;
+
 @FunctionalInterface
 public interface OutboxWriter {
 

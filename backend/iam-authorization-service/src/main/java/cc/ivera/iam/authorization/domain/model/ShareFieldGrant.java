@@ -1,6 +1,5 @@
 package cc.ivera.iam.authorization.domain.model;
 
-import java.util.Objects;
 
 /**
  * A field-level grant projected from the sharing-service ACL. The engine

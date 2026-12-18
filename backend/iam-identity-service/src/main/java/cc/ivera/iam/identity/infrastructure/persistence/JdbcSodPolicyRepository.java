@@ -4,6 +4,7 @@ import cc.ivera.iam.identity.application.port.out.SodPolicyRepository;
 import cc.ivera.iam.identity.domain.model.SodPolicy;
 import cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper;
 
+import cc.ivera.iam.identity.infrastructure.persistence.row.SodPolicyRow;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,7 +60,7 @@ public final class JdbcSodPolicyRepository implements SodPolicyRepository {
         return mapper.updateSodPolicyStatus(tenantId, id, status, now) == 1;
     }
 
-    private static SodPolicy toDomain(IdentityPersistenceMapper.SodPolicyRow row) {
+    private static SodPolicy toDomain(SodPolicyRow row) {
         return new SodPolicy(
                 row.id(),
                 row.tenantId(),

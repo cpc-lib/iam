@@ -7,7 +7,7 @@ import cc.ivera.iam.auth.application.port.out.LoginAuditOutboxAppender;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
 import cc.ivera.iam.auth.application.port.out.SessionProjectionOutboxAppender;
 import cc.ivera.iam.auth.domain.model.ResolvedLoginIdentity;
-import cc.ivera.iam.auth.infrastructure.config.SessionIssuanceProperties;
+import cc.ivera.iam.auth.infrastructure.properties.SessionIssuanceProperties;
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
 import cc.ivera.iam.auth.infrastructure.security.HmacSha256RefreshTokenHasher;
 import cc.ivera.iam.auth.infrastructure.security.SecureOpaqueRefreshTokenGenerator;

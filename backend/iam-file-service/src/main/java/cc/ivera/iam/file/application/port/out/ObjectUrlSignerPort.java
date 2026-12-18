@@ -56,4 +56,20 @@ public interface ObjectUrlSignerPort {
             long auditId,
             FileAccessMode mode,
             Duration ttl);
+
+    /**
+     * OPT-FILE-03: Overload carrying original filename and validated MIME type for RFC 5987
+     * Content-Disposition and safe inline preview rendering.
+     */
+    default String signObjectDownloadUrl(
+            String bucketName,
+            String objectKey,
+            long fileId,
+            long auditId,
+            FileAccessMode mode,
+            Duration ttl,
+            String originalFileName,
+            String contentType) {
+        return signObjectDownloadUrl(bucketName, objectKey, fileId, auditId, mode, ttl);
+    }
 }

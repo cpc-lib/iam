@@ -6,6 +6,7 @@ import cc.ivera.iam.sharing.domain.model.ShareScopeType;
 import cc.ivera.iam.sharing.domain.model.ShareStatus;
 import cc.ivera.iam.sharing.domain.model.ShareTargetType;
 import cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper;
+import cc.ivera.iam.sharing.infrastructure.persistence.row.ShareRow;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -61,19 +62,25 @@ public class JdbcShareRepository implements ShareRepository {
 
     @Override
     public Optional<Share> findById(long tenantId, long shareId) {
-        SharingPersistenceMapper.ShareRow row = mapper.findShareById(tenantId, shareId);
+        ShareRow row = mapper.findShareById(tenantId, shareId);
         return row == null ? Optional.empty() : Optional.of(toDomain(row));
     }
 
     @Override
+    public List<Share> listForSubject(long tenantId, long subjectId) {
+        List<ShareRow> rows = mapper.findSharesForSubject(tenantId, subjectId);
+        return rows == null ? List.of() : rows.stream().map(JdbcShareRepository::toDomain).toList();
+    }
+
+    @Override
     public Optional<Share> findByIdForUpdate(long tenantId, long shareId) {
-        SharingPersistenceMapper.ShareRow row = mapper.findShareByIdForUpdate(tenantId, shareId);
+        ShareRow row = mapper.findShareByIdForUpdate(tenantId, shareId);
         return row == null ? Optional.empty() : Optional.of(toDomain(row));
     }
 
     @Override
     public List<Share> findActiveChildrenForUpdate(long tenantId, long parentShareId) {
-        List<SharingPersistenceMapper.ShareRow> rows =
+        List<ShareRow> rows =
                 mapper.findActiveChildrenByParentIdForUpdate(tenantId, parentShareId);
         return rows == null ? List.of() : rows.stream().map(JdbcShareRepository::toDomain).toList();
     }
@@ -81,7 +88,7 @@ public class JdbcShareRepository implements ShareRepository {
     @Override
     public List<Share> findDueExpiringSharesForUpdate(Instant now, int batchSize) {
         int safeBatch = Math.max(1, Math.min(batchSize, 1000));
-        List<SharingPersistenceMapper.ShareRow> rows = mapper.findDueExpiringSharesForUpdate(now, safeBatch);
+        List<ShareRow> rows = mapper.findDueExpiringSharesForUpdate(now, safeBatch);
         return rows == null ? List.of() : rows.stream().map(JdbcShareRepository::toDomain).toList();
     }
 
@@ -90,7 +97,7 @@ public class JdbcShareRepository implements ShareRepository {
         return mapper.markShareExpired(tenantId, shareId, expectedVersion, now) == 1;
     }
 
-    private static Share toDomain(SharingPersistenceMapper.ShareRow row) {
+    private static Share toDomain(ShareRow row) {
         return new Share(
                 row.id(),
                 row.tenantId(),

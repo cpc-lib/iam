@@ -22,7 +22,7 @@ import org.springframework.context.annotation.Bean;
  * {@code iam.mq.enabled=true} is explicitly set. Default services keep no
  * broker connection factories in use and start no listener containers.
  */
-@AutoConfiguration
+@AutoConfiguration(afterName = "org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration")
 @ConditionalOnClass(RabbitTemplate.class)
 @ConditionalOnProperty(prefix = "iam.mq", name = "enabled", havingValue = "true")
 @EnableConfigurationProperties(IamMqProperties.class)

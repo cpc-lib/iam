@@ -8,7 +8,17 @@ public record CredentialSnapshot(
         long userId,
         String passwordPhc,
         boolean active,
+        boolean resetRequired,
         Instant lockedUntil) {
+
+    public CredentialSnapshot(
+            long tenantId,
+            long userId,
+            String passwordPhc,
+            boolean active,
+            Instant lockedUntil) {
+        this(tenantId, userId, passwordPhc, active, false, lockedUntil);
+    }
 
     public CredentialSnapshot {
         requirePositive(tenantId, "tenantId");

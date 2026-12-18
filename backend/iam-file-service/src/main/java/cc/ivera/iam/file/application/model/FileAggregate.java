@@ -3,7 +3,6 @@ package cc.ivera.iam.file.application.model;
 import cc.ivera.iam.file.domain.model.FileScanStatus;
 import cc.ivera.iam.file.domain.model.FileState;
 
-import java.time.Instant;
 import java.util.Objects;
 
 public final class FileAggregate {

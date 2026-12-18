@@ -25,6 +25,9 @@ public final class DataScopeSqlCompiler {
 
     public static final String PARAM_USER_ID = "dpUserId";
     public static final String PARAM_PRINCIPAL_TEAMS = "dpPrincipalTeams";
+    public static final String PARAM_PRINCIPAL_DEPTS = "dpPrincipalDepts";
+    public static final String PARAM_PRIMARY_DEPT = "dpPrimaryDept";
+    public static final String PARAM_PRINCIPAL_DEPT_TREE = "dpPrincipalDeptTree";
     public static final String PARAM_SHARED_KEYS = "dpSharedKeys";
     public static final String PARAM_SCOPE_TEAMS_PREFIX = "dpScopeTeams";
 
@@ -104,6 +107,34 @@ public final class DataScopeSqlCompiler {
             case "SELF" -> {
                 params.put(PARAM_USER_ID, principal.userId());
                 yield columns.ownerUserColumn() + " = :" + PARAM_USER_ID;
+            }
+            case "DEPT" -> {
+                if ("PRIMARY_DEPT".equals(scope.scopeCode())) {
+                    if (principal.primaryDepartmentId() == null) {
+                        yield DENY_ALL;
+                    }
+                    params.put(PARAM_PRIMARY_DEPT, principal.primaryDepartmentId());
+                    yield columns.ownerDepartmentColumn() + " = :" + PARAM_PRIMARY_DEPT;
+                }
+                if (principal.departmentIds().isEmpty()) {
+                    yield DENY_ALL;
+                }
+                params.put(PARAM_PRINCIPAL_DEPTS, principal.departmentIds().stream().sorted().toList());
+                yield columns.ownerDepartmentColumn() + " IN (:" + PARAM_PRINCIPAL_DEPTS + ")";
+            }
+            case "PRIMARY_DEPT" -> {
+                if (principal.primaryDepartmentId() == null) {
+                    yield DENY_ALL;
+                }
+                params.put(PARAM_PRIMARY_DEPT, principal.primaryDepartmentId());
+                yield columns.ownerDepartmentColumn() + " = :" + PARAM_PRIMARY_DEPT;
+            }
+            case "DEPT_AND_CHILDREN" -> {
+                if (principal.departmentTreeIds().isEmpty()) {
+                    yield DENY_ALL;
+                }
+                params.put(PARAM_PRINCIPAL_DEPT_TREE, principal.departmentTreeIds().stream().sorted().toList());
+                yield columns.ownerDepartmentColumn() + " IN (:" + PARAM_PRINCIPAL_DEPT_TREE + ")";
             }
             case "TEAM" -> {
                 if (principal.teamIds().isEmpty()) {

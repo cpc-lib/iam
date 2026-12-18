@@ -28,7 +28,7 @@ export type FileScanStatus = 'PENDING' | 'SCANNING' | 'CLEAN' | 'INFECTED' | 'FA
 
 export type FileStorageTier = 'STANDARD' | 'INFREQUENT_ACCESS' | 'GLACIER_ARCHIVE'
 
-export type FileDlpStatus = 'PASS' | 'MASKED' | 'BLOCKED'
+export type FileDlpStatus = 'PASS' | 'MASKED' | 'BLOCKED' | 'NOT_SCANNED'
 
 export type FileAccessMode = 'AUTO' | 'PROXY' | 'PRESIGNED' | 'SANDBOX_PREVIEW'
 

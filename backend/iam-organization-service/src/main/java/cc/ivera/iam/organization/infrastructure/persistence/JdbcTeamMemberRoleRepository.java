@@ -4,7 +4,7 @@ import cc.ivera.iam.organization.application.port.out.TeamMemberRoleRepository;
 import cc.ivera.iam.organization.domain.model.TeamMemberRole;
 import cc.ivera.iam.organization.domain.model.TeamMemberRoleStatus;
 import cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper;
-import cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper.TeamMemberRoleRow;
+import cc.ivera.iam.organization.infrastructure.persistence.row.TeamMemberRoleRow;
 
 import java.time.Instant;
 import java.util.Objects;

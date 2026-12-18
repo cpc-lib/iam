@@ -6,7 +6,7 @@ import cc.ivera.iam.auth.application.port.out.SessionProjectionOutboxAppender;
 import cc.ivera.iam.auth.application.service.AuthenticateLoginUseCase;
 import cc.ivera.iam.auth.application.service.SessionQueryUseCase;
 import cc.ivera.iam.auth.infrastructure.config.AuthHttpConfiguration;
-import cc.ivera.iam.auth.infrastructure.config.SessionIssuanceProperties;
+import cc.ivera.iam.auth.infrastructure.properties.SessionIssuanceProperties;
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
 import cc.ivera.iam.auth.infrastructure.security.HmacSha256RefreshTokenHasher;
 import cc.ivera.iam.auth.interfaces.http.AdminSessionController;

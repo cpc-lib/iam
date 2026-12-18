@@ -122,6 +122,71 @@ public class DeadLetterController {
                 DeadLetterResponse.from(discarded), TraceContextConstants.currentTraceId()));
     }
 
+    @GetMapping("/admin/v1/audit/platform-dead-letters")
+    @RequirePermission(resource = "mq-dead-letter", operation = "platform-read")
+    public ResponseEntity<ApiResponse<List<DeadLetterResponse>>> listPlatform(
+            @RequestParam(value = "tenantId", required = false) Long queryTenantId,
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "queueName", required = false) String queueName,
+            @RequestParam(value = "limit", required = false, defaultValue = "" + DEFAULT_LIMIT) int limit,
+            HttpServletRequest httpRequest) {
+        TrustedRequestContextResolver.resolveTenantId(httpRequest, queryTenantId);
+        var query = new DeadLetterQuery(
+                DeadLetterMessage.SYSTEM_TENANT_ID,
+                normalizeStatus(status),
+                queueName,
+                clampLimit(limit));
+        List<DeadLetterResponse> data = listDeadLettersUseCase.list(query).stream()
+                .map(DeadLetterResponse::from)
+                .toList();
+        return ResponseEntity.ok(ApiResponse.ok(data, TraceContextConstants.currentTraceId()));
+    }
+
+    @GetMapping("/admin/v1/audit/platform-dead-letters/{deadLetterId}")
+    @RequirePermission(resource = "mq-dead-letter", operation = "platform-read")
+    public ResponseEntity<ApiResponse<DeadLetterDetailResponse>> detailPlatform(
+            @PathVariable("deadLetterId") String deadLetterId,
+            @RequestParam(value = "tenantId", required = false) Long queryTenantId,
+            HttpServletRequest httpRequest) {
+        TrustedRequestContextResolver.resolveTenantId(httpRequest, queryTenantId);
+        DeadLetterMessage message = listDeadLettersUseCase.get(
+                DeadLetterMessage.SYSTEM_TENANT_ID, parseId(deadLetterId));
+        return ResponseEntity.ok(ApiResponse.ok(
+                DeadLetterDetailResponse.from(message), TraceContextConstants.currentTraceId()));
+    }
+
+    @PostMapping("/admin/v1/audit/platform-dead-letters/{deadLetterId}/replay")
+    @RequirePermission(resource = "mq-dead-letter", operation = "platform-replay")
+    public ResponseEntity<ApiResponse<DeadLetterResponse>> replayPlatform(
+            @PathVariable("deadLetterId") String deadLetterId,
+            @Valid @RequestBody(required = false) DeadLetterDecisionRequest request,
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
+            HttpServletRequest httpRequest) {
+        TrustedRequestContextResolver.resolveTenantId(httpRequest, headerTenantId);
+        long operatorId = TrustedRequestContextResolver.resolveSubjectId(httpRequest, headerUserId);
+        DeadLetterMessage replayed = replayDeadLetterUseCase.replay(
+                DeadLetterMessage.SYSTEM_TENANT_ID, parseId(deadLetterId), operatorId, note(request));
+        return ResponseEntity.ok(ApiResponse.ok(
+                DeadLetterResponse.from(replayed), TraceContextConstants.currentTraceId()));
+    }
+
+    @PostMapping("/admin/v1/audit/platform-dead-letters/{deadLetterId}/discard")
+    @RequirePermission(resource = "mq-dead-letter", operation = "platform-discard")
+    public ResponseEntity<ApiResponse<DeadLetterResponse>> discardPlatform(
+            @PathVariable("deadLetterId") String deadLetterId,
+            @Valid @RequestBody(required = false) DeadLetterDecisionRequest request,
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
+            HttpServletRequest httpRequest) {
+        TrustedRequestContextResolver.resolveTenantId(httpRequest, headerTenantId);
+        long operatorId = TrustedRequestContextResolver.resolveSubjectId(httpRequest, headerUserId);
+        DeadLetterMessage discarded = discardDeadLetterUseCase.discard(
+                DeadLetterMessage.SYSTEM_TENANT_ID, parseId(deadLetterId), operatorId, note(request));
+        return ResponseEntity.ok(ApiResponse.ok(
+                DeadLetterResponse.from(discarded), TraceContextConstants.currentTraceId()));
+    }
+
     private static String normalizeStatus(String status) {
         if (status == null || status.isBlank()) {
             return null;

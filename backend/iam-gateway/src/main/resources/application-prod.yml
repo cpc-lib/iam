@@ -7,3 +7,5 @@ iam:
       jwks-allow-http: ${IAM_GATEWAY_ACCESS_AUTHENTICATION_JWKS_ALLOW_HTTP:false}
     delegation:
       enabled: true
+    tenant-rate-limit:
+      enabled: ${IAM_GATEWAY_TENANT_RATE_LIMIT_ENABLED:true}

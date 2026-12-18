@@ -49,7 +49,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                         + "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration"
         })
 @AutoConfigureMockMvc
-@TestPropertySource(properties = "iam.idempotency.enabled=true")
+@TestPropertySource(properties = {
+        "iam.idempotency.enabled=true",
+        "iam.security.delegation.allow-untrusted-tenant-header=true"
+})
 @Import(AuthIdempotencyIntegrationTest.StubWebLayer.class)
 class AuthIdempotencyIntegrationTest {
 

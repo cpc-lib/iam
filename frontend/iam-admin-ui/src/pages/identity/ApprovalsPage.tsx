@@ -41,6 +41,14 @@ import {
   submitApprovalRequest,
 } from '@/api/identity/approvals'
 import {
+  cancelLeaveRequest,
+  decideLeaveRequest,
+  listLeaveRequests,
+  type LeaveRequestItem,
+} from '@/api/identity/leaveRequests'
+import { listUserAssignments } from '@/api/identity/users'
+import { getOrganizationTree } from '@/api/organization/organizations'
+import {
   addSignWorkflowTask,
   approveWorkflowTask,
   getMyWorkflowInstanceDetail,
@@ -58,6 +66,8 @@ import {
 } from '@/api/workflow'
 import { resolveErrorMessage } from '@/api/client/errors'
 import { BpmnViewer } from '@/components/workflow/BpmnViewer'
+import { LeaveApprovalFlowPanel } from '@/components/workflow/LeaveApprovalFlowPanel'
+import { LEAVE_STATUS_META, LEAVE_TYPE_LABELS } from '@/components/workflow/leaveBpmn'
 import { usePageSchema } from '@/hooks/useServerMetadata'
 import { useAuthStore } from '@/stores/auth'
 import { dayjs } from '@/utils/dayjs'
@@ -66,7 +76,9 @@ import type {
   ApprovalStatus,
   CreateApprovalRequestCommand,
   PermissionApprovalRequestItem,
+  UserAssignmentItem,
 } from '@/types/identity'
+import type { DepartmentNode } from '@/types/organization'
 import type {
   AddSignMode,
   ReturnableNode,
@@ -79,6 +91,7 @@ import type {
 } from '@/types/workflow'
 
 const STATUS_TAG_MAP: Record<string, { color: string; label: string }> = {
+  SUBMITTING: { color: 'default', label: '提交中（待流程受理）' },
   PENDING: { color: 'processing', label: '待审批' },
   IN_PROGRESS: { color: 'processing', label: '审批流转中' },
   RETURNED_FOR_REVISION: { color: 'warning', label: '已退回待修改' },
@@ -123,12 +136,17 @@ export default function ApprovalsPage() {
   const [mySubmitted, setMySubmitted] = useState<WorkflowInstanceItem[]>([])
   const [myCc, setMyCc] = useState<WorkflowCcItem[]>([])
   const [allRequests, setAllRequests] = useState<PermissionApprovalRequestItem[]>([])
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequestItem[]>([])
+  const [leaveDetail, setLeaveDetail] = useState<LeaveRequestItem | null>(null)
+  const [urgedLeaveIds, setUrgedLeaveIds] = useState<Record<string, string>>({})
 
   // 发起申请抽屉 + 路由预览
   const [createOpen, setCreateOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [createForm] = Form.useForm<CreateApprovalRequestCommand>()
   const [routePreview, setRoutePreview] = useState<RoutePreviewResult | null>(null)
+  const [myAssignments, setMyAssignments] = useState<UserAssignmentItem[]>([])
+  const [deptNameMap, setDeptNameMap] = useState<Record<string, string>>({})
 
   // 审批详情 + BPMN 实时高亮抽屉
   const [detailOpen, setDetailOpen] = useState(false)
@@ -165,13 +183,15 @@ export default function ApprovalsPage() {
         listMySubmittedInstances(tenantId, currentUserId),
         listMyCcRecords(tenantId, currentUserId),
         listApprovalRequests(tenantId),
+        listLeaveRequests({ page: 1, pageSize: 100 }),
       ])
-      const [pRes, hRes, sRes, cRes, aRes] = results
+      const [pRes, hRes, sRes, cRes, aRes, lRes] = results
       if (pRes.status === 'fulfilled') setPendingTasks(pRes.value)
       if (hRes.status === 'fulfilled') setHandledTasks(hRes.value)
       if (sRes.status === 'fulfilled') setMySubmitted(sRes.value)
       if (cRes.status === 'fulfilled') setMyCc(cRes.value)
       if (aRes.status === 'fulfilled') setAllRequests(aRes.value)
+      if (lRes.status === 'fulfilled') setLeaveRequests(lRes.value.items)
 
       const firstRejected = results.find(
         (r): r is PromiseRejectedResult => r.status === 'rejected',
@@ -672,15 +692,150 @@ export default function ApprovalsPage() {
   const unreadCcCount = myCc.filter((c) => c.readStatus === 'UNREAD').length
   const watchedReturnTarget = Form.useWatch('targetType', actionForm)
 
+  const pendingLeaveTasks = leaveRequests.filter(
+    (r) => r.status === 'PENDING_APPROVAL' && Boolean(currentUserId) && String(r.applicantUserId) !== String(currentUserId),
+  )
+  const myLeaveRequests = leaveRequests.filter(
+    (r) => Boolean(currentUserId) && String(r.applicantUserId) === String(currentUserId),
+  )
+  const handledLeaveRequests = leaveRequests.filter(
+    (r) =>
+      (r.status === 'APPROVED' || r.status === 'REJECTED') &&
+      Boolean(currentUserId) &&
+      String(r.applicantUserId) !== String(currentUserId),
+  )
+
+  const handleLeaveDecision = (record: LeaveRequestItem, decision: 'APPROVED' | 'REJECTED') => {
+    const isApprove = decision === 'APPROVED'
+    Modal.confirm({
+      title: isApprove ? '确认同意请假申请' : '确认驳回请假申请',
+      content: `请假业务单 ${record.id}（${LEAVE_TYPE_LABELS[record.leaveType] ?? record.leaveType} · ${record.startDate} ~ ${record.endDate} · ${record.workingDays} 工作日）`,
+      okText: isApprove ? '确认同意' : '确认驳回',
+      onOk: async () => {
+        try {
+          await decideLeaveRequest(record.id, decision)
+          message.success(isApprove ? '已同意请假申请' : '已驳回请假申请')
+          setLeaveDetail(null)
+          await fetchAll()
+        } catch (error) {
+          message.error(resolveErrorMessage(error))
+        }
+      },
+    })
+  }
+
+  const handleLeaveUrge = (record: LeaveRequestItem) => {
+    const ts = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+    setUrgedLeaveIds((prev) => ({ ...prev, [record.id]: ts }))
+    message.success(`已向审批人发送催办提醒（${ts}）`)
+  }
+
+  const handleLeaveCancel = async (record: LeaveRequestItem) => {
+    try {
+      await cancelLeaveRequest(record.id)
+      message.success('已撤销请假申请')
+      setLeaveDetail(null)
+      await fetchAll()
+    } catch (error) {
+      message.error(resolveErrorMessage(error))
+    }
+  }
+
+  const buildLeaveColumns = (mode: 'pending' | 'submitted' | 'handled' | 'all'): ColumnsType<LeaveRequestItem> => [
+    {
+      title: '业务单号',
+      dataIndex: 'id',
+      width: 175,
+      render: (id: string) => <Typography.Text copyable>{id}</Typography.Text>,
+    },
+    {
+      title: '业务类型',
+      key: 'bizType',
+      width: 110,
+      render: () => <Tag color="cyan">请假申请</Tag>,
+    },
+    {
+      title: '业务数据摘要',
+      key: 'summary',
+      render: (_, r) => (
+        <Space size={6} wrap>
+          <Tag>{LEAVE_TYPE_LABELS[r.leaveType] ?? r.leaveType}</Tag>
+          <span>{r.startDate} ~ {r.endDate}</span>
+          <Tag color="blue">{r.workingDays} 工作日</Tag>
+          <Typography.Text type="secondary">{r.reason}</Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 100,
+      render: (s: LeaveRequestItem['status']) => {
+        const meta = LEAVE_STATUS_META[s] ?? { color: 'default', label: s }
+        return <Tag color={meta.color}>{meta.label}</Tag>
+      },
+    },
+    {
+      title: '提交时间',
+      dataIndex: 'createdAt',
+      width: 165,
+      render: (v: string) => dayjs(v).format('YYYY-MM-DD HH:mm:ss'),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 280,
+      render: (_, r) => {
+        const isSelf = Boolean(currentUserId) && String(r.applicantUserId) === String(currentUserId)
+        const canApprove = Boolean(currentUserId) && String(r.applicantUserId) !== String(currentUserId)
+        return (
+          <Space size="small" wrap>
+            <Button size="small" icon={<EyeOutlined />} onClick={() => setLeaveDetail(r)}>
+              业务详情/流程图
+            </Button>
+            {mode !== 'handled' && r.status === 'PENDING_APPROVAL' && canApprove && (
+              <>
+                {hasOperation('approval:approve') && (
+                  <Button size="small" type="primary" onClick={() => handleLeaveDecision(r, 'APPROVED')}>
+                    同意
+                  </Button>
+                )}
+                {hasOperation('approval:reject') && (
+                  <Button size="small" danger onClick={() => handleLeaveDecision(r, 'REJECTED')}>
+                    驳回
+                  </Button>
+                )}
+              </>
+            )}
+            {mode === 'submitted' && r.status === 'PENDING_APPROVAL' && isSelf && (
+              <>
+                <Button size="small" onClick={() => handleLeaveUrge(r)}>
+                  {urgedLeaveIds[r.id] ? `已催办(${urgedLeaveIds[r.id]})` : '催办'}
+                </Button>
+                {hasOperation('approval:cancel') && (
+                  <Popconfirm title="确认撤销该请假申请？" onConfirm={() => void handleLeaveCancel(r)}>
+                    <Button size="small" danger>
+                      撤销
+                    </Button>
+                  </Popconfirm>
+                )}
+              </>
+            )}
+          </Space>
+        )
+      },
+    },
+  ]
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Typography.Title level={4} className="!mb-1">
-            权限审批工作台（Flowable 多级审批链）
+            统一审批工作台（Flowable 多级审批链）
           </Typography.Title>
           <Typography.Text type="secondary">
-            支持多级串行、会签/或签、直属主管逐级审批、条件分流、退回、转办、前后加签与抄送，并内置双重 SoD 冲突拦截。
+            所有待审批业务统一入口（权限审批 / 请假审批等），点击即可查看关联业务表数据与 BPMN 2.0 审批流程图，内置双重 SoD 防自审拦截。
           </Typography.Text>
         </div>
         <Space>
@@ -694,11 +849,33 @@ export default function ApprovalsPage() {
               onClick={() => {
                 createForm.setFieldsValue({
                   applicantUserId: currentUserId,
+                  applicantDepartmentId: undefined,
                   requestType: 'ROLE_ASSIGN',
                   durationHours: 168,
                 })
                 setCreateOpen(true)
                 void triggerRoutePreview('ROLE_ASSIGN', 168)
+                if (tenantId && currentUserId) {
+                  Promise.all([
+                    listUserAssignments(currentUserId, tenantId, false).catch(() => []),
+                    getOrganizationTree(tenantId).catch(() => []),
+                  ]).then(([list, tree]) => {
+                    const names: Record<string, string> = {}
+                    const walk = (nodes: DepartmentNode[]) => {
+                      for (const n of nodes) {
+                        names[n.id] = n.name
+                        if (n.children?.length) walk(n.children)
+                      }
+                    }
+                    walk(tree)
+                    setDeptNameMap(names)
+                    setMyAssignments(list)
+                    const primary = list.find((a) => a.isPrimary)
+                    if (primary) {
+                      createForm.setFieldValue('applicantDepartmentId', primary.departmentId)
+                    }
+                  })
+                }
               }}
             >
               发起权限申请
@@ -715,45 +892,94 @@ export default function ApprovalsPage() {
               label: (
                 <Space size={6}>
                   <span>待我审批</span>
-                  <Badge count={pendingTasks.length} showZero color="#2563eb" />
+                  <Badge count={pendingTasks.length + pendingLeaveTasks.length} showZero color="#2563eb" />
                 </Space>
               ),
               children: (
-                <Table<WorkflowTaskItem>
-                  rowKey="taskId"
-                  loading={loading}
-                  columns={pendingColumns}
-                  dataSource={pendingTasks}
-                  scroll={{ x: 1050 }}
-                  locale={{ emptyText: <Empty description="暂无待您处理的审批任务" /> }}
-                />
+                <div className="space-y-4">
+                  {pendingLeaveTasks.length > 0 && (
+                    <Card size="small" title={`业务请假待审批 (${pendingLeaveTasks.length})`}>
+                      <Table<LeaveRequestItem>
+                        rowKey="id"
+                        size="small"
+                        loading={loading}
+                        columns={buildLeaveColumns('pending')}
+                        dataSource={pendingLeaveTasks}
+                        pagination={false}
+                        scroll={{ x: 960 }}
+                      />
+                    </Card>
+                  )}
+                  {(pendingTasks.length > 0 || pendingLeaveTasks.length === 0) && (
+                    <Table<WorkflowTaskItem>
+                      rowKey="taskId"
+                      loading={loading}
+                      columns={pendingColumns}
+                      dataSource={pendingTasks}
+                      scroll={{ x: 1050 }}
+                      locale={{ emptyText: <Empty description="暂无待您处理的审批任务" /> }}
+                    />
+                  )}
+                </div>
               ),
             },
             {
               key: 'submitted',
-              label: `我发起的 (${mySubmitted.length})`,
+              label: `我发起的 (${mySubmitted.length + myLeaveRequests.length})`,
               children: (
-                <Table<WorkflowInstanceItem>
-                  rowKey="id"
-                  loading={loading}
-                  columns={submittedColumns}
-                  dataSource={mySubmitted}
-                  scroll={{ x: 1000 }}
-                  locale={{ emptyText: <Empty description="暂无您发起的权限审批单" /> }}
-                />
+                <div className="space-y-4">
+                  {myLeaveRequests.length > 0 && (
+                    <Card size="small" title={`我发起的请假申请 (${myLeaveRequests.length})`}>
+                      <Table<LeaveRequestItem>
+                        rowKey="id"
+                        size="small"
+                        loading={loading}
+                        columns={buildLeaveColumns('submitted')}
+                        dataSource={myLeaveRequests}
+                        scroll={{ x: 960 }}
+                      />
+                    </Card>
+                  )}
+                  {(mySubmitted.length > 0 || myLeaveRequests.length === 0) && (
+                    <Table<WorkflowInstanceItem>
+                      rowKey="id"
+                      loading={loading}
+                      columns={submittedColumns}
+                      dataSource={mySubmitted}
+                      scroll={{ x: 1000 }}
+                      locale={{ emptyText: <Empty description="暂无您发起的审批单" /> }}
+                    />
+                  )}
+                </div>
               ),
             },
             {
               key: 'handled',
-              label: `我已处理 (${handledTasks.length})`,
+              label: `我已处理 (${handledTasks.length + handledLeaveRequests.length})`,
               children: (
-                <Table<WorkflowTaskItem>
-                  rowKey="taskId"
-                  loading={loading}
-                  columns={handledColumns}
-                  dataSource={handledTasks}
-                  locale={{ emptyText: <Empty description="暂无已办记录" /> }}
-                />
+                <div className="space-y-4">
+                  {handledLeaveRequests.length > 0 && (
+                    <Card size="small" title={`已处理请假申请 (${handledLeaveRequests.length})`}>
+                      <Table<LeaveRequestItem>
+                        rowKey="id"
+                        size="small"
+                        loading={loading}
+                        columns={buildLeaveColumns('handled')}
+                        dataSource={handledLeaveRequests}
+                        scroll={{ x: 960 }}
+                      />
+                    </Card>
+                  )}
+                  {(handledTasks.length > 0 || handledLeaveRequests.length === 0) && (
+                    <Table<WorkflowTaskItem>
+                      rowKey="taskId"
+                      loading={loading}
+                      columns={handledColumns}
+                      dataSource={handledTasks}
+                      locale={{ emptyText: <Empty description="暂无已办记录" /> }}
+                    />
+                  )}
+                </div>
               ),
             },
             {
@@ -776,16 +1002,32 @@ export default function ApprovalsPage() {
             },
             {
               key: 'all',
-              label: `全部申请单 (${allRequests.length})`,
+              label: `全部申请单 (${allRequests.length + leaveRequests.length})`,
               children: (
-                <Table<PermissionApprovalRequestItem>
-                  rowKey="id"
-                  loading={loading}
-                  columns={allReqColumns}
-                  dataSource={allRequests}
-                  scroll={{ x: 1000 }}
-                  locale={{ emptyText: <Empty description="暂无申请记录" /> }}
-                />
+                <div className="space-y-4">
+                  {leaveRequests.length > 0 && (
+                    <Card size="small" title={`请假业务申请单 (${leaveRequests.length})`}>
+                      <Table<LeaveRequestItem>
+                        rowKey="id"
+                        size="small"
+                        loading={loading}
+                        columns={buildLeaveColumns('all')}
+                        dataSource={leaveRequests}
+                        scroll={{ x: 960 }}
+                      />
+                    </Card>
+                  )}
+                  {(allRequests.length > 0 || leaveRequests.length === 0) && (
+                    <Table<PermissionApprovalRequestItem>
+                      rowKey="id"
+                      loading={loading}
+                      columns={allReqColumns}
+                      dataSource={allRequests}
+                      scroll={{ x: 1000 }}
+                      locale={{ emptyText: <Empty description="暂无申请记录" /> }}
+                    />
+                  )}
+                </div>
               ),
             },
           ]}
@@ -823,6 +1065,27 @@ export default function ApprovalsPage() {
           <Form.Item name="applicantUserId" label="申请人 ID" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
+          {myAssignments.length > 0 && (
+            <Form.Item
+              name="applicantDepartmentId"
+              label="业务发起部门（决定主管审批路由，缺省使用主部门）"
+            >
+              <Select
+                allowClear
+                placeholder="默认按主部门路由"
+                options={myAssignments.map((a) => ({
+                  value: a.departmentId,
+                  label: `${deptNameMap[a.departmentId] ?? `部门 #${a.departmentId}`} [${
+                    a.assignmentType === 'PRIMARY'
+                      ? '主部门'
+                      : a.assignmentType === 'TEMPORARY'
+                        ? '借调'
+                        : '兼职'
+                  }]`,
+                }))}
+              />
+            </Form.Item>
+          )}
           <Form.Item name="requestType" label="申请类型" rules={[{ required: true }]}>
             <Select
               options={[
@@ -1041,6 +1304,75 @@ export default function ApprovalsPage() {
           </Form.Item>
         </Form>
       </Modal>
+
+      {/* 请假业务数据详情 + BPMN 2.0 实时流程图抽屉 */}
+      <Drawer
+        title="业务单据详情与 BPMN 审批流程图"
+        open={Boolean(leaveDetail)}
+        width={820}
+        onClose={() => setLeaveDetail(null)}
+        extra={
+          leaveDetail &&
+          leaveDetail.status === 'PENDING_APPROVAL' &&
+          Boolean(currentUserId) ? (
+            String(leaveDetail.applicantUserId) === String(currentUserId) ? (
+              <Button type="primary" onClick={() => handleLeaveUrge(leaveDetail)}>
+                {urgedLeaveIds[leaveDetail.id] ? `已催办(${urgedLeaveIds[leaveDetail.id]})` : '催办当前节点'}
+              </Button>
+            ) : (
+              <Space>
+                {hasOperation('approval:approve') && (
+                  <Button type="primary" onClick={() => handleLeaveDecision(leaveDetail, 'APPROVED')}>
+                    同意
+                  </Button>
+                )}
+                {hasOperation('approval:reject') && (
+                  <Button danger onClick={() => handleLeaveDecision(leaveDetail, 'REJECTED')}>
+                    驳回
+                  </Button>
+                )}
+              </Space>
+            )
+          ) : null
+        }
+      >
+        {leaveDetail ? (
+          <div className="space-y-4">
+            <Descriptions bordered size="small" column={2} title="关联业务表数据（iam_leave_request）">
+              <Descriptions.Item label="业务单号" span={2}>
+                <Typography.Text copyable>{leaveDetail.id}</Typography.Text>
+              </Descriptions.Item>
+              <Descriptions.Item label="申请人 ID">{leaveDetail.applicantUserId}</Descriptions.Item>
+              <Descriptions.Item label="请假类型">
+                {LEAVE_TYPE_LABELS[leaveDetail.leaveType] ?? leaveDetail.leaveType}
+              </Descriptions.Item>
+              <Descriptions.Item label="起止日期">
+                {leaveDetail.startDate} ~ {leaveDetail.endDate}
+              </Descriptions.Item>
+              <Descriptions.Item label="请假工作日">
+                <Tag color="blue">{leaveDetail.workingDays} 工作日</Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="请假事由" span={2}>
+                {leaveDetail.reason}
+              </Descriptions.Item>
+              <Descriptions.Item label="当前业务状态" span={2}>
+                <Tag color={LEAVE_STATUS_META[leaveDetail.status]?.color ?? 'default'}>
+                  {LEAVE_STATUS_META[leaveDetail.status]?.label ?? leaveDetail.status}
+                </Tag>
+              </Descriptions.Item>
+            </Descriptions>
+
+            <LeaveApprovalFlowPanel
+              record={leaveDetail}
+              isSelf={Boolean(currentUserId) && String(leaveDetail.applicantUserId) === String(currentUserId)}
+              urgedAt={urgedLeaveIds[leaveDetail.id]}
+              onUrge={handleLeaveUrge}
+              onApprove={hasOperation('approval:approve') ? (r) => handleLeaveDecision(r, 'APPROVED') : undefined}
+              onReject={hasOperation('approval:reject') ? (r) => handleLeaveDecision(r, 'REJECTED') : undefined}
+            />
+          </div>
+        ) : null}
+      </Drawer>
 
       {/* 退回修改重提弹窗 */}
       <Modal

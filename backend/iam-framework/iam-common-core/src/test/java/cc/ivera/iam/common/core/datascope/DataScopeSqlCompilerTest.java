@@ -211,4 +211,53 @@ class DataScopeSqlCompilerTest {
                 Map.of("ref", "iam:data-predicate:1001"), BINDING, COLUMNS, PRINCIPAL, NOW);
         assertThat(sql.whereClause()).isEqualTo("1=0");
     }
+
+    @Test
+    void multiDepartmentScopesCompileParameterizedPredicatesAndFailClosedWhenEmpty() {
+        DataScopeEnforcer.Principal multiDeptPrincipal = new DataScopeEnforcer.Principal(
+                100L, Set.of(7L), Set.of(), Set.of(10L, 20L), 10L, Set.of(10L, 11L, 20L, 21L));
+
+        DataScopeSqlCompiler.DataScopeSql deptSql = DataScopeSqlCompiler.compile(
+                artifact(List.of(scope("DEPT", "UNION", List.of()))),
+                BINDING, COLUMNS, multiDeptPrincipal, NOW);
+        assertThat(deptSql.whereClause()).isEqualTo("dept_id IN (:dpPrincipalDepts)");
+        assertThat(deptSql.params()).containsEntry("dpPrincipalDepts", List.of(10L, 20L));
+
+        DataScopeSqlCompiler.DataScopeSql primaryDeptSql = DataScopeSqlCompiler.compile(
+                artifact(List.of(new DataScopeObligation("DEPT", "PRIMARY_DEPT", null, "UNION", List.of()))),
+                BINDING, COLUMNS, multiDeptPrincipal, NOW);
+        assertThat(primaryDeptSql.whereClause()).isEqualTo("dept_id = :dpPrimaryDept");
+        assertThat(primaryDeptSql.params()).containsEntry("dpPrimaryDept", 10L);
+
+        DataScopeSqlCompiler.DataScopeSql treeSql = DataScopeSqlCompiler.compile(
+                artifact(List.of(scope("DEPT_AND_CHILDREN", "UNION", List.of()))),
+                BINDING, COLUMNS, multiDeptPrincipal, NOW);
+        assertThat(treeSql.whereClause()).isEqualTo("dept_id IN (:dpPrincipalDeptTree)");
+        assertThat(treeSql.params()).containsEntry("dpPrincipalDeptTree", List.of(10L, 11L, 20L, 21L));
+
+        // Fail-Closed when principal has no departments
+        DataScopeSqlCompiler.DataScopeSql emptyDeptSql = DataScopeSqlCompiler.compile(
+                artifact(List.of(scope("DEPT", "UNION", List.of()))),
+                BINDING, COLUMNS, PRINCIPAL, NOW);
+        assertThat(emptyDeptSql.whereClause()).isEqualTo("1=0");
+
+        DataScopeSqlCompiler.DataScopeSql emptyTreeSql = DataScopeSqlCompiler.compile(
+                artifact(List.of(scope("DEPT_AND_CHILDREN", "UNION", List.of()))),
+                BINDING, COLUMNS, PRINCIPAL, NOW);
+        assertThat(emptyTreeSql.whereClause()).isEqualTo("1=0");
+
+        // Enforcer parity check
+        assertThat(DataScopeEnforcer.allows(
+                Map.of(DataScopeEnforcer.OWNER_DEPT_ID, 20L),
+                new DataScopeMetadata("ORDER", List.of(scope("DEPT", "UNION", List.of()))),
+                multiDeptPrincipal)).isTrue();
+        assertThat(DataScopeEnforcer.allows(
+                Map.of(DataScopeEnforcer.OWNER_DEPT_ID, 20L),
+                new DataScopeMetadata("ORDER", List.of(new DataScopeObligation("DEPT", "PRIMARY_DEPT", null, "UNION", List.of()))),
+                multiDeptPrincipal)).isFalse();
+        assertThat(DataScopeEnforcer.allows(
+                Map.of(DataScopeEnforcer.OWNER_DEPT_ID, 21L),
+                new DataScopeMetadata("ORDER", List.of(scope("DEPT_AND_CHILDREN", "UNION", List.of()))),
+                multiDeptPrincipal)).isTrue();
+    }
 }

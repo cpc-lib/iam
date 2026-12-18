@@ -24,9 +24,11 @@ import cc.ivera.iam.file.infrastructure.persistence.JdbcQuotaReconcileRepository
 import cc.ivera.iam.file.infrastructure.persistence.JdbcTenantQuotaEnforcementAdapter;
 import cc.ivera.iam.file.infrastructure.persistence.JdbcUploadSessionReaperRepository;
 import cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 
@@ -85,8 +87,10 @@ public class FileRepositoryConfiguration {
     }
 
     @Bean
-    public FilePurgeRepository filePurgeRepository(FilePersistenceMapper mapper) {
-        return new JdbcFilePurgeRepository(mapper);
+    public FilePurgeRepository filePurgeRepository(
+            FilePersistenceMapper mapper,
+            ObjectProvider<TransactionTemplate> fileTransactionTemplate) {
+        return new JdbcFilePurgeRepository(mapper, fileTransactionTemplate.getIfAvailable());
     }
 
     @Bean

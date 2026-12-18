@@ -97,7 +97,8 @@ public class ResetUserPasswordUseCase {
         String normalized = Normalizer.normalize(finalPassword, Normalizer.Form.NFC);
         String passwordPhc = passwordEncoder.encode(normalized);
 
-        userRepository.resetPassword(effectiveTenantId, targetUserId, passwordPhc);
+        // DEF-173 ④: Admin password reset always marks credential RESET_REQUIRED so user must change password on next login.
+        userRepository.resetPassword(effectiveTenantId, targetUserId, passwordPhc, true);
         if (sessionRevocationPort != null) {
             sessionRevocationPort.kickUserSessions(effectiveTenantId, targetUserId);
         }

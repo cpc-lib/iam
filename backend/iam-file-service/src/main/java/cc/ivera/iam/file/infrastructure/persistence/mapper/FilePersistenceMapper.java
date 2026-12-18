@@ -4,17 +4,19 @@ import cc.ivera.iam.file.application.model.ClaimedScan;
 import cc.ivera.iam.file.application.model.ExpiredSession;
 import cc.ivera.iam.file.application.model.FileAggregate;
 import cc.ivera.iam.file.application.model.FileObject;
-import cc.ivera.iam.file.application.model.FileReferenceRow;
-import cc.ivera.iam.file.application.model.FileUploadPartRow;
+import cc.ivera.iam.file.application.model.FileReference;
+import cc.ivera.iam.file.application.model.FileUploadPart;
 import cc.ivera.iam.file.application.model.PurgeCandidate;
-import cc.ivera.iam.file.application.model.TenantQuotaRow;
+import cc.ivera.iam.file.application.model.TenantQuotaSnapshot;
 import cc.ivera.iam.file.application.model.UploadSession;
 import cc.ivera.iam.file.domain.model.FileDrDrillRecord;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-
+import cc.ivera.iam.file.infrastructure.persistence.row.OrphanObjectRow;
+import cc.ivera.iam.file.infrastructure.persistence.row.RetryCandidateRow;
+import cc.ivera.iam.file.infrastructure.persistence.row.UploadSessionRow;
 import java.time.Instant;
 import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface FilePersistenceMapper {
@@ -44,6 +46,14 @@ public interface FilePersistenceMapper {
     int countOtherNonPurgedFilesForObject(@Param("objectId") long objectId,
                                           @Param("excludingFileId") long excludingFileId);
 
+    int countNonPurgedFilesForObject(@Param("objectId") long objectId);
+
+    List<OrphanObjectRow> selectOrphanObjects(@Param("createdBefore") Instant createdBefore,
+                                              @Param("limit") int limit);
+
+    List<PurgeCandidate> selectStalePurgingFiles(@Param("staleBefore") Instant staleBefore,
+                                                 @Param("limit") int limit);
+
     int markFilePurging(@Param("tenantId") long tenantId, @Param("fileId") long fileId,
                         @Param("expectedVersion") long expectedVersion, @Param("now") Instant now);
 
@@ -59,14 +69,19 @@ public interface FilePersistenceMapper {
 
     int revertObjectPurging(@Param("objectId") long objectId, @Param("now") Instant now);
 
-    int insertFileReference(@Param("reference") FileReferenceRow reference, @Param("now") Instant now);
+    int insertFileReference(@Param("reference") FileReference reference, @Param("now") Instant now);
 
-    FileReferenceRow findFileReferenceById(@Param("tenantId") long tenantId,
+    FileReference findFileReferenceById(@Param("tenantId") long tenantId,
                                            @Param("referenceId") long referenceId);
 
     int insertFile(@Param("file") FileAggregate file, @Param("now") Instant now);
 
     FileAggregate findFileById(@Param("tenantId") long tenantId, @Param("fileId") long fileId);
+
+    Long findReusableObjectIdForOwner(@Param("tenantId") long tenantId,
+                                      @Param("ownerUserId") long ownerUserId,
+                                      @Param("sha256Hex") String sha256Hex,
+                                      @Param("fileSize") long fileSize);
 
     List<FileAggregate> findFilesByTenant(@Param("tenantId") long tenantId, @Param("limit") int limit);
 
@@ -111,10 +126,10 @@ public interface FilePersistenceMapper {
                          @Param("storageEtag") String storageEtag, @Param("status") String status,
                          @Param("uploadedAt") Instant uploadedAt, @Param("now") Instant now);
 
-    List<FileUploadPartRow> findUploadParts(@Param("tenantId") long tenantId,
+    List<FileUploadPart> findUploadParts(@Param("tenantId") long tenantId,
                                             @Param("uploadSessionId") long uploadSessionId);
 
-    FileUploadPartRow findUploadPart(@Param("tenantId") long tenantId,
+    FileUploadPart findUploadPart(@Param("tenantId") long tenantId,
                                      @Param("uploadSessionId") long uploadSessionId,
                                      @Param("partNumber") int partNumber);
 
@@ -132,7 +147,7 @@ public interface FilePersistenceMapper {
     int abortUploadSession(@Param("tenantId") long tenantId, @Param("uploadId") long uploadId,
                            @Param("expectedVersion") long expectedVersion, @Param("now") Instant now);
 
-    List<TenantQuotaRow> findAllTenantQuotas();
+    List<TenantQuotaSnapshot> findAllTenantQuotas();
 
     long sumLogicalUsage(@Param("tenantId") long tenantId);
 
@@ -200,37 +215,4 @@ public interface FilePersistenceMapper {
             @Param("staleCutoff") Instant staleCutoff,
             @Param("now") Instant now,
             @Param("limit") int limit);
-
-    record RetryCandidateRow(
-            long fileId,
-            long tenantId,
-            String fileName,
-            String declaredContentType,
-            long fileSize,
-            String sha256Hex,
-            long version,
-            int lastAttempt,
-            Instant lastCompletedAt) {
-    }
-
-    record UploadSessionRow(
-            long id,
-            long tenantId,
-            long userId,
-            String fileName,
-            long fileSize,
-            String wholeSha256Hex,
-            String declaredContentType,
-            String storageUploadId,
-            String bucketName,
-            String objectKey,
-            long partSize,
-            int partCount,
-            int uploadedPartCount,
-            String status,
-            Instant expireAt,
-            Long completedFileId,
-            long quotaReservationBytes,
-            long version) {
-    }
 }

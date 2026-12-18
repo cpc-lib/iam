@@ -7,7 +7,7 @@ import cc.ivera.iam.auth.application.model.SensitiveRefreshToken;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
 import cc.ivera.iam.auth.application.service.RefreshRotationPolicy;
 import cc.ivera.iam.auth.domain.model.ResolvedLoginIdentity;
-import cc.ivera.iam.auth.infrastructure.config.SessionIssuanceProperties;
+import cc.ivera.iam.auth.infrastructure.properties.SessionIssuanceProperties;
 import cc.ivera.iam.auth.infrastructure.outbox.JdbcLoginAuditOutboxAppender;
 import cc.ivera.iam.auth.infrastructure.outbox.JdbcSessionProjectionOutboxAppender;
 import cc.ivera.iam.auth.infrastructure.outbox.LoginAuditEventCodec;

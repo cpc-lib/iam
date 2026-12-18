@@ -13,6 +13,14 @@ public interface ShareRepository {
 
     Optional<Share> findById(long tenantId, long shareId);
 
+    /**
+     * Read-only listing of current share slots visible to a subject: shares created by the
+     * subject or directly targeted at the subject as a USER (DEF-178).
+     */
+    default List<Share> listForSubject(long tenantId, long subjectId) {
+        return List.of();
+    }
+
     default Optional<Share> findByIdForUpdate(long tenantId, long shareId) {
         return findById(tenantId, shareId);
     }

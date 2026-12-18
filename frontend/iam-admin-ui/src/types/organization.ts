@@ -13,6 +13,36 @@ export interface CreateOrganizationRequest {
   leaderUserId?: string | null
 }
 
+/** GET /admin/v1/teams 持久化团队列表项（DEF-178 / DEF-181） */
+export interface TeamItem {
+  id: string
+  tenantId: string
+  organizationId: string
+  parentTeamId?: string | null
+  teamCode: string
+  teamName: string
+  materializedPath?: string
+  depth?: number
+  status: string
+  version: number
+  createdAt?: string | null
+  updatedAt?: string | null
+}
+
+/** GET /admin/v1/teams/{teamId}/roles 持久化团队角色列表项（DEF-178） */
+export interface TeamRoleItem {
+  id: string
+  tenantId: string
+  teamId: string
+  roleCode: string
+  roleName: string
+  description?: string | null
+  status: string
+  version: number
+  createdAt?: string | null
+  updatedAt?: string | null
+}
+
 /** POST /admin/v1/teams 请求体 */
 export interface CreateTeamRequest {
   organizationId: string
@@ -60,6 +90,7 @@ export interface DepartmentNode {
 }
 
 export interface DepartmentMember {
+  assignmentId?: string | null
   userId: string
   username: string
   realName?: string | null
@@ -67,6 +98,10 @@ export interface DepartmentMember {
   phone?: string | null
   positionId?: string | null
   positionName?: string | null
+  assignmentType?: 'PRIMARY' | 'SECONDARY' | 'TEMPORARY' | string
+  isPrimary?: boolean
+  effectiveFrom?: string | null
+  effectiveTo?: string | null
   status: string
 }
 

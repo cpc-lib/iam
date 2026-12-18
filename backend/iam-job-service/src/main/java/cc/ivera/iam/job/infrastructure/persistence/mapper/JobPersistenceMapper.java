@@ -1,9 +1,10 @@
 package cc.ivera.iam.job.infrastructure.persistence.mapper;
 
-import org.apache.ibatis.annotations.Param;
-
+import cc.ivera.iam.job.infrastructure.persistence.row.JobDefinitionRow;
+import cc.ivera.iam.job.infrastructure.persistence.row.JobExecutionLogRow;
 import java.time.Instant;
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 
 public interface JobPersistenceMapper {
 

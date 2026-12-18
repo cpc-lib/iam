@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ivera.iam.identity.infrastructure.persistence.mapper.LeaveRequestMapper">
+
+    <resultMap id="LeaveRequestRowMap" type="cc.ivera.iam.identity.infrastructure.persistence.row.LeaveRequestRow">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="tenant_id" javaType="_long"/>
+            <arg column="applicant_user_id" javaType="_long"/>
+            <arg column="applicant_department_id" javaType="java.lang.Long"/>
+            <arg column="leave_type" javaType="java.lang.String"/>
+            <arg column="start_date" javaType="java.time.LocalDate"/>
+            <arg column="end_date" javaType="java.time.LocalDate"/>
+            <arg column="working_days" javaType="_int"/>
+            <arg column="reason" javaType="java.lang.String"/>
+            <arg column="status" javaType="java.lang.String"/>
+            <arg column="version" javaType="_long"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="LeaveRequestColumns">
+        id,
+        tenant_id,
+        applicant_user_id,
+        applicant_department_id,
+        leave_type,
+        start_date,
+        end_date,
+        working_days,
+        reason,
+        status,
+        version,
+        created_at,
+        updated_at
+    </sql>
+
+    <insert id="insertLeaveRequest">
+        INSERT INTO iam_leave_request (
+            id,
+            tenant_id,
+            applicant_user_id,
+            applicant_department_id,
+            leave_type,
+            start_date,
+            end_date,
+            working_days,
+            reason,
+            status,
+            version,
+            created_at,
+            updated_at
+        ) VALUES (
+            #{id},
+            #{tenantId},
+            #{applicantUserId},
+            #{applicantDepartmentId},
+            #{leaveType},
+            #{startDate},
+            #{endDate},
+            #{workingDays},
+            #{reason},
+            #{status},
+            #{version},
+            #{now},
+            #{now}
+        )
+    </insert>
+
+    <select id="selectLeaveRequestById" resultMap="LeaveRequestRowMap">
+        SELECT <include refid="LeaveRequestColumns"/>
+        FROM iam_leave_request
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+    </select>
+
+    <select id="listLeaveRequests" resultMap="LeaveRequestRowMap">
+        SELECT <include refid="LeaveRequestColumns"/>
+        FROM iam_leave_request
+        WHERE tenant_id = #{tenantId}
+        <if test="applicantUserId != null">
+          AND applicant_user_id = #{applicantUserId}
+        </if>
+        <if test="status != null and status != ''">
+          AND status = #{status}
+        </if>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countLeaveRequests" resultType="long">
+        SELECT COUNT(*)
+        FROM iam_leave_request
+        WHERE tenant_id = #{tenantId}
+        <if test="applicantUserId != null">
+          AND applicant_user_id = #{applicantUserId}
+        </if>
+        <if test="status != null and status != ''">
+          AND status = #{status}
+        </if>
+    </select>
+
+    <update id="updateLeaveRequestStatus">
+        UPDATE iam_leave_request
+        SET status = #{status},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+          AND version = #{expectedVersion}
+    </update>
+
+</mapper>

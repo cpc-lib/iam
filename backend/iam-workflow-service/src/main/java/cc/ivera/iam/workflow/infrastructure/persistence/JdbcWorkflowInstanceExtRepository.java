@@ -5,6 +5,7 @@ import cc.ivera.iam.workflow.domain.model.WorkflowInstanceExt;
 import cc.ivera.iam.workflow.domain.model.WorkflowInstanceStatus;
 import cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper;
 
+import cc.ivera.iam.workflow.infrastructure.persistence.row.WorkflowInstanceExtRow;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -67,7 +68,7 @@ public final class JdbcWorkflowInstanceExtRepository implements WorkflowInstance
         return mapper.updateInstanceExtRevision(tenantId, businessKey, justification, durationHours) == 1;
     }
 
-    private static WorkflowInstanceExt toDomain(WorkflowPersistenceMapper.WorkflowInstanceExtRow r) {
+    private static WorkflowInstanceExt toDomain(WorkflowInstanceExtRow r) {
         return new WorkflowInstanceExt(
                 r.id(), r.tenantId(), r.processInstanceId(), r.processDefinitionId(),
                 r.workflowKey(), r.workflowVersion(), r.businessKey(), r.requestType(),

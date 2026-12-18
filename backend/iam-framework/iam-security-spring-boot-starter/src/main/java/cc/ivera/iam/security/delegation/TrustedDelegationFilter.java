@@ -21,24 +21,55 @@ public final class TrustedDelegationFilter extends OncePerRequestFilter {
 
     public static final String DELEGATION_HEADER = "X-IAM-Delegation";
     public static final String TRUSTED_CONTEXT_ATTRIBUTE = TrustedRequestContext.class.getName();
+    public static final String UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE =
+            TrustedDelegationFilter.class.getName() + ".UNTRUSTED_CONTEXT_ALLOWED";
 
     private final DelegationTokenDecoder decoder;
     private final RequestMatcher protectedRequestMatcher;
     private final RequestTraceIdResolver traceIdResolver;
+    private final boolean untrustedFallback;
 
     public TrustedDelegationFilter(
             DelegationTokenDecoder decoder,
             RequestMatcher protectedRequestMatcher,
             RequestTraceIdResolver traceIdResolver) {
-        this.decoder = Objects.requireNonNull(decoder, "decoder must not be null");
+        this(decoder, protectedRequestMatcher, traceIdResolver, false);
+    }
+
+    public TrustedDelegationFilter(
+            RequestMatcher protectedRequestMatcher,
+            RequestTraceIdResolver traceIdResolver,
+            boolean allowUntrustedTenantHeader) {
+        this(null, protectedRequestMatcher, traceIdResolver, allowUntrustedTenantHeader);
+    }
+
+    private TrustedDelegationFilter(
+            DelegationTokenDecoder decoder,
+            RequestMatcher protectedRequestMatcher,
+            RequestTraceIdResolver traceIdResolver,
+            boolean untrustedFallback) {
+        this.decoder = decoder;
         this.protectedRequestMatcher = Objects.requireNonNull(
                 protectedRequestMatcher, "protectedRequestMatcher must not be null");
         this.traceIdResolver = Objects.requireNonNull(traceIdResolver, "traceIdResolver must not be null");
+        this.untrustedFallback = untrustedFallback;
+        if (decoder == null && !untrustedFallback) {
+            org.slf4j.LoggerFactory.getLogger(TrustedDelegationFilter.class).warn(
+                    "Delegation authentication is disabled; protected requests will be rejected with 401");
+        }
+        if (untrustedFallback) {
+            org.slf4j.LoggerFactory.getLogger(TrustedDelegationFilter.class).warn(
+                    "SECURITY WARNING: trusting untrusted tenant/user headers because "
+                            + "iam.security.delegation.allow-untrusted-tenant-header=true; never enable in production");
+        }
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !protectedRequestMatcher.matches(request);
+        if (Boolean.TRUE.equals(request.getAttribute(InternalServiceTokenFilter.AUTHENTICATED_ATTRIBUTE))) {
+            return true;
+        }
+        return !untrustedFallback && !protectedRequestMatcher.matches(request);
     }
 
     @Override
@@ -46,6 +77,20 @@ public final class TrustedDelegationFilter extends OncePerRequestFilter {
             HttpServletRequest request,
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
+        if (decoder == null) {
+            if (untrustedFallback) {
+                request.setAttribute(UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, Boolean.TRUE);
+                filterChain.doFilter(request, response);
+            } else {
+                reject(
+                        request,
+                        response,
+                        HttpServletResponse.SC_UNAUTHORIZED,
+                        "IAM_AUTHENTICATION_REQUIRED",
+                        "Authentication required");
+            }
+            return;
+        }
         DelegationValidationResult result = decoder.decode(request.getHeader(DELEGATION_HEADER));
         if (!result.isValid()) {
             if (result.failure() == DelegationValidationFailure.KEY_RESOLUTION_UNAVAILABLE) {
@@ -97,6 +142,8 @@ public final class TrustedDelegationFilter extends OncePerRequestFilter {
             return;
         }
         request.setAttribute(TRUSTED_CONTEXT_ATTRIBUTE, trusted);
+        org.slf4j.MDC.put("tenantId", String.valueOf(trusted.tenantId()));
+        org.slf4j.MDC.put("userId", String.valueOf(trusted.subjectId()));
         filterChain.doFilter(request, response);
     }
 

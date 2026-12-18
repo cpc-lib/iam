@@ -1,5 +1,8 @@
 package cc.ivera.iam.job.infrastructure.config;
 
+import cc.ivera.iam.audit.client.AuditEventRecorder;
+import cc.ivera.iam.common.core.id.PositiveIdGenerator;
+import cc.ivera.iam.common.core.id.TimeOrderedPositiveIdGenerator;
 import cc.ivera.iam.job.application.executor.OrphanSessionReconcileJobExecutor;
 import cc.ivera.iam.job.application.executor.ShareExpirationReconcileJobExecutor;
 import cc.ivera.iam.job.application.executor.StorageQuotaAuditJobExecutor;
@@ -39,6 +42,14 @@ public class JobConfiguration {
     @Bean
     public Clock jobClock() {
         return Clock.systemUTC();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public PositiveIdGenerator jobPositiveIdGenerator(
+            Clock jobClock,
+            @Value("${iam.job.node-id:7}") int nodeId) {
+        return new TimeOrderedPositiveIdGenerator(jobClock, nodeId);
     }
 
     @Bean
@@ -95,14 +106,16 @@ public class JobConfiguration {
             List<JobExecutor> executors,
             Clock jobClock,
             ObjectProvider<DistributedLockPort> distributedLockProvider,
-            @Value("${iam.job.node-id:7}") long nodeId) {
+            @Value("${iam.job.node-id:7}") long nodeId,
+            ObjectProvider<AuditEventRecorder> auditEventRecorderProvider) {
         return new TriggerJobUseCase(
                 jobDefinitionRepository,
                 jobExecutionLogRepository,
                 executors,
                 jobClock,
                 distributedLockProvider == null ? null : distributedLockProvider.getIfAvailable(),
-                nodeId);
+                nodeId,
+                auditEventRecorderProvider == null ? null : auditEventRecorderProvider.getIfAvailable());
     }
 
     @Bean

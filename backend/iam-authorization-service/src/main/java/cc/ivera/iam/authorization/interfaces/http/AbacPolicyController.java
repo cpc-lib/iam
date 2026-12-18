@@ -63,10 +63,12 @@ public class AbacPolicyController {
     public ResponseEntity<ApiResponse<AbacPolicyResponse>> create(
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @Valid @RequestBody CreateAbacPolicyRequest request,
             HttpServletRequest httpRequest) {
         String traceId = TraceContextConstants.currentTraceId();
         long resolvedTenantId = resolveTenantId(httpRequest, request.tenantId(), queryTenantId, headerTenantId);
+        Long callerUserId = resolveCallerUserId(httpRequest, headerUserId);
         AbacPolicy saved = abacPolicyUseCase.create(
                 resolvedTenantId,
                 request.policyCode(),
@@ -76,7 +78,8 @@ public class AbacPolicyController {
                 request.effect(),
                 request.priority(),
                 request.conditionExpr(),
-                request.description());
+                request.description(),
+                callerUserId);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(toResponse(saved), traceId));
     }
@@ -87,11 +90,13 @@ public class AbacPolicyController {
             @PathVariable("id") long id,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @Valid @RequestBody UpdateAbacPolicyStatusRequest request,
             HttpServletRequest httpRequest) {
         String traceId = TraceContextConstants.currentTraceId();
         long resolvedTenantId = resolveTenantId(httpRequest, request.tenantId(), queryTenantId, headerTenantId);
-        AbacPolicy updated = abacPolicyUseCase.updateStatus(resolvedTenantId, id, request.status());
+        Long callerUserId = resolveCallerUserId(httpRequest, headerUserId);
+        AbacPolicy updated = abacPolicyUseCase.updateStatus(resolvedTenantId, id, request.status(), callerUserId);
         return ResponseEntity.ok(ApiResponse.ok(toResponse(updated), traceId));
     }
 
@@ -101,10 +106,12 @@ public class AbacPolicyController {
             @PathVariable("id") long id,
             @RequestParam(value = "tenantId", required = false) Long tenantId,
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             HttpServletRequest httpRequest) {
         String traceId = TraceContextConstants.currentTraceId();
         long resolvedTenantId = resolveTenantId(httpRequest, null, tenantId, headerTenantId);
-        abacPolicyUseCase.delete(resolvedTenantId, id);
+        Long callerUserId = resolveCallerUserId(httpRequest, headerUserId);
+        abacPolicyUseCase.delete(resolvedTenantId, id, callerUserId);
         return ResponseEntity.ok(ApiResponse.ok(Map.of("id", String.valueOf(id), "deleted", true), traceId));
     }
 
@@ -156,6 +163,13 @@ public class AbacPolicyController {
                     "Header tenantId does not match resolved tenant context");
         }
         return resolved;
+    }
+
+    private static Long resolveCallerUserId(HttpServletRequest request, Long headerUserId) {
+        if (TrustedRequestContextResolver.current(request).isPresent()) {
+            return TrustedRequestContextResolver.resolveSubjectId(request, headerUserId);
+        }
+        return headerUserId;
     }
 
     private static AbacPolicyResponse toResponse(AbacPolicy policy) {

@@ -6,6 +6,7 @@ import cc.ivera.iam.common.security.access.AccessTokenSigner;
 import cc.ivera.iam.common.security.access.Es256AccessTokenSigner;
 import cc.ivera.iam.common.security.crypto.PemECKeyLoader;
 import cc.ivera.iam.auth.infrastructure.security.RefreshTokenHashKey;
+import cc.ivera.iam.auth.infrastructure.properties.CryptoKeyProperties;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

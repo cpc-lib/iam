@@ -1,9 +1,13 @@
 package cc.ivera.iam.authorization.infrastructure.persistence.mapper;
 
 import cc.ivera.iam.authorization.infrastructure.persistence.row.AuthorizationGrantRow;
+import cc.ivera.iam.authorization.infrastructure.persistence.row.DataScopeListRow;
+import cc.ivera.iam.authorization.infrastructure.persistence.row.FieldPolicyListRow;
 import cc.ivera.iam.authorization.infrastructure.persistence.row.MaskStrategyRow;
+import cc.ivera.iam.authorization.infrastructure.persistence.row.PermissionCatalogRow;
 import cc.ivera.iam.authorization.infrastructure.persistence.row.ResolvedDataScopeRow;
 import cc.ivera.iam.authorization.infrastructure.persistence.row.ResolvedFieldPolicyRow;
+import cc.ivera.iam.authorization.infrastructure.persistence.row.ResourceFieldListRow;
 import cc.ivera.iam.authorization.infrastructure.persistence.row.ScopeTeamRow;
 import org.apache.ibatis.annotations.Param;
 
@@ -48,6 +52,19 @@ public interface AuthorizationPolicyMapper {
             @Param("customPolicyId") Long customPolicyId,
             @Param("now") Instant now);
 
+    int updateDataScope(
+            @Param("tenantId") long tenantId,
+            @Param("id") long id,
+            @Param("scopeName") String scopeName,
+            @Param("scopeType") String scopeType,
+            @Param("customPolicyId") Long customPolicyId,
+            @Param("now") Instant now);
+
+    int softDeleteDataScope(
+            @Param("tenantId") long tenantId,
+            @Param("id") long id,
+            @Param("now") Instant now);
+
     int insertFieldPolicy(
             @Param("id") long id,
             @Param("tenantId") long tenantId,
@@ -59,6 +76,21 @@ public interface AuthorizationPolicyMapper {
             @Param("hidden") boolean hidden,
             @Param("maskStrategyId") Long maskStrategyId,
             @Param("priority") int priority,
+            @Param("now") Instant now);
+
+    int updateFieldPolicy(
+            @Param("tenantId") long tenantId,
+            @Param("id") long id,
+            @Param("readable") boolean readable,
+            @Param("writable") boolean writable,
+            @Param("hidden") boolean hidden,
+            @Param("maskStrategyId") Long maskStrategyId,
+            @Param("priority") int priority,
+            @Param("now") Instant now);
+
+    int softDeleteFieldPolicy(
+            @Param("tenantId") long tenantId,
+            @Param("id") long id,
             @Param("now") Instant now);
 
     int upsertTenantPermissionVersion(
@@ -248,4 +280,23 @@ public interface AuthorizationPolicyMapper {
             @Param("tenantId") long tenantId,
             @Param("roleId") long roleId,
             @Param("permissionId") long permissionId);
+
+    int revokeRolePermissionsByPermissionId(
+            @Param("tenantId") long tenantId,
+            @Param("permissionId") long permissionId,
+            @Param("now") Instant now);
+
+    List<PermissionCatalogRow> selectPermissionCatalog(@Param("tenantId") long tenantId);
+
+    List<PermissionCatalogRow> selectRolePermissionCatalog(
+            @Param("tenantId") long tenantId,
+            @Param("roleId") long roleId);
+
+    List<DataScopeListRow> selectDataScopesByTenant(@Param("tenantId") long tenantId);
+
+    List<FieldPolicyListRow> selectFieldPoliciesByTenant(@Param("tenantId") long tenantId);
+
+    List<ResourceFieldListRow> selectResourceFieldsByTenantAndResource(
+            @Param("tenantId") long tenantId,
+            @Param("resourceId") long resourceId);
 }

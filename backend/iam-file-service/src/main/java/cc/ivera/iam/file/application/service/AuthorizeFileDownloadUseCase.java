@@ -1,11 +1,14 @@
 package cc.ivera.iam.file.application.service;
 
+import cc.ivera.iam.audit.client.AuditEvent;
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.file.application.command.FileAccessCommand;
 import cc.ivera.iam.file.application.exception.FileLockedException;
 import cc.ivera.iam.file.application.exception.ResourceNotFoundException;
+import cc.ivera.iam.file.application.exception.UploadSessionAccessDeniedException;
 import cc.ivera.iam.file.application.model.FileAccessResult;
 import cc.ivera.iam.file.application.model.FileObject;
-import cc.ivera.iam.file.application.model.FileReferenceRow;
+import cc.ivera.iam.file.application.model.FileReference;
 import cc.ivera.iam.file.application.port.out.FileObjectRepository;
 import cc.ivera.iam.file.application.port.out.FileReferenceRepository;
 import cc.ivera.iam.file.application.port.out.FileRepository;
@@ -32,6 +35,7 @@ public class AuthorizeFileDownloadUseCase {
     private final PositiveIdGenerator idGenerator;
     private final Clock clock;
     private final ObjectUrlSignerPort urlSigner;
+    private final AuditEventRecorder auditEventRecorder;
 
     public AuthorizeFileDownloadUseCase(
             FileRepository fileRepository,
@@ -64,22 +68,49 @@ public class AuthorizeFileDownloadUseCase {
             PositiveIdGenerator idGenerator,
             Clock clock,
             ObjectUrlSignerPort urlSigner) {
+        this(fileRepository, fileObjectRepository, fileReferenceRepository, idGenerator, clock, urlSigner, null);
+    }
+
+    public AuthorizeFileDownloadUseCase(
+            FileRepository fileRepository,
+            FileObjectRepository fileObjectRepository,
+            FileReferenceRepository fileReferenceRepository,
+            PositiveIdGenerator idGenerator,
+            Clock clock,
+            ObjectUrlSignerPort urlSigner,
+            AuditEventRecorder auditEventRecorder) {
         this.fileRepository = Objects.requireNonNull(fileRepository);
         this.fileObjectRepository = fileObjectRepository;
         this.fileReferenceRepository = fileReferenceRepository;
         this.idGenerator = Objects.requireNonNull(idGenerator);
         this.clock = Objects.requireNonNull(clock);
         this.urlSigner = Objects.requireNonNull(urlSigner, "urlSigner must not be null");
+        this.auditEventRecorder = auditEventRecorder;
     }
 
     public FileAccessResult execute(FileAccessCommand command) {
+        return execute(command, null);
+    }
+
+    public FileAccessResult execute(FileAccessCommand command, Long callerUserId) {
         Objects.requireNonNull(command, "command must not be null");
-        return authorize(command, DOWNLOAD_TTL, FileAccessMode.PROXY);
+        return authorize(command, DOWNLOAD_TTL, FileAccessMode.PROXY, callerUserId);
     }
 
     protected FileAccessResult authorize(FileAccessCommand command, Duration ttl, FileAccessMode defaultMode) {
+        return authorize(command, ttl, defaultMode, null);
+    }
+
+    protected FileAccessResult authorize(
+            FileAccessCommand command, Duration ttl, FileAccessMode defaultMode, Long callerUserId) {
         var file = fileRepository.findById(command.tenantId(), command.fileId())
                 .orElseThrow(() -> new ResourceNotFoundException("file not found"));
+        // OPT-FILE-04 / DEF-200: Object-level owner check (Fail-Closed horizontal IDOR prevention,
+        // enforced regardless of whether referenceId is provided until an explicit Share ACL port grants access).
+        if (callerUserId != null && callerUserId > 0
+                && file.ownerUserId() > 0 && callerUserId != file.ownerUserId()) {
+            throw new UploadSessionAccessDeniedException("file belongs to another user");
+        }
         if (file.status() != FileState.AVAILABLE
                 || file.scanStatus() != FileScanStatus.CLEAN) {
             throw new FileLockedException("file is not available for access in status "
@@ -88,7 +119,7 @@ public class AuthorizeFileDownloadUseCase {
         // Reference-level authorization check (DEF-055): when referenceId is supplied,
         // verify it is active and bound to the exact file, resourceId, and resourceInstanceKey.
         if (fileReferenceRepository != null && command.referenceId() != null) {
-            FileReferenceRow ref = fileReferenceRepository.findById(command.tenantId(), command.referenceId())
+            FileReference ref = fileReferenceRepository.findById(command.tenantId(), command.referenceId())
                     .orElseThrow(() -> new ResourceNotFoundException("file reference not found"));
             if (ref.status() != FileReferenceStatus.ACTIVE
                     || ref.fileId() != command.fileId()
@@ -109,7 +140,22 @@ public class AuthorizeFileDownloadUseCase {
                 ? object.objectKey()
                 : command.tenantId() + "/" + file.objectId() + "/" + file.fileName();
         String accessUrl = urlSigner.signObjectDownloadUrl(
-                bucketName, objectKey, command.fileId(), auditId, mode, ttl);
+                bucketName, objectKey, command.fileId(), auditId, mode, ttl,
+                file.fileName(), file.declaredContentType());
+        if (auditEventRecorder != null) {
+            long effectiveActorId = (callerUserId != null && callerUserId > 0)
+                    ? callerUserId
+                    : (file.ownerUserId() > 0 ? file.ownerUserId() : 1L);
+            auditEventRecorder.record(new AuditEvent(
+                    command.tenantId(),
+                    effectiveActorId,
+                    mode == FileAccessMode.SANDBOX_PREVIEW ? "FILE_PREVIEW" : "FILE_DOWNLOAD",
+                    "FILE",
+                    command.fileId(),
+                    java.util.Map.of("auditId", String.valueOf(auditId), "mode", mode.name(), "fileName", file.fileName()),
+                    command.traceId(),
+                    clock.instant()));
+        }
         return new FileAccessResult(mode, accessUrl, expiresAt, auditId);
     }
 

@@ -1,11 +1,11 @@
 package cc.ivera.iam.auth.infrastructure.persistence;
 
 import cc.ivera.iam.auth.application.model.SensitiveRefreshToken;
-import cc.ivera.iam.auth.infrastructure.config.SessionIssuanceProperties;
+import cc.ivera.iam.auth.infrastructure.properties.SessionIssuanceProperties;
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.StoredLoginDeliveryRow;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.StoredRefreshTokenRow;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.StoredSessionRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredLoginDeliveryRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredRefreshTokenRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredSessionRow;
 import cc.ivera.iam.auth.infrastructure.security.HmacSha256RefreshTokenHasher;
 import cc.ivera.iam.auth.infrastructure.security.RefreshTokenHashKey;
 import org.junit.jupiter.api.BeforeEach;

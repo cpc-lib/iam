@@ -1,6 +1,7 @@
 package cc.ivera.iam.sharing;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.sharing.application.service.CreateShareUseCase;
 import cc.ivera.iam.sharing.application.service.RevokeShareUseCase;
 import cc.ivera.iam.sharing.infrastructure.config.SharingConfiguration;
@@ -32,6 +33,7 @@ class SharingBeanAssemblyTest {
                 cfg.setEnvironment(new Environment("test", new JdbcTransactionFactory(), Mockito.mock(DataSource.class)));
                 return new DefaultSqlSessionFactory(cfg);
             })
+            .withBean(AuditEventRecorder.class, () -> Mockito.mock(AuditEventRecorder.class))
             .withPropertyValues("iam.sharing.enabled=true");
 
     @Test

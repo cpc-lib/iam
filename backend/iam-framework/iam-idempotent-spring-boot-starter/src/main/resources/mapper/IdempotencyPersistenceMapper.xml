@@ -3,7 +3,7 @@
 <mapper namespace="cc.ivera.iam.idempotency.mapper.IdempotencyPersistenceMapper">
 
     <select id="lockRecord"
-            resultType="cc.ivera.iam.idempotency.mapper.IdempotencyPersistenceMapper$RecordRow">
+            resultType="cc.ivera.iam.idempotency.row.RecordRow">
         SELECT request_hash, status, response_status, response_content_type,
             response_body, expires_at
         FROM iam_idempotency_record

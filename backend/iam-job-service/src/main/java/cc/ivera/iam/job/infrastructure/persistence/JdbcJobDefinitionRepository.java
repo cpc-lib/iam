@@ -3,7 +3,7 @@ package cc.ivera.iam.job.infrastructure.persistence;
 import cc.ivera.iam.job.application.port.out.JobDefinitionRepository;
 import cc.ivera.iam.job.domain.model.JobDefinition;
 import cc.ivera.iam.job.domain.model.JobStatus;
-import cc.ivera.iam.job.infrastructure.persistence.mapper.JobDefinitionRow;
+import cc.ivera.iam.job.infrastructure.persistence.row.JobDefinitionRow;
 import cc.ivera.iam.job.infrastructure.persistence.mapper.JobPersistenceMapper;
 
 import java.util.List;

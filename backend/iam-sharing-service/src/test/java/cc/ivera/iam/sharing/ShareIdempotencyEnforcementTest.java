@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         properties = {
                 "iam.sharing.enabled=false",
                 "iam.idempotency.enabled=true",
+                "iam.security.delegation.allow-untrusted-tenant-header=true",
                 "iam.idempotency.paths=/api/v1/shares",
                 "management.endpoints.access.default=none",
                 "spring.autoconfigure.exclude="

@@ -13,7 +13,7 @@ import {
 } from 'antd'
 import { useState } from 'react'
 import { resolveErrorMessage } from '@/api/client/errors'
-import { bootstrapTenant } from '@/api/identity/tenant'
+import { createTenant } from '@/api/identity/tenant'
 import type { IdentityType } from '@/api/client/auth'
 import type { TenantBootstrapResponse } from '@/types/identity'
 
@@ -27,7 +27,6 @@ const IDENTITY_TYPE_OPTIONS = [
 ]
 
 interface BootstrapFormValues {
-  bootstrapToken: string
   tenantCode: string
   tenantName: string
   identityType: IdentityType
@@ -59,19 +58,16 @@ export default function TenantBootstrapPage() {
     const values = form.getFieldsValue()
     setSubmitting(true)
     try {
-      const data = await bootstrapTenant(
-        {
-          tenantCode: values.tenantCode,
-          tenantName: values.tenantName,
-          initialAdmin: {
-            identityType: values.identityType,
-            identity: values.identity,
-            displayName: values.displayName,
-            initialPassword: values.initialPassword,
-          },
+      const data = await createTenant({
+        tenantCode: values.tenantCode,
+        tenantName: values.tenantName,
+        initialAdmin: {
+          identityType: values.identityType,
+          identity: values.identity,
+          displayName: values.displayName,
+          initialPassword: values.initialPassword,
         },
-        { bootstrapToken: values.bootstrapToken.trim() },
-      )
+      })
       setResult(data)
       message.success('租户引导请求已受理（202）')
       form.resetFields()
@@ -97,8 +93,10 @@ export default function TenantBootstrapPage() {
         message="引导说明"
         description={
           <ul className="list-disc pl-4 text-xs leading-5 text-slate-500">
+            <li>创建租户走平台管理员正常登录鉴权（DEF-180），无需在此输入基础设施引导令牌。</li>
             <li>系统为每次提交自动生成 Idempotency-Key，重复提交不会重复建租户。</li>
             <li>返回 202 表示已受理：租户异步初始化，可凭返回的租户ID轮询租户资源状态。</li>
+            <li>X-IAM-Bootstrap-Token 冷启动通道仅保留给无人值守 CLI/CI，不经浏览器表单流转。</li>
           </ul>
         }
         className="rounded-xl"
@@ -106,17 +104,6 @@ export default function TenantBootstrapPage() {
 
       <Card className="rounded-2xl">
         <Form form={form} layout="vertical" requiredMark={false} onFinish={handleFinish}>
-          <Form.Item
-            name="bootstrapToken"
-            label="引导令牌 (X-IAM-Bootstrap-Token)"
-            extra="与服务端 IAM_BOOTSTRAP_TOKEN 一致，至少 32 位，仅随请求头提交"
-            rules={[
-              { required: true, message: '请输入引导令牌' },
-              { min: 32, message: '引导令牌至少 32 位' },
-            ]}
-          >
-            <Input.Password placeholder="请输入管理员引导令牌（≥32位）" autoComplete="off" maxLength={256} />
-          </Form.Item>
           <Form.Item
             name="tenantCode"
             label="租户编码"

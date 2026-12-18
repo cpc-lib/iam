@@ -2,7 +2,7 @@ package cc.ivera.iam.auth.infrastructure.outbox;
 
 import cc.ivera.iam.common.mq.DomainEvent;
 import cc.ivera.iam.common.mq.DomainEventGateway;
-import cc.ivera.iam.outbox.OutboxEvent;
+import cc.ivera.iam.outbox.model.OutboxEvent;
 import cc.ivera.iam.outbox.OutboxEventHandler;
 import cc.ivera.iam.outbox.OutboxNonRetryableException;
 

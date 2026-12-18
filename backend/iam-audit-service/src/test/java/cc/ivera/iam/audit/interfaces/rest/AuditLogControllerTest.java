@@ -40,7 +40,10 @@ class AuditLogControllerTest {
     void setUp() {
         recordUseCase = Mockito.mock(RecordAuditLogUseCase.class);
         queryUseCase = Mockito.mock(QueryAuditLogUseCase.class);
-        mockMvc = MockMvcBuilders.standaloneSetup(new AuditLogController(recordUseCase, queryUseCase)).build();
+        mockMvc = MockMvcBuilders
+                .standaloneSetup(new AuditLogController(recordUseCase, queryUseCase))
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
+                .build();
     }
 
     @Test
@@ -79,7 +82,8 @@ class AuditLogControllerTest {
 
     @Test
     void queryRejectsMissingTenantWithoutDelegationWith400ErrorEnvelope() throws Exception {
-        mockMvc.perform(get("/admin/v1/audit/logs"))
+        mockMvc.perform(get("/admin/v1/audit/logs")
+                        .requestAttr(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, true))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("IAM_INVALID_REQUEST"));

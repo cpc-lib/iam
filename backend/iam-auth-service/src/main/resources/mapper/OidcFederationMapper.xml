@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ivera.iam.auth.infrastructure.persistence.mapper.OidcFederationMapper">
+
+    <insert id="insertClient">
+        INSERT INTO iam_oidc_client
+            (id, tenant_id, client_id, client_name, client_secret_hash, redirect_uris_json,
+             grant_types_json, scopes_json, pkce_required, status, created_by, created_at, updated_at)
+        VALUES
+            (#{id}, #{tenantId}, #{clientId}, #{clientName}, #{clientSecretHash}, #{redirectUrisJson},
+             #{grantTypesJson}, #{scopesJson}, #{pkceRequired}, #{status}, #{createdBy}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <select id="listClients"
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.row.OidcClientRow">
+        SELECT id,
+               tenant_id AS tenantId,
+               client_id AS clientId,
+               client_name AS clientName,
+               client_secret_hash AS clientSecretHash,
+               redirect_uris_json AS redirectUrisJson,
+               grant_types_json AS grantTypesJson,
+               scopes_json AS scopesJson,
+               pkce_required AS pkceRequired,
+               status,
+               created_by AS createdBy,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_oidc_client
+        WHERE tenant_id = #{tenantId}
+        ORDER BY id DESC
+    </select>
+
+    <select id="findClient"
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.row.OidcClientRow">
+        SELECT id,
+               tenant_id AS tenantId,
+               client_id AS clientId,
+               client_name AS clientName,
+               client_secret_hash AS clientSecretHash,
+               redirect_uris_json AS redirectUrisJson,
+               grant_types_json AS grantTypesJson,
+               scopes_json AS scopesJson,
+               pkce_required AS pkceRequired,
+               status,
+               created_by AS createdBy,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_oidc_client
+        WHERE tenant_id = #{tenantId}
+          AND client_id = #{clientId}
+        LIMIT 1
+    </select>
+
+    <update id="disableClient">
+        UPDATE iam_oidc_client
+        SET status = 'DISABLED',
+            updated_at = #{updatedAt}
+        WHERE tenant_id = #{tenantId}
+          AND client_id = #{clientId}
+          AND status = 'ACTIVE'
+    </update>
+
+    <insert id="insertAuthorizationCode">
+        INSERT INTO iam_oidc_auth_code
+            (id, tenant_id, code_hash, client_id, user_id, redirect_uri, scope,
+             code_challenge, code_challenge_method, expires_at, created_at)
+        VALUES
+            (#{id}, #{tenantId}, #{codeHash}, #{clientId}, #{userId}, #{redirectUri}, #{scope},
+             #{codeChallenge}, #{codeChallengeMethod}, #{expiresAt}, #{createdAt})
+    </insert>
+
+    <select id="findAuthorizationCode"
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.row.OidcAuthCodeRow">
+        SELECT id,
+               tenant_id AS tenantId,
+               code_hash AS codeHash,
+               client_id AS clientId,
+               user_id AS userId,
+               redirect_uri AS redirectUri,
+               scope,
+               code_challenge AS codeChallenge,
+               code_challenge_method AS codeChallengeMethod,
+               expires_at AS expiresAt,
+               consumed_at AS consumedAt,
+               created_at AS createdAt
+        FROM iam_oidc_auth_code
+        WHERE tenant_id = #{tenantId}
+          AND code_hash = #{codeHash}
+        LIMIT 1
+    </select>
+
+    <update id="consumeAuthorizationCode">
+        UPDATE iam_oidc_auth_code
+        SET consumed_at = #{consumedAt}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{codeId}
+          AND consumed_at IS NULL
+    </update>
+
+    <select id="listIdentityProviders"
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.row.IdentityProviderRow">
+        SELECT id,
+               tenant_id AS tenantId,
+               provider_code AS providerCode,
+               provider_type AS providerType,
+               display_name AS displayName,
+               issuer_url AS issuerUrl,
+               client_id AS clientId,
+               client_secret_ref AS clientSecretRef,
+               metadata_url AS metadataUrl,
+               enabled,
+               auto_provision_scim AS autoProvisionScim,
+               created_by AS createdBy,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_identity_provider
+        WHERE tenant_id = #{tenantId}
+        ORDER BY provider_code ASC
+    </select>
+
+    <select id="findIdentityProvider"
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.row.IdentityProviderRow">
+        SELECT id,
+               tenant_id AS tenantId,
+               provider_code AS providerCode,
+               provider_type AS providerType,
+               display_name AS displayName,
+               issuer_url AS issuerUrl,
+               client_id AS clientId,
+               client_secret_ref AS clientSecretRef,
+               metadata_url AS metadataUrl,
+               enabled,
+               auto_provision_scim AS autoProvisionScim,
+               created_by AS createdBy,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_identity_provider
+        WHERE tenant_id = #{tenantId}
+          AND provider_code = #{providerCode}
+        LIMIT 1
+    </select>
+
+    <insert id="insertIdentityProvider">
+        INSERT INTO iam_identity_provider
+            (id, tenant_id, provider_code, provider_type, display_name, issuer_url, client_id,
+             client_secret_ref, metadata_url, enabled, auto_provision_scim, created_by, created_at, updated_at)
+        VALUES
+            (#{id}, #{tenantId}, #{providerCode}, #{providerType}, #{displayName}, #{issuerUrl}, #{clientId},
+             #{clientSecretRef}, #{metadataUrl}, #{enabled}, #{autoProvisionScim}, #{createdBy}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="updateIdentityProvider">
+        UPDATE iam_identity_provider
+        SET provider_type = #{providerType},
+            display_name = #{displayName},
+            issuer_url = #{issuerUrl},
+            client_id = #{clientId},
+            client_secret_ref = #{clientSecretRef},
+            metadata_url = #{metadataUrl},
+            enabled = #{enabled},
+            auto_provision_scim = #{autoProvisionScim},
+            updated_at = #{updatedAt}
+        WHERE tenant_id = #{tenantId}
+          AND provider_code = #{providerCode}
+    </update>
+
+    <update id="disableIdentityProvider">
+        UPDATE iam_identity_provider
+        SET enabled = 0,
+            updated_at = #{updatedAt}
+        WHERE tenant_id = #{tenantId}
+          AND provider_code = #{providerCode}
+    </update>
+
+</mapper>

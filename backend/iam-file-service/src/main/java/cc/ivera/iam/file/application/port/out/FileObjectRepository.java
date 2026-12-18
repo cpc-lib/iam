@@ -9,11 +9,11 @@ public interface FileObjectRepository {
     FileObject save(FileObject fileObject);
 
     /**
-     * Persists a new object or reuses an existing ACTIVE deduplicated object with the same
-     * {@code (sha256, fileSize)}, incrementing its reference count (DEF-119).
+     * Looks up a global deduplication candidate. Callers MUST prove ownership of the actual
+     * uploaded content before incrementing its reference count (DEF-150).
      */
-    default FileObject saveOrReuse(FileObject fileObject) {
-        return save(fileObject);
+    default Optional<FileObject> findActiveBySha256AndSize(String sha256Hex, long fileSize) {
+        return Optional.empty();
     }
 
     Optional<FileObject> findById(long objectId);

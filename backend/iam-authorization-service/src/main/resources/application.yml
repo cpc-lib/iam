@@ -60,6 +60,28 @@ logging:
     level: "%5p [${spring.application.name:},trace=%X{traceId:-},tenant=%X{tenantId:-}]"
 
 iam:
+  # SPEC §10.9 分库分表：默认关闭；启用后 spring.datasource 不再参与运行时数据源构建。
+  sharding:
+    enabled: ${IAM_SHARDING_ENABLED:false}
+    sharding-column: tenant_id
+    validate-topology: true
+    shards:
+      - name: ds0
+        url: ${IAM_SHARDING_DS0_URL:jdbc:mysql://localhost:3306/iam_authorization_0?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+      - name: ds1
+        url: ${IAM_SHARDING_DS1_URL:jdbc:mysql://localhost:3306/iam_authorization_1?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+    migration:
+      locations: classpath:db/migration
+      history-table: flyway_schema_history
+  audit:
+    client:
+      source-service: iam-authorization-service
   authorization:
     enabled: ${IAM_AUTHORIZATION_ENABLED:true}
     node-id: ${IAM_AUTHORIZATION_NODE_ID:2}
@@ -92,12 +114,24 @@ iam:
     username: ${IAM_MQ_USERNAME:guest}
     password: ${IAM_MQ_PASSWORD:guest}
     exchange-name: ${IAM_MQ_EXCHANGE:${IAM_MQ_EXCHANGE_NAME:iam.domain.events}}
+  # DEF-171：sys_outbox_event 治理面统一纳入 Outbox 管理端点。relay 默认关闭——
+  # 当前授权服务尚无事件发布方；未来接入发布方时与 auth/identity/sharing 对齐开启。
+  outbox:
+    relay:
+      enabled: ${IAM_OUTBOX_RELAY_ENABLED:false}
+      batch-size: ${IAM_OUTBOX_BATCH_SIZE:50}
+      max-attempts: ${IAM_OUTBOX_MAX_ATTEMPTS:5}
+      poll-delay: ${IAM_OUTBOX_POLL_DELAY:1s}
+      lease-duration: ${IAM_OUTBOX_LEASE_DURATION:30s}
+      initial-backoff: ${IAM_OUTBOX_INITIAL_BACKOFF:1s}
+      maximum-backoff: ${IAM_OUTBOX_MAXIMUM_BACKOFF:5m}
   security:
     delegation:
       enabled: ${IAM_DELEGATION_ENABLED:false}
       issuer: iam-gateway
       audience: iam-authorization-service
       protected-paths:
+        - /internal/**
         - /admin/v1/**
         - /api/v1/abac-policies
         - /api/v1/abac-policies/**

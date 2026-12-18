@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ivera.iam.auth.infrastructure.persistence.mapper.MfaAndApiKeyMapper">
+
+    <select id="selectTotpByUser"
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.row.UserTotpFactorRow">
+        SELECT id, tenant_id, user_id, secret_base32, status, last_verified_step,
+               enrolled_at, verified_at, version, created_at, updated_at
+        FROM iam_user_totp_factor
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+        LIMIT 1
+    </select>
+
+    <insert id="upsertPendingTotp">
+        INSERT INTO iam_user_totp_factor (
+            id, tenant_id, user_id, secret_base32, status, last_verified_step,
+            enrolled_at, verified_at, version, created_at, updated_at)
+        VALUES (
+            #{id}, #{tenantId}, #{userId}, #{secretBase32}, 'PENDING', 0,
+            #{now}, NULL, 0, #{now}, #{now})
+        ON DUPLICATE KEY UPDATE
+            secret_base32 = #{secretBase32},
+            status = 'PENDING',
+            last_verified_step = 0,
+            enrolled_at = #{now},
+            verified_at = NULL,
+            version = version + 1,
+            updated_at = #{now}
+    </insert>
+
+    <update id="activateTotp">
+        UPDATE iam_user_totp_factor
+        SET status = 'ACTIVE',
+            last_verified_step = #{verifiedStep},
+            verified_at = #{now},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="updateTotpVerifiedStep">
+        UPDATE iam_user_totp_factor
+        SET last_verified_step = #{verifiedStep},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND status = 'ACTIVE'
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="disableTotp">
+        UPDATE iam_user_totp_factor
+        SET status = 'DISABLED',
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND status = 'ACTIVE'
+          AND version = #{expectedVersion}
+    </update>
+
+    <insert id="insertServiceApiKey">
+        INSERT INTO iam_service_api_key (
+            id, tenant_id, key_name, key_prefix, key_hash, scopes_json, status,
+            expires_at, last_used_at, created_by, revoked_by, revoked_at, version, created_at, updated_at)
+        VALUES (
+            #{id}, #{tenantId}, #{keyName}, #{keyPrefix}, #{keyHash}, #{scopesJson}, #{status},
+            #{expiresAt}, NULL, #{createdBy}, NULL, NULL, 0, #{now}, #{now})
+    </insert>
+
+    <select id="selectServiceApiKeysByTenant"
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.row.ServiceApiKeyRow">
+        SELECT id, tenant_id, key_name, key_prefix, key_hash, scopes_json, status,
+               expires_at, last_used_at, created_by, revoked_by, revoked_at, version, created_at, updated_at
+        FROM iam_service_api_key
+        WHERE tenant_id = #{tenantId}
+        ORDER BY created_at DESC, id DESC
+        LIMIT 200
+    </select>
+
+    <select id="selectServiceApiKeyById"
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.row.ServiceApiKeyRow">
+        SELECT id, tenant_id, key_name, key_prefix, key_hash, scopes_json, status,
+               expires_at, last_used_at, created_by, revoked_by, revoked_at, version, created_at, updated_at
+        FROM iam_service_api_key
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="selectServiceApiKeyByHash"
+            resultType="cc.ivera.iam.auth.infrastructure.persistence.row.ServiceApiKeyRow">
+        SELECT id, tenant_id, key_name, key_prefix, key_hash, scopes_json, status,
+               expires_at, last_used_at, created_by, revoked_by, revoked_at, version, created_at, updated_at
+        FROM iam_service_api_key
+        WHERE tenant_id = #{tenantId}
+          AND key_hash = #{keyHash}
+        LIMIT 1
+    </select>
+
+    <update id="revokeServiceApiKey">
+        UPDATE iam_service_api_key
+        SET status = 'REVOKED',
+            revoked_by = #{revokedBy},
+            revoked_at = #{revokedAt},
+            version = version + 1,
+            updated_at = #{revokedAt}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+          AND status = 'ACTIVE'
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="touchServiceApiKeyLastUsed">
+        UPDATE iam_service_api_key
+        SET last_used_at = #{now},
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+    </update>
+</mapper>

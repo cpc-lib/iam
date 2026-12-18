@@ -10,6 +10,7 @@ import {
   Empty,
   Form,
   Input,
+  Radio,
   Select,
   Space,
   Table,
@@ -20,13 +21,20 @@ import type { ColumnsType } from 'antd/es/table'
 import { ApiError, resolveErrorMessage } from '@/api/client/errors'
 import {
   discardDeadLetter,
+  discardPlatformDeadLetter,
   fetchDeadLetterDetail,
+  fetchPlatformDeadLetterDetail,
   queryDeadLetters,
+  queryPlatformDeadLetters,
   replayDeadLetter,
+  replayPlatformDeadLetter,
 } from '@/api/audit'
 import { usePageSchema } from '@/hooks/useServerMetadata'
 import { dayjs } from '@/utils/dayjs'
 import type { DeadLetterDetail, DeadLetterStatus, DeadLetterSummary } from '@/types/audit'
+
+/** DEF-180：死信作用域。平台作用域固定查询 tenant=0 的平台死信（DEF-163）。 */
+type DeadLetterScope = 'tenant' | 'platform'
 
 interface DeadLetterQueryValues {
   status?: DeadLetterStatus
@@ -60,6 +68,8 @@ export default function DeadLettersPage() {
   const { hasOperation } = usePageSchema('mq-dead-letters')
   const [form] = Form.useForm<DeadLetterQueryValues>()
 
+  const platformAllowed = hasOperation('mq-dead-letter:platform-read')
+  const [scope, setScope] = useState<DeadLetterScope>('tenant')
   const [rows, setRows] = useState<DeadLetterSummary[]>([])
   const [loading, setLoading] = useState(false)
   const [degraded, setDegraded] = useState(false)
@@ -71,11 +81,13 @@ export default function DeadLettersPage() {
     async (values: DeadLetterQueryValues): Promise<void> => {
       setLoading(true)
       try {
-        const data = await queryDeadLetters({
+        const params = {
           status: values.status,
           queueName: values.queueName?.trim() || undefined,
           limit: values.limit ?? 50,
-        })
+        }
+        const data =
+          scope === 'platform' ? await queryPlatformDeadLetters(params) : await queryDeadLetters(params)
         setRows(data)
         setDegraded(false)
       } catch (error) {
@@ -89,12 +101,12 @@ export default function DeadLettersPage() {
         setLoading(false)
       }
     },
-    [message],
+    [message, scope],
   )
 
   useEffect(() => {
     form.submit()
-  }, [form])
+  }, [form, scope])
 
   const refresh = useCallback(() => {
     form.submit()
@@ -103,7 +115,11 @@ export default function DeadLettersPage() {
   const openDetail = async (row: DeadLetterSummary): Promise<void> => {
     setDetailLoading(true)
     try {
-      setDetail(await fetchDeadLetterDetail(row.id))
+      setDetail(
+        scope === 'platform'
+          ? await fetchPlatformDeadLetterDetail(row.id)
+          : await fetchDeadLetterDetail(row.id),
+      )
     } catch (error) {
       message.error(resolveErrorMessage(error))
     } finally {
@@ -113,10 +129,11 @@ export default function DeadLettersPage() {
 
   const decide = (row: DeadLetterSummary, action: 'replay' | 'discard'): void => {
     const isReplay = action === 'replay'
+    const isPlatform = scope === 'platform'
     modal.confirm({
       title: isReplay ? '确认重投该死信消息？' : '确认丢弃该死信消息？',
       content: isReplay
-        ? `将按原始交换机和路由键重新投递到「${row.originalQueue ?? row.queueName}」，消费者需具备幂等处理能力。`
+        ? `将按原始交换机和路由键重新投递到「${row.originalQueue ?? row.queueName}」，消费者需具备幂等处理能力。${isPlatform ? '当前为平台作用域（tenant=0），请确认影响面。' : ''}`
         : '丢弃后该消息不再重投，处置留痕将保留在死信台账中。',
       okText: isReplay ? '重投' : '丢弃',
       okButtonProps: { danger: !isReplay },
@@ -125,10 +142,18 @@ export default function DeadLettersPage() {
         setActingId(row.id)
         try {
           if (isReplay) {
-            await replayDeadLetter(row.id)
+            if (isPlatform) {
+              await replayPlatformDeadLetter(row.id)
+            } else {
+              await replayDeadLetter(row.id)
+            }
             message.success('死信消息已重投')
           } else {
-            await discardDeadLetter(row.id)
+            if (isPlatform) {
+              await discardPlatformDeadLetter(row.id)
+            } else {
+              await discardDeadLetter(row.id)
+            }
             message.success('死信消息已丢弃')
           }
           refresh()
@@ -140,6 +165,11 @@ export default function DeadLettersPage() {
       },
     })
   }
+
+  const canReplay =
+    scope === 'platform' ? hasOperation('mq-dead-letter:platform-replay') : hasOperation('mq-dead-letter:replay')
+  const canDiscard =
+    scope === 'platform' ? hasOperation('mq-dead-letter:platform-discard') : hasOperation('mq-dead-letter:discard')
 
   const columns: ColumnsType<DeadLetterSummary> = [
     {
@@ -208,7 +238,7 @@ export default function DeadLettersPage() {
           <Button size="small" type="link" onClick={() => void openDetail(row)}>
             详情
           </Button>
-          {hasOperation('mq-dead-letter:replay') && (
+          {canReplay && (
             <Button
               size="small"
               type="link"
@@ -218,7 +248,7 @@ export default function DeadLettersPage() {
               重投
             </Button>
           )}
-          {hasOperation('mq-dead-letter:discard') && (
+          {canDiscard && (
             <Button
               size="small"
               type="link"
@@ -255,6 +285,26 @@ export default function DeadLettersPage() {
         message="人工介入原则"
         description="死信消息先落库为可审计台账，再由运维人员决定重投或丢弃；重投走原始交换机与路由键，消费者需保证幂等。租户与操作人一律取自网关委托上下文。"
       />
+
+      {platformAllowed && (
+        <Card className="rounded-2xl !py-2">
+          <Radio.Group
+            value={scope}
+            onChange={(event) => setScope(event.target.value as DeadLetterScope)}
+            optionType="button"
+            buttonStyle="solid"
+            options={[
+              { value: 'tenant', label: '本租户死信' },
+              { value: 'platform', label: '平台作用域（tenant=0）' },
+            ]}
+          />
+          <span className="ml-3 text-xs text-slate-400">
+            {scope === 'platform'
+              ? '平台作用域固定查询/处置 tenant=0 的平台死信，需 platform-read / platform-replay / platform-discard 权限。'
+              : '本租户作用域按网关委托上下文的租户隔离查询。'}
+          </span>
+        </Card>
+      )}
 
       {degraded && (
         <Alert

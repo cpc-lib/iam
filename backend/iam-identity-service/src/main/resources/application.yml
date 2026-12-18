@@ -27,13 +27,62 @@ mybatis-plus:
     arg-name-based-constructor-auto-mapping: true
 
 iam:
+  # SPEC §10.9 分库分表：默认关闭；启用后 spring.datasource 不再参与运行时数据源构建。
+  sharding:
+    enabled: ${IAM_SHARDING_ENABLED:false}
+    sharding-column: tenant_id
+    validate-topology: true
+    global-tables:
+      - iam_tenant
+      - iam_ui_page_schema
+      - iam_ui_field_schema
+      - iam_platform_menu
+      - iam_tenant_package
+      - iam_tenant_package_menu
+      - iam_tenant_policy
+      - iam_tenant_quota
+      - iam_tenant_offboarding_job
+      - iam_global_person
+      - iam_user_tenant_membership
+    shards:
+      - name: ds0
+        url: ${IAM_SHARDING_DS0_URL:jdbc:mysql://localhost:3306/iam_identity_0?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+      - name: ds1
+        url: ${IAM_SHARDING_DS1_URL:jdbc:mysql://localhost:3306/iam_identity_1?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+    migration:
+      locations: classpath:db/migration
+      history-table: flyway_schema_history
+  platform:
+    root-tenant-id: ${IAM_PLATFORM_ROOT_TENANT_ID:10001}
+  audit:
+    client:
+      source-service: iam-identity-service
   identity:
     enabled: ${IAM_IDENTITY_ENABLED:true}
     node-id: ${IAM_IDENTITY_NODE_ID:1}
     bootstrap-token: ${IAM_BOOTSTRAP_TOKEN:}
+    assignments:
+      validate-targets-remotely: ${IAM_IDENTITY_VALIDATE_ASSIGNMENT_TARGETS:false}
   workflow:
     base-url: ${IAM_WORKFLOW_URI:${IAM_WORKFLOW_BASE_URL:http://localhost:8089}}
     strict-required: ${IAM_APPROVAL_WORKFLOW_STRICT_REQUIRED:true}
+  # SPEC §5.4：审批命令经本地 Outbox 异步投递到 iam-workflow-service。
+  # enabled 默认 true —— 关闭 relay 等价于冻结审批提交（审批单会停在 SUBMITTING）。
+  outbox:
+    relay:
+      enabled: ${IAM_OUTBOX_RELAY_ENABLED:true}
+      batch-size: ${IAM_OUTBOX_BATCH_SIZE:50}
+      max-attempts: ${IAM_OUTBOX_MAX_ATTEMPTS:5}
+      poll-delay: ${IAM_OUTBOX_POLL_DELAY:1s}
+      lease-duration: ${IAM_OUTBOX_LEASE_DURATION:30s}
+      initial-backoff: ${IAM_OUTBOX_INITIAL_BACKOFF:1s}
+      maximum-backoff: ${IAM_OUTBOX_MAXIMUM_BACKOFF:5m}
   # SPEC47 D-4：租户内写命令强制 Idempotency-Key。
   # /admin/v1/tenants/bootstrap 刻意不纳入：它发生在租户上下文建立之前（无 X-Tenant-Id），
   # 且其并发已由 tenant_code 唯一约束 + 409 冲突保护。
@@ -41,24 +90,46 @@ iam:
     enabled: ${IAM_IDEMPOTENCY_ENABLED:false}
     paths:
       - /admin/v1/users
+      - /admin/v1/users/batch-import
       - /admin/v1/users/*/disable
+      - /admin/v1/users/*/invite
       - /admin/v1/users/*/roles/*
+      - /admin/v1/users/*/assignments
+      - /admin/v1/users/*/assignments/**
       - /admin/v1/roles
+      - /admin/v1/platform/menu-catalog
+      - /admin/v1/platform/tenant-packages
+      - /admin/v1/platform/tenant-packages/*
+      - /admin/v1/platform/tenant-packages/*/sync
+      - /admin/v1/platform/tenants/*/menus
+      - /admin/v1/platform/tenants/*/governance-config
+      - /admin/v1/platform/tenants/*/offboarding
+      - /admin/v1/platform/tenants/*/offboarding/**
       - /api/v1/approvals
       - /api/v1/approvals/**
+      - /api/v1/leave-requests
+      - /api/v1/leave-requests/**
   security:
     delegation:
       enabled: ${IAM_DELEGATION_ENABLED:false}
       issuer: iam-gateway
       audience: iam-identity-service
       protected-paths:
+        - /internal/**
         - /admin/v1/**
         - /api/v1/approvals
         - /api/v1/approvals/**
+        - /api/v1/leave-requests
+        - /api/v1/leave-requests/**
         - /api/v1/sod-policies
         - /api/v1/sod-policies/**
+        - /api/v1/notifications
+        - /api/v1/notifications/**
+        - /api/v1/memberships
+        - /api/v1/memberships/**
       excluded-paths:
         - /admin/v1/tenants/bootstrap
+        - /api/v1/invitations/activate
       maximum-ttl: 30s
       clock-skew: 5s
       jwks-cache-ttl: 5m

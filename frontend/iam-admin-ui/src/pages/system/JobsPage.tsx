@@ -214,6 +214,13 @@ export default function JobsPage() {
       },
     },
     {
+      title: '发起来源',
+      dataIndex: 'initiatorTenantId',
+      key: 'initiatorTenantId',
+      render: (tenantId: string) =>
+        tenantId === '0' ? <Tag>平台调度</Tag> : <Text>人工触发 · 租户 {tenantId}</Text>,
+    },
+    {
       title: '开始时间',
       dataIndex: 'startTime',
       key: 'startTime',

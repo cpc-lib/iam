@@ -63,6 +63,10 @@ public interface OrganizationRepository {
 
     List<DepartmentMember> findMembers(long tenantId, long organizationId);
 
+    default List<DepartmentMember> findMembers(long tenantId, long organizationId, boolean includeSecondary) {
+        return findMembers(tenantId, organizationId);
+    }
+
     int countChildren(long tenantId, long parentId);
 
     int countMembers(long tenantId, long organizationId);

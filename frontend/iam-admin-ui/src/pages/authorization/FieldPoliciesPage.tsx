@@ -1,6 +1,9 @@
 import {
+  DeleteOutlined,
+  EditOutlined,
   EyeInvisibleOutlined,
   PlusOutlined,
+  ReloadOutlined,
   TagsOutlined,
 } from '@ant-design/icons'
 import {
@@ -13,6 +16,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Popconfirm,
   Select,
   Space,
   Switch,
@@ -21,8 +25,14 @@ import {
   Typography,
 } from 'antd'
 import type { TableColumnsType } from 'antd'
-import { useState } from 'react'
-import { createFieldPolicy, replaceRolePermissionFieldPolicies } from '@/api/authorization/fieldPolicies'
+import { useCallback, useEffect, useState } from 'react'
+import {
+  createFieldPolicy,
+  deleteFieldPolicy,
+  listFieldPolicies,
+  replaceRolePermissionFieldPolicies,
+  updateFieldPolicy,
+} from '@/api/authorization/fieldPolicies'
 import { resolveErrorMessage } from '@/api/client/errors'
 import { usePageSchema } from '@/hooks/useServerMetadata'
 import { dayjs } from '@/utils/dayjs'
@@ -30,8 +40,11 @@ import { dayjs } from '@/utils/dayjs'
 interface FieldPolicyRow {
   id: string
   resourceId: string
+  resourceCode?: string
   operationId: string
+  operationCode?: string
   fieldId: string
+  fieldCode?: string
   readable: boolean
   writable: boolean
   hidden: boolean
@@ -78,10 +91,13 @@ export default function FieldPoliciesPage() {
   const { message } = App.useApp()
   const { hasOperation } = usePageSchema('authz-field-policies')
   const canCreateFieldPolicy = hasOperation('field-policy:create')
+  const canUpdateFieldPolicy = hasOperation('field-policy:update')
+  const canDeleteFieldPolicy = hasOperation('field-policy:delete')
   const canBindFieldPolicy = hasOperation('role-permission:replace')
   const [policyRows, setPolicyRows] = useState<FieldPolicyRow[]>([])
   const [bindingRows, setBindingRows] = useState<BindingRow[]>([])
   const [createOpen, setCreateOpen] = useState(false)
+  const [editingPolicy, setEditingPolicy] = useState<FieldPolicyRow | null>(null)
   const [bindOpen, setBindOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [createForm] = Form.useForm<CreateFieldPolicyFormValues>()
@@ -95,6 +111,37 @@ export default function FieldPoliciesPage() {
 
   const now = () => dayjs().format('YYYY-MM-DD HH:mm:ss')
 
+  const loadPolicies = useCallback(async () => {
+    try {
+      const items = await listFieldPolicies()
+      setPolicyRows(
+        items.map((item) => ({
+          id: item.id,
+          resourceId: item.resourceId,
+          resourceCode: item.resourceCode,
+          operationId: item.operationId,
+          operationCode: item.operationCode,
+          fieldId: item.fieldId,
+          fieldCode: item.fieldCode ?? undefined,
+          readable: item.readable,
+          writable: item.writable,
+          hidden: item.hidden,
+          maskStrategyId: item.maskStrategyId ?? null,
+          priority: item.priority,
+          version: item.version,
+          status: 'ACTIVE',
+          createdAt: '-',
+        })),
+      )
+    } catch (error) {
+      message.error(resolveErrorMessage(error))
+    }
+  }, [message])
+
+  useEffect(() => {
+    void loadPolicies()
+  }, [loadPolicies])
+
   const handleCreate = async (values: CreateFieldPolicyFormValues) => {
     if (values.hidden && (values.readable || values.writable)) {
       message.error('不变式约束：hidden=true 时必须同时关闭 readable 与 writable')
@@ -102,20 +149,17 @@ export default function FieldPoliciesPage() {
     }
     setSubmitting(true)
     try {
-      const res = await createFieldPolicy({
-        resourceId: values.resourceId,
-        operationId: values.operationId,
-        fieldId: values.fieldId,
-        readable: values.readable,
-        writable: values.writable,
-        hidden: values.hidden,
-        maskStrategyId: values.maskStrategyId || null,
-        priority: values.priority,
-      })
-      message.success(`字段策略创建成功（v${res.version}）`)
-      setPolicyRows((prev) => [
-        {
-          id: res.id,
+      if (editingPolicy) {
+        await updateFieldPolicy(editingPolicy.id, {
+          readable: values.readable,
+          writable: values.writable,
+          hidden: values.hidden,
+          maskStrategyId: values.maskStrategyId || null,
+          priority: values.priority,
+        })
+        message.success('字段策略已更新')
+      } else {
+        const res = await createFieldPolicy({
           resourceId: values.resourceId,
           operationId: values.operationId,
           fieldId: values.fieldId,
@@ -124,18 +168,42 @@ export default function FieldPoliciesPage() {
           hidden: values.hidden,
           maskStrategyId: values.maskStrategyId || null,
           priority: values.priority,
-          version: res.version,
-          status: res.status,
-          createdAt: now(),
-        },
-        ...prev,
-      ])
+        })
+        message.success(`字段策略创建成功（v${res.version}）`)
+      }
       setCreateOpen(false)
+      setEditingPolicy(null)
       createForm.resetFields()
+      await loadPolicies()
     } catch (error) {
       message.error(resolveErrorMessage(error))
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  const openEditPolicy = (record: FieldPolicyRow) => {
+    setEditingPolicy(record)
+    createForm.setFieldsValue({
+      resourceId: record.resourceId,
+      operationId: record.operationId,
+      fieldId: record.fieldId,
+      readable: record.readable,
+      writable: record.writable,
+      hidden: record.hidden,
+      maskStrategyId: record.maskStrategyId ?? undefined,
+      priority: record.priority,
+    })
+    setCreateOpen(true)
+  }
+
+  const handleDeletePolicy = async (record: FieldPolicyRow) => {
+    try {
+      await deleteFieldPolicy(record.id)
+      message.success('字段策略已删除')
+      await loadPolicies()
+    } catch (error) {
+      message.error(resolveErrorMessage(error))
     }
   }
 
@@ -179,7 +247,8 @@ export default function FieldPoliciesPage() {
       dataIndex: 'resourceId',
       render: (_: string, record) => (
         <span className="text-sm text-slate-600">
-          {record.resourceId} / {record.operationId} / {record.fieldId}
+          {record.resourceCode ?? record.resourceId} / {record.operationCode ?? record.operationId} /{' '}
+          {record.fieldCode ?? record.fieldId}
         </span>
       ),
     },
@@ -207,6 +276,40 @@ export default function FieldPoliciesPage() {
     { title: '版本', dataIndex: 'version', render: (v: number) => `v${v}` },
     { title: '状态', dataIndex: 'status', render: (v: string) => <Tag color="green">{v}</Tag> },
     { title: '创建时间', dataIndex: 'createdAt' },
+    ...(canUpdateFieldPolicy || canDeleteFieldPolicy
+      ? [
+          {
+            title: '操作',
+            key: 'actions',
+            render: (_: unknown, record: FieldPolicyRow) => (
+              <Space size="small">
+                {canUpdateFieldPolicy && (
+                  <Button
+                    type="link"
+                    size="small"
+                    icon={<EditOutlined />}
+                    onClick={() => openEditPolicy(record)}
+                  >
+                    编辑
+                  </Button>
+                )}
+                {canDeleteFieldPolicy && (
+                  <Popconfirm
+                    title="确定删除该字段策略？"
+                    onConfirm={() => void handleDeletePolicy(record)}
+                    okText="删除"
+                    cancelText="取消"
+                  >
+                    <Button type="link" size="small" danger icon={<DeleteOutlined />}>
+                      删除
+                    </Button>
+                  </Popconfirm>
+                )}
+              </Space>
+            ),
+          },
+        ]
+      : []),
   ]
 
   const bindingColumns: TableColumnsType<BindingRow> = [
@@ -254,7 +357,15 @@ export default function FieldPoliciesPage() {
         </Space>
       </div>
 
-      <Card title="本次会话创建的字段策略" className="rounded-2xl">
+      <Card
+        title="字段策略列表"
+        className="rounded-2xl"
+        extra={
+          <Button size="small" icon={<ReloadOutlined />} onClick={() => void loadPolicies()}>
+            刷新
+          </Button>
+        }
+      >
         <Table
           columns={policyColumns}
           dataSource={policyRows}
@@ -307,10 +418,11 @@ export default function FieldPoliciesPage() {
       </Card>
 
       <Drawer
-        title="创建字段策略"
+        title={editingPolicy ? '编辑字段策略' : '创建字段策略'}
         open={createOpen}
         onClose={() => {
           setCreateOpen(false)
+          setEditingPolicy(null)
           createForm.resetFields()
         }}
         destroyOnClose
@@ -320,13 +432,14 @@ export default function FieldPoliciesPage() {
             <Button
               onClick={() => {
                 setCreateOpen(false)
+                setEditingPolicy(null)
                 createForm.resetFields()
               }}
             >
               取消
             </Button>
             <Button type="primary" loading={submitting} onClick={() => createForm.submit()}>
-              创建
+              {editingPolicy ? '保存' : '创建'}
             </Button>
           </Space>
         }
@@ -344,21 +457,21 @@ export default function FieldPoliciesPage() {
               label="资源 ID"
               rules={[{ required: true, message: '请输入资源 ID' }, ID_RULE]}
             >
-              <Input placeholder="资源 ID" />
+              <Input placeholder="资源 ID" disabled={!!editingPolicy} />
             </Form.Item>
             <Form.Item
               name="operationId"
               label="操作 ID"
               rules={[{ required: true, message: '请输入操作 ID' }, ID_RULE]}
             >
-              <Input placeholder="操作 ID" />
+              <Input placeholder="操作 ID" disabled={!!editingPolicy} />
             </Form.Item>
             <Form.Item
               name="fieldId"
               label="字段 ID"
               rules={[{ required: true, message: '请输入字段 ID' }, ID_RULE]}
             >
-              <Input placeholder="字段 ID" />
+              <Input placeholder="字段 ID" disabled={!!editingPolicy} />
             </Form.Item>
           </div>
           <div className="grid grid-cols-3 gap-3 rounded-xl border border-slate-100 bg-slate-50/60 p-4">
@@ -473,9 +586,12 @@ export default function FieldPoliciesPage() {
           >
             <Select
               mode="tags"
-              open={false}
               tokenSeparators={[',']}
-              placeholder="输入字段策略 ID 后回车，可多个"
+              placeholder="从已创建的策略中选择，或输入 ID 后回车，可多个"
+              options={policyRows.map((row) => ({
+                value: row.id,
+                label: `${row.id} · ${row.resourceCode ?? row.resourceId}/${row.operationCode ?? row.operationId}/${row.fieldCode ?? row.fieldId}`,
+              }))}
             />
           </Form.Item>
         </Form>

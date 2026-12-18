@@ -8,7 +8,18 @@ public record LoginResponse(
         @NumericLong long expiresIn,
         long sessionId,
         long userId,
-        long tenantId) {
+        long tenantId,
+        boolean passwordResetRequired) {
+
+    public LoginResponse(
+            String accessToken,
+            String tokenType,
+            long expiresIn,
+            long sessionId,
+            long userId,
+            long tenantId) {
+        this(accessToken, tokenType, expiresIn, sessionId, userId, tenantId, false);
+    }
 
     public LoginResponse {
         if (accessToken == null || accessToken.isBlank()) {
@@ -21,6 +32,17 @@ public record LoginResponse(
 
     public static LoginResponse fromSession(
             String accessToken, long expiresIn, long sessionId, long userId, long tenantId) {
-        return new LoginResponse(accessToken, "Bearer", expiresIn, sessionId, userId, tenantId);
+        return fromSession(accessToken, expiresIn, sessionId, userId, tenantId, false);
+    }
+
+    public static LoginResponse fromSession(
+            String accessToken,
+            long expiresIn,
+            long sessionId,
+            long userId,
+            long tenantId,
+            boolean passwordResetRequired) {
+        return new LoginResponse(
+                accessToken, "Bearer", expiresIn, sessionId, userId, tenantId, passwordResetRequired);
     }
 }

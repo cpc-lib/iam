@@ -18,10 +18,13 @@ import cc.ivera.iam.organization.application.service.GetOrganizationTreeUseCase;
 import cc.ivera.iam.organization.application.service.GetPositionDetailUseCase;
 import cc.ivera.iam.organization.application.service.ListOrganizationMembersUseCase;
 import cc.ivera.iam.organization.application.service.ListPositionsUseCase;
+import cc.ivera.iam.organization.application.service.ListTeamRolesUseCase;
+import cc.ivera.iam.organization.application.service.ListTeamsUseCase;
 import cc.ivera.iam.organization.application.service.MoveTeamUseCase;
 import cc.ivera.iam.organization.application.service.RemoveTeamMemberUseCase;
 import cc.ivera.iam.organization.application.service.UpdateOrganizationUseCase;
 import cc.ivera.iam.organization.application.service.UpdatePositionUseCase;
+import cc.ivera.iam.organization.application.service.ValidateAssignmentTargetsUseCase;
 import cc.ivera.iam.organization.interfaces.rest.DepartmentController;
 import cc.ivera.iam.organization.interfaces.rest.InternalOrganizationController;
 import cc.ivera.iam.organization.interfaces.rest.OrganizationController;
@@ -104,20 +107,26 @@ public class OrganizationControllerConfiguration {
             AddTeamMemberUseCase addTeamMemberUseCase,
             RemoveTeamMemberUseCase removeTeamMemberUseCase,
             CreateTeamRoleUseCase createTeamRoleUseCase,
-            AssignTeamRoleUseCase assignTeamRoleUseCase) {
+            AssignTeamRoleUseCase assignTeamRoleUseCase,
+            ListTeamsUseCase listTeamsUseCase,
+            ListTeamRolesUseCase listTeamRolesUseCase) {
         return new TeamController(
                 createTeamUseCase,
                 moveTeamUseCase,
                 addTeamMemberUseCase,
                 removeTeamMemberUseCase,
                 createTeamRoleUseCase,
-                assignTeamRoleUseCase);
+                assignTeamRoleUseCase,
+                listTeamsUseCase,
+                listTeamRolesUseCase);
     }
 
     @Bean
     public InternalOrganizationController internalOrganizationController(
             GetOrganizationLeaderChainUseCase getOrganizationLeaderChainUseCase,
-            AssignTeamRoleUseCase assignTeamRoleUseCase) {
-        return new InternalOrganizationController(getOrganizationLeaderChainUseCase, assignTeamRoleUseCase);
+            AssignTeamRoleUseCase assignTeamRoleUseCase,
+            ValidateAssignmentTargetsUseCase validateAssignmentTargetsUseCase) {
+        return new InternalOrganizationController(
+                getOrganizationLeaderChainUseCase, assignTeamRoleUseCase, validateAssignmentTargetsUseCase);
     }
 }

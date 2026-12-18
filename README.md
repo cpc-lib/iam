@@ -45,8 +45,9 @@ flowchart TB
         subgraph Group3["协作与治理"]
             SHARE["iam-sharing-service (:8085)<br/>实例/继承/集合共享 · 单调纪元围栏 · Seata"]
             FILE["iam-file-service (:8086)<br/>秒传 · 分片直传 · 水印 · DLP · 冷归档"]
-            AUDIT["iam-audit-service (:8087)<br/>全链路审计 · MySQL 在线检索 · MinIO 冷归档"]
+            AUDIT["iam-audit-service (:8087)<br/>全链路审计 · MySQL 在线检索 · RustFS 冷归档"]
             JOB["iam-job-service (:8088)<br/>分布式调度 · 孤儿会话清理 · 配额巡检"]
+            WORKFLOW["iam-workflow-service (:8089)<br/>BPMN 审批流 · 会签/加签 · 回调 Outbox"]
         end
     end
 
@@ -55,15 +56,15 @@ flowchart TB
         Redis[("Redis 7<br/>会话单调投影 · Lua 幂等")]
         RabbitMQ[("RabbitMQ 3.13<br/>事务 Outbox · 领域事件")]
         Nacos[("Nacos 2.3<br/>配置管理 · 服务注册")]
-        MinIO[("MinIO / S3<br/>对象存储 · 分片直传")]
+        RustFS[("RustFS / S3<br/>对象存储 · 分片直传")]
         Seata[("Seata 1.7<br/>跨库分布式事务 (AT)")]
     end
 
     UI -->|HTTPS / REST| GW
-    GW --> AUTH & ID & ORG & AUTHZ & SHARE & FILE & AUDIT & JOB
-    AUTH & ID & ORG & AUTHZ & SHARE & FILE & AUDIT & JOB --> MySQL & Redis & RabbitMQ & Nacos
+    GW --> AUTH & ID & ORG & AUTHZ & SHARE & FILE & AUDIT & JOB & WORKFLOW
+    AUTH & ID & ORG & AUTHZ & SHARE & FILE & AUDIT & JOB & WORKFLOW --> MySQL & Redis & RabbitMQ & Nacos
     SHARE & AUTHZ --> Seata
-    FILE & AUDIT --> MinIO
+    FILE & AUDIT --> RustFS
 ```
 
 ---
@@ -127,7 +128,7 @@ iam/
 └── ISSUE.md                                   # 架构裁决台账（D-1 ~ D-25）与开放决策
 ```
 
-模块与服务数量均经仓库文件核实 `[Data-backed]`：framework 18 个模块、8 个业务微服务 + 1 个网关、前端 23 个页面。
+模块与服务数量均经仓库文件核实 `[Data-backed]`：framework 18 个模块、9 个业务微服务 + 1 个网关（含 `iam-workflow-service`）、前端 26 个页面。
 
 ---
 
@@ -143,7 +144,7 @@ iam/
 | 认证与会话 | Argon2id、ES256 `at+jwt`、Refresh 轮转、Passkey | 家族式全量会话吊销，SignCount 克隆检测 |
 | 多维授权 | RBAC + TeamRole 合并、数据范围谓词、字段掩码、ABAC DSL、Explain | `ConditionDslEvaluator` 限制深度 ≤ 8、Token ≤ 64；Fail-Closed |
 | 资源共享 | 实例/继承/集合共享、单调 Epoch 围栏、Seata 跨库协同 | `projection_epoch` 防降级读脏，重分享防越权 |
-| 文件传输与 DLP | Web Worker 秒传、分片直传、断点续传、水印、炸弹检测、冷归档 | S3 API 封装（MinIO），异步流式审计 |
+| 文件传输与 DLP | Web Worker 秒传、分片直传、断点续传、水印、炸弹检测、冷归档 | S3 API 封装（RustFS），异步流式审计 |
 | 审计与调度 | 全链路审计、在线检索、冷归档导出；孤儿会话回收、配额巡检 | 分布式锁保障调度幂等，按租户隔离配额 |
 
 ---
@@ -162,7 +163,7 @@ iam/
 
 ### 5.2 启动基础设施
 
-基础设施由 `deploy/docker-compose.yml` 编排，包含 MySQL 8.4、Redis 7、RabbitMQ 3.13、MinIO、Nacos 2.3、Seata 1.7 `[Data-backed]`。
+基础设施由 `deploy/docker-compose.yml` 编排，包含 MySQL 8.4、Redis 7、RabbitMQ 3.13、RustFS（S3 兼容对象存储，DEF-015 起替代 MinIO）、Nacos 2.3、Seata 1.7 `[Data-backed]`。
 
 在项目根目录执行：
 
@@ -186,7 +187,7 @@ iam/
 | MySQL 8.4 | `localhost:3306` | root / root |
 | Redis 7 | `localhost:6379` | — |
 | RabbitMQ | `localhost:5672`，管理台 `:15672` | guest / guest |
-| MinIO | API `localhost:9000`，控制台 `:9001` | minioadmin / minioadmin |
+| RustFS | API `localhost:9000`，控制台 `:9001` | 经 `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` 环境变量注入（无默认凭据） |
 | Nacos | `localhost:8848/nacos` | nacos / nacos |
 | Seata | RPC `localhost:8091`，控制台 `:7091` | — |
 
@@ -203,7 +204,7 @@ mvn -f backend/pom.xml test
 mvn -f backend/pom.xml package -DskipTests
 ```
 
-一键启动 8 个微服务与网关（后台进程）：
+一键启动 9 个微服务与网关（后台进程）：
 
 ```powershell
 .\deploy\scripts\start-all-services.ps1

@@ -2,6 +2,7 @@ package cc.ivera.iam.audit.interfaces.rest;
 
 import cc.ivera.iam.audit.domain.model.AuditArchiveNotConfiguredException;
 import cc.ivera.iam.audit.domain.model.AuditArchiveWindowExceededException;
+import cc.ivera.iam.audit.domain.model.AuditRetentionPolicyNotFoundException;
 import cc.ivera.iam.audit.domain.model.DeadLetterNotFoundException;
 import cc.ivera.iam.audit.domain.model.DeadLetterNotReplayableException;
 import cc.ivera.iam.audit.domain.model.DeadLetterReplayUnavailableException;
@@ -49,6 +50,12 @@ public class AuditExceptionHandler {
     @ExceptionHandler(DeadLetterNotFoundException.class)
     public ResponseEntity<ApiResponse<Void>> handleDeadLetterNotFound(DeadLetterNotFoundException exception) {
         return ApiErrorResponses.error(HttpStatus.NOT_FOUND, "IAM_DEAD_LETTER_NOT_FOUND");
+    }
+
+    @ExceptionHandler(AuditRetentionPolicyNotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleRetentionPolicyNotFound(
+            AuditRetentionPolicyNotFoundException exception) {
+        return ApiErrorResponses.error(HttpStatus.NOT_FOUND, "IAM_AUDIT_RETENTION_NOT_FOUND");
     }
 
     @ExceptionHandler(DeadLetterStateException.class)

@@ -2,7 +2,7 @@ package cc.ivera.iam.auth.infrastructure.outbox;
 
 import cc.ivera.iam.auth.application.port.out.ProjectionWriteResult;
 import cc.ivera.iam.common.security.session.SessionSecurityProjection;
-import cc.ivera.iam.outbox.OutboxEvent;
+import cc.ivera.iam.outbox.model.OutboxEvent;
 import cc.ivera.iam.outbox.OutboxNonRetryableException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;

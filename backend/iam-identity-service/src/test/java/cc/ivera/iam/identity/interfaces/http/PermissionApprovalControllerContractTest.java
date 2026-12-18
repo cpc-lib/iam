@@ -33,7 +33,9 @@ class PermissionApprovalControllerContractTest {
     @Test
     void rejectsCrossTenantSpoofingWith403WhenTrustedDelegationContextIsActive() throws Exception {
         PermissionApprovalUseCase useCase = Mockito.mock(PermissionApprovalUseCase.class);
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new PermissionApprovalController(useCase)).build();
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new PermissionApprovalController(useCase))
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
+                .build();
 
         TrustedRequestContext trusted = new TrustedRequestContext(
                 1001L, 2002L, 3003L, "tok-1", "req-1", Instant.now().plusSeconds(30));
@@ -71,7 +73,9 @@ class PermissionApprovalControllerContractTest {
                         null, null, null, 1L, Instant.now()));
         when(useCase.listRequests(1001L, null)).thenReturn(List.of());
 
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new PermissionApprovalController(useCase)).build();
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new PermissionApprovalController(useCase))
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
+                .build();
         TrustedRequestContext trusted = new TrustedRequestContext(
                 1001L, 2002L, 3003L, "tok-1", "req-1", Instant.now().plusSeconds(30));
 

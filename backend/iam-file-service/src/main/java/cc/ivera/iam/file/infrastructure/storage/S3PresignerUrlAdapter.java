@@ -125,12 +125,34 @@ public final class S3PresignerUrlAdapter implements ObjectUrlSignerPort, AutoClo
             long auditId,
             FileAccessMode mode,
             Duration ttl) {
+        return signObjectDownloadUrl(bucketName, objectKey, fileId, auditId, mode, ttl, null, null);
+    }
+
+    @Override
+    public String signObjectDownloadUrl(
+            String bucketName,
+            String objectKey,
+            long fileId,
+            long auditId,
+            FileAccessMode mode,
+            Duration ttl,
+            String originalFileName,
+            String contentType) {
         requireTarget(bucketName, objectKey, ttl);
         GetObjectRequest.Builder getBuilder = GetObjectRequest.builder()
                 .bucket(bucketName)
                 .key(objectKey);
-        if (mode != FileAccessMode.SANDBOX_PREVIEW) {
-            getBuilder.responseContentDisposition("attachment");
+        if (mode == FileAccessMode.SANDBOX_PREVIEW) {
+            String safePreviewMime = resolveSafePreviewMime(contentType);
+            if (safePreviewMime != null) {
+                getBuilder.responseContentDisposition(buildContentDisposition("inline", originalFileName));
+                getBuilder.responseContentType(safePreviewMime);
+            } else {
+                // Fail-Closed: force attachment for non-allowlisted MIME (blocks HTML/SVG XSS).
+                getBuilder.responseContentDisposition(buildContentDisposition("attachment", originalFileName));
+            }
+        } else {
+            getBuilder.responseContentDisposition(buildContentDisposition("attachment", originalFileName));
         }
         GetObjectRequest getObjectRequest = getBuilder.build();
         GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
@@ -138,6 +160,45 @@ public final class S3PresignerUrlAdapter implements ObjectUrlSignerPort, AutoClo
                 .getObjectRequest(getObjectRequest)
                 .build();
         return presigner.presignGetObject(presignRequest).url().toString();
+    }
+
+    /** OPT-FILE-03: RFC 5987 Content-Disposition preserving UTF-8 / CJK filenames safely. */
+    public static String buildContentDisposition(String dispositionType, String originalFileName) {
+        if (originalFileName == null || originalFileName.isBlank()) {
+            return dispositionType;
+        }
+        String sanitized = originalFileName.replace("\r", "").replace("\n", "").replace("\"", "").trim();
+        if (sanitized.isEmpty()) {
+            return dispositionType;
+        }
+        String asciiFallback = sanitized.replaceAll("[^\\x20-\\x7E]", "_");
+        if (asciiFallback.isBlank()) {
+            asciiFallback = "download";
+        }
+        String encoded = java.net.URLEncoder.encode(sanitized, java.nio.charset.StandardCharsets.UTF_8)
+                .replace("+", "%20");
+        return dispositionType + "; filename=\"" + asciiFallback + "\"; filename*=UTF-8''" + encoded;
+    }
+
+    /** OPT-FILE-03: Strict safe MIME allowlist for inline sandbox preview (blocks HTML/JS/SVG XSS). */
+    public static String resolveSafePreviewMime(String contentType) {
+        if (contentType == null || contentType.isBlank()) {
+            return null;
+        }
+        String lower = contentType.trim().toLowerCase(java.util.Locale.ROOT);
+        int semi = lower.indexOf(';');
+        if (semi > 0) {
+            lower = lower.substring(0, semi).trim();
+        }
+        if (lower.equals("application/pdf")
+                || lower.equals("text/plain")
+                || lower.equals("image/png")
+                || lower.equals("image/jpeg")
+                || lower.equals("image/gif")
+                || lower.equals("image/webp")) {
+            return lower;
+        }
+        return null;
     }
 
     private void requireTarget(String bucketName, String objectKey, Duration ttl) {

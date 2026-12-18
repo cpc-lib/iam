@@ -1,1 +1,2 @@
 cc.ivera.iam.common.web.json.IamWebJacksonAutoConfiguration
+cc.ivera.iam.common.web.json.JsonOnlyContentNegotiationAutoConfiguration

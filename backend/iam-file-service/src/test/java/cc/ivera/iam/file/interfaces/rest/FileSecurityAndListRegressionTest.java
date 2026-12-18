@@ -5,7 +5,7 @@ import cc.ivera.iam.file.application.command.CreateUploadSessionCommand;
 import cc.ivera.iam.file.application.command.FileAccessCommand;
 import cc.ivera.iam.file.application.exception.FileLockedException;
 import cc.ivera.iam.file.application.model.FileAggregate;
-import cc.ivera.iam.file.application.model.FileReferenceRow;
+import cc.ivera.iam.file.application.model.FileReference;
 import cc.ivera.iam.file.application.model.UploadSession;
 import cc.ivera.iam.file.application.port.out.FileObjectRepository;
 import cc.ivera.iam.file.application.port.out.FileReferenceRepository;
@@ -35,6 +35,7 @@ import cc.ivera.iam.security.delegation.TrustedDelegationFilter;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -105,7 +106,7 @@ class FileSecurityAndListRegressionTest {
         when(fileRepo.findById(1001L, 5001L)).thenReturn(Optional.of(new FileAggregate(
                 5001L, 1001L, 6001L, "doc.pdf", "application/pdf", 1024L, SHA256,
                 2001L, FileState.AVAILABLE, FileScanStatus.CLEAN, false, 0L, 1L)));
-        when(refRepo.findById(1001L, 7001L)).thenReturn(Optional.of(new FileReferenceRow(
+        when(refRepo.findById(1001L, 7001L)).thenReturn(Optional.of(new FileReference(
                 7001L, 1001L, 5001L, 10L, "invoice-A", FileReferenceType.ATTACHMENT,
                 0L, 0, FileReferenceStatus.ACTIVE, 1, 0L)));
 
@@ -139,6 +140,7 @@ class FileSecurityAndListRegressionTest {
                 new ListLogicalFilesUseCase(fileRepo));
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new FileExceptionHandler())
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
                 .build();
 
         TrustedRequestContext ctx = new TrustedRequestContext(
@@ -149,7 +151,8 @@ class FileSecurityAndListRegressionTest {
                 .andExpect(jsonPath("$.data[0].fileId").value("5001"))
                 .andExpect(jsonPath("$.data[0].fileName").value("doc.pdf"));
 
-        mockMvc.perform(get("/api/v1/files"))
+        mockMvc.perform(get("/api/v1/files")
+                        .requestAttr(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, true))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("IAM_INVALID_REQUEST"));
     }
@@ -175,6 +178,7 @@ class FileSecurityAndListRegressionTest {
                 new AbortFileUploadSessionUseCase(sessionRepo));
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new FileExceptionHandler())
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
                 .build();
 
         TrustedRequestContext owner = new TrustedRequestContext(

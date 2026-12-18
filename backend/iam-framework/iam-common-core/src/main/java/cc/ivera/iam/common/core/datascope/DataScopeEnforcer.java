@@ -21,17 +21,30 @@ public final class DataScopeEnforcer {
 
     public static final String OWNER_USER_ID = "ownerUserId";
     public static final String OWNER_TEAM_ID = "ownerTeamId";
+    public static final String OWNER_DEPT_ID = "ownerDeptId";
     public static final String INSTANCE_KEY = "instanceKey";
 
     private DataScopeEnforcer() {
     }
 
-    public record Principal(long userId, Set<Long> teamIds, Set<String> sharedInstanceKeys) {
+    public record Principal(
+            long userId,
+            Set<Long> teamIds,
+            Set<String> sharedInstanceKeys,
+            Set<Long> departmentIds,
+            Long primaryDepartmentId,
+            Set<Long> departmentTreeIds) {
+
+        public Principal(long userId, Set<Long> teamIds, Set<String> sharedInstanceKeys) {
+            this(userId, teamIds, sharedInstanceKeys, Set.of(), null, Set.of());
+        }
 
         public Principal {
             teamIds = teamIds == null ? Set.of() : Set.copyOf(teamIds);
             sharedInstanceKeys = sharedInstanceKeys == null
                     ? Set.of() : Set.copyOf(sharedInstanceKeys);
+            departmentIds = departmentIds == null ? Set.of() : Set.copyOf(departmentIds);
+            departmentTreeIds = departmentTreeIds == null ? Set.of() : Set.copyOf(departmentTreeIds);
         }
     }
 
@@ -69,6 +82,27 @@ public final class DataScopeEnforcer {
             case "SELF" -> {
                 Long ownerUserId = longValue(row.get(OWNER_USER_ID));
                 yield ownerUserId != null && ownerUserId == principal.userId();
+            }
+            case "DEPT" -> {
+                Long ownerDeptId = longValue(row.get(OWNER_DEPT_ID));
+                if (ownerDeptId == null) {
+                    yield false;
+                }
+                if ("PRIMARY_DEPT".equals(scope.scopeCode())) {
+                    yield principal.primaryDepartmentId() != null
+                            && principal.primaryDepartmentId().equals(ownerDeptId);
+                }
+                yield principal.departmentIds().contains(ownerDeptId);
+            }
+            case "PRIMARY_DEPT" -> {
+                Long ownerDeptId = longValue(row.get(OWNER_DEPT_ID));
+                yield ownerDeptId != null
+                        && principal.primaryDepartmentId() != null
+                        && principal.primaryDepartmentId().equals(ownerDeptId);
+            }
+            case "DEPT_AND_CHILDREN" -> {
+                Long ownerDeptId = longValue(row.get(OWNER_DEPT_ID));
+                yield ownerDeptId != null && principal.departmentTreeIds().contains(ownerDeptId);
             }
             case "TEAM" -> {
                 Long ownerTeamId = longValue(row.get(OWNER_TEAM_ID));

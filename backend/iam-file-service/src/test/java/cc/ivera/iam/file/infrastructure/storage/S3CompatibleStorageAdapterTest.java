@@ -1,5 +1,6 @@
 package cc.ivera.iam.file.infrastructure.storage;
 
+import cc.ivera.iam.file.application.exception.FileContentProofException;
 import cc.ivera.iam.file.application.port.out.FileObjectStoragePort;
 import cc.ivera.iam.file.application.port.out.ObjectUrlSignerPort;
 import cc.ivera.iam.file.domain.model.FileAccessMode;
@@ -14,11 +15,15 @@ import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -76,6 +81,55 @@ class S3CompatibleStorageAdapterTest {
                 ArgumentCaptor.forClass(AbortMultipartUploadRequest.class);
         verify(client).abortMultipartUpload(abortCaptor.capture());
         assertThat(abortCaptor.getValue().uploadId()).isEqualTo("s3-remote-upload-99");
+    }
+
+    @Test
+    void contentProofStreamsAndAcceptsExactSha256AndLength() {
+        byte[] content = "hello world".getBytes(StandardCharsets.UTF_8);
+        String sha256 = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9";
+
+        assertThatCode(() -> S3CompatibleStorageAdapter.verifyContentStream(
+                new ByteArrayInputStream(content), sha256, content.length))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void contentProofRejectsForgedHashAndAnyLengthMismatch() {
+        byte[] content = "hello world".getBytes(StandardCharsets.UTF_8);
+        String correctSha256 = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9";
+
+        assertThatThrownBy(() -> S3CompatibleStorageAdapter.verifyContentStream(
+                new ByteArrayInputStream(content), "0".repeat(64), content.length))
+                .isInstanceOf(FileContentProofException.class)
+                .hasMessageContaining("SHA-256");
+        assertThatThrownBy(() -> S3CompatibleStorageAdapter.verifyContentStream(
+                new ByteArrayInputStream(content), correctSha256, content.length - 1L))
+                .isInstanceOf(FileContentProofException.class)
+                .hasMessageContaining("size");
+        assertThatThrownBy(() -> S3CompatibleStorageAdapter.verifyContentStream(
+                new ByteArrayInputStream(content), correctSha256, content.length + 1L))
+                .isInstanceOf(FileContentProofException.class)
+                .hasMessageContaining("size");
+    }
+
+    @Test
+    void contentProofFailsClosedWhenRemoteObjectCannotBeRead() {
+        S3Client client = Mockito.mock(S3Client.class);
+        when(client.getObject(any(GetObjectRequest.class)))
+                .thenThrow(new RuntimeException("RustFS connection refused"));
+        S3CompatibleStorageAdapter adapter = new S3CompatibleStorageAdapter(client);
+
+        assertThatThrownBy(() -> adapter.verifyContentHash(
+                "iam-files", "tenant/object", "0".repeat(64), 11L))
+                .isInstanceOf(FileContentProofException.class)
+                .hasMessageContaining("unable to verify");
+    }
+
+    @Test
+    void noopStorageFailsClosedForContentProof() {
+        assertThatThrownBy(() -> new LoggingNoopStorageAdapter().verifyContentHash(
+                "iam-files", "tenant/object", "0".repeat(64), 11L))
+                .isInstanceOf(FileContentProofException.class);
     }
 
     @Test

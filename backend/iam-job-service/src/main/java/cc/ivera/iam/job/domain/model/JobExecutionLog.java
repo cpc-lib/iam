@@ -6,6 +6,7 @@ public class JobExecutionLog {
     private final long id;
     private final String jobCode;
     private final String executionId;
+    private final long initiatorTenantId;
     private JobExecutionStatus status;
     private final Instant startTime;
     private Instant endTime;
@@ -18,6 +19,7 @@ public class JobExecutionLog {
             long id,
             String jobCode,
             String executionId,
+            long initiatorTenantId,
             JobExecutionStatus status,
             Instant startTime,
             Instant endTime,
@@ -28,6 +30,7 @@ public class JobExecutionLog {
         this.id = id;
         this.jobCode = jobCode;
         this.executionId = executionId;
+        this.initiatorTenantId = initiatorTenantId;
         this.status = status;
         this.startTime = startTime;
         this.endTime = endTime;
@@ -47,6 +50,10 @@ public class JobExecutionLog {
 
     public String getExecutionId() {
         return executionId;
+    }
+
+    public long getInitiatorTenantId() {
+        return initiatorTenantId;
     }
 
     public JobExecutionStatus getStatus() {

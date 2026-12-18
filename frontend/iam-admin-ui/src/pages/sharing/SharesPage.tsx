@@ -1,4 +1,5 @@
 import {
+  DeleteOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
@@ -10,7 +11,9 @@ import {
   App,
   Button,
   Card,
+  Checkbox,
   DatePicker,
+  Divider,
   Drawer,
   Empty,
   Form,
@@ -25,13 +28,17 @@ import {
   Typography,
 } from 'antd'
 import type { TableColumnsType } from 'antd'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect, useCallback } from 'react'
 import type { Dayjs } from 'dayjs'
-import { createShare, getShare, reshare, revokeShare } from '@/api/sharing/shares'
+import { listResourceFields } from '@/api/authorization/resourceFields'
+import { createShare, getShare, listShares, reshare, revokeShare } from '@/api/sharing/shares'
+import { GuestShareLinksSection } from '@/pages/sharing/GuestShareLinksSection'
 import { usePageSchema } from '@/hooks/useServerMetadata'
 import { resolveErrorMessage } from '@/api/client/errors'
+import type { ResourceFieldListItem } from '@/types/authorization'
 import type {
   CreateShareRequest,
+  ShareFieldGrant,
   ShareScopeType,
   ShareStatus,
   ShareTargetType,
@@ -44,8 +51,17 @@ interface ShareRow {
   version: number
   projectionEpoch: number
   scopeType?: ShareScopeType
-  source: '创建' | '续分享' | '查询'
+  source: '创建' | '续分享' | '查询' | '持久化'
   recordedAt: string
+}
+
+interface ShareFieldGrantFormValue {
+  operationId: string
+  fieldId: string
+  readable?: boolean
+  writable?: boolean
+  hidden?: boolean
+  maskStrategyId?: string
 }
 
 interface ShareFormValues {
@@ -60,6 +76,7 @@ interface ShareFormValues {
   }
   expireAt: Dayjs
   operationIds: string[]
+  fields?: ShareFieldGrantFormValue[]
   canReshare: boolean
 }
 
@@ -92,6 +109,35 @@ function ShareStatusTag({ status }: { status: ShareStatus }) {
 }
 
 function ShareFormFields() {
+  const form = Form.useFormInstance<ShareFormValues>()
+  const { message } = App.useApp()
+  const watchedResourceId = Form.useWatch('resourceId', form)
+  const watchedOperationIds = Form.useWatch('operationIds', form)
+  const [resourceFields, setResourceFields] = useState<ResourceFieldListItem[]>([])
+  const [fieldsLoading, setFieldsLoading] = useState(false)
+
+  const handleLoadResourceFields = async () => {
+    const rid = String(watchedResourceId ?? '').trim()
+    if (!ID_PATTERN.test(rid)) {
+      message.warning('请先填写有效的正整数资源 ID')
+      return
+    }
+    setFieldsLoading(true)
+    try {
+      const list = await listResourceFields(rid)
+      setResourceFields(list)
+      if (list.length === 0) {
+        message.info('该资源暂未声明字段元数据，您仍可手动输入字段 ID')
+      } else {
+        message.success(`已加载 ${list.length} 个资源字段`)
+      }
+    } catch (error) {
+      message.error(resolveErrorMessage(error))
+    } finally {
+      setFieldsLoading(false)
+    }
+  }
+
   return (
     <>
       <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
@@ -182,11 +228,176 @@ function ShareFormFields() {
           placeholder="输入操作 ID 后回车，可多个"
         />
       </Form.Item>
+
+      <Divider orientation="left" plain className="!my-3 !text-xs !text-slate-500">
+        字段级分享授权（可选 · D-3 / DEF-178）
+      </Divider>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-slate-500">
+          留空表示不附带字段限制；添加条目可精确控制接收方的字段可读、可写、隐藏或脱敏策略。
+        </span>
+        <Button
+          size="small"
+          icon={<ReloadOutlined />}
+          loading={fieldsLoading}
+          onClick={() => void handleLoadResourceFields()}
+        >
+          加载资源字段
+        </Button>
+      </div>
+      <Form.List name="fields">
+        {(listFields, { add, remove }) => (
+          <div className="mb-4 space-y-2">
+            {listFields.map(({ key, name, ...restField }) => (
+              <div
+                key={key}
+                className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-600">字段授权 #{name + 1}</span>
+                  <Button
+                    type="link"
+                    danger
+                    size="small"
+                    icon={<DeleteOutlined />}
+                    onClick={() => remove(name)}
+                  >
+                    移除
+                  </Button>
+                </div>
+                <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+                  <Form.Item
+                    {...restField}
+                    name={[name, 'operationId']}
+                    label="关联操作 ID"
+                    className="!mb-2"
+                    rules={[{ required: true, message: '请输入操作 ID' }, ID_RULE]}
+                  >
+                    {watchedOperationIds && watchedOperationIds.length > 0 ? (
+                      <Select
+                        showSearch
+                        placeholder="选择已填操作 ID"
+                        options={watchedOperationIds.map((opId) => ({
+                          value: String(opId).trim(),
+                          label: `操作 #${String(opId).trim()}`,
+                        }))}
+                      />
+                    ) : (
+                      <Input placeholder="正整数操作 ID" />
+                    )}
+                  </Form.Item>
+                  <Form.Item
+                    {...restField}
+                    name={[name, 'fieldId']}
+                    label="目标字段"
+                    className="!mb-2"
+                    rules={[{ required: true, message: '请选择或输入字段 ID' }, ID_RULE]}
+                  >
+                    {resourceFields.length > 0 ? (
+                      <Select
+                        showSearch
+                        optionFilterProp="label"
+                        placeholder="选择已声明字段"
+                        options={resourceFields.map((f) => ({
+                          value: f.id,
+                          label: `${f.fieldCode}（${f.sensitiveLevel} · #${f.id}）`,
+                        }))}
+                      />
+                    ) : (
+                      <Input placeholder="正整数字段 ID（或点上方加载）" />
+                    )}
+                  </Form.Item>
+                </div>
+                <div className="grid grid-cols-1 items-center gap-x-3 sm:grid-cols-2">
+                  <Space size={16} className="pt-1">
+                    <Form.Item
+                      {...restField}
+                      name={[name, 'readable']}
+                      valuePropName="checked"
+                      initialValue={true}
+                      className="!mb-0"
+                    >
+                      <Checkbox>可读</Checkbox>
+                    </Form.Item>
+                    <Form.Item
+                      {...restField}
+                      name={[name, 'writable']}
+                      valuePropName="checked"
+                      initialValue={false}
+                      className="!mb-0"
+                    >
+                      <Checkbox>可写</Checkbox>
+                    </Form.Item>
+                    <Form.Item
+                      {...restField}
+                      name={[name, 'hidden']}
+                      valuePropName="checked"
+                      initialValue={false}
+                      className="!mb-0"
+                    >
+                      <Checkbox>隐藏</Checkbox>
+                    </Form.Item>
+                  </Space>
+                  <Form.Item
+                    {...restField}
+                    name={[name, 'maskStrategyId']}
+                    label="脱敏策略 ID（可选）"
+                    className="!mb-0"
+                    rules={[
+                      {
+                        validator: (_, val?: string) => {
+                          if (!val || !String(val).trim()) return Promise.resolve()
+                          return ID_PATTERN.test(String(val).trim())
+                            ? Promise.resolve()
+                            : Promise.reject(new Error('脱敏策略 ID 必须为正整数'))
+                        },
+                      },
+                    ]}
+                  >
+                    <Input size="small" placeholder="留空表示不脱敏" />
+                  </Form.Item>
+                </div>
+              </div>
+            ))}
+            <Button
+              type="dashed"
+              block
+              icon={<PlusOutlined />}
+              onClick={() =>
+                add({
+                  operationId: watchedOperationIds?.[0] ? String(watchedOperationIds[0]).trim() : '',
+                  fieldId: '',
+                  readable: true,
+                  writable: false,
+                  hidden: false,
+                })
+              }
+            >
+              添加字段级授权条目
+            </Button>
+          </div>
+        )}
+      </Form.List>
+
       <Form.Item name="canReshare" label="允许接收方继续分享" valuePropName="checked">
         <Switch checkedChildren="允许" unCheckedChildren="禁止" />
       </Form.Item>
     </>
   )
+}
+
+function toShareFieldGrants(fields?: ShareFieldGrantFormValue[]): ShareFieldGrant[] {
+  if (!fields || fields.length === 0) return []
+  return fields
+    .filter((item) => item && item.operationId && item.fieldId)
+    .map((item) => ({
+      operationId: String(item.operationId).trim(),
+      fieldId: String(item.fieldId).trim(),
+      readable: Boolean(item.readable),
+      writable: Boolean(item.writable),
+      hidden: Boolean(item.hidden),
+      maskStrategyId: item.maskStrategyId?.trim() ? item.maskStrategyId.trim() : null,
+    }))
 }
 
 function toCreateRequest(values: ShareFormValues): CreateShareRequest {
@@ -198,7 +409,7 @@ function toCreateRequest(values: ShareFormValues): CreateShareRequest {
     collectionResourceIds: values.collectionResourceIds ?? [],
     target: { type: values.target.type, id: values.target.id },
     operationIds: values.operationIds,
-    fields: [],
+    fields: toShareFieldGrants(values.fields),
     expireAt: values.expireAt.toISOString(),
     canReshare: values.canReshare,
   }
@@ -225,6 +436,36 @@ export default function SharesPage() {
   const [appliedTimeRange, setAppliedTimeRange] = useState<[Dayjs | null, Dayjs | null] | null>(null)
 
   const now = () => dayjs().format('YYYY-MM-DD HH:mm:ss')
+
+  /** DEF-178：从服务端加载当前主体可见的持久化分享记录，替代仅会话内状态。 */
+  const loadShares = useCallback(async () => {
+    try {
+      const items = await listShares()
+      const loadedAt = now()
+      setRows((prev) => {
+        const serverRows: ShareRow[] = items.map((item) => ({
+          shareId: item.shareId,
+          status: item.status ?? 'ACTIVE',
+          version: item.version,
+          projectionEpoch: 0,
+          scopeType: item.scopeType ?? undefined,
+          source: '持久化',
+          recordedAt: loadedAt,
+        }))
+        const serverIds = new Set(serverRows.map((row) => row.shareId))
+        const kept = prev.filter(
+          (row) => row.source !== '持久化' && !serverIds.has(row.shareId),
+        )
+        return [...serverRows, ...kept]
+      })
+    } catch (error) {
+      message.error(resolveErrorMessage(error))
+    }
+  }, [message])
+
+  useEffect(() => {
+    void loadShares()
+  }, [loadShares])
 
   const upsertRow = (row: ShareRow) => {
     setRows((prev) => {
@@ -284,6 +525,7 @@ export default function SharesPage() {
       })
       setCreateOpen(false)
       createForm.resetFields()
+      void loadShares()
     } catch (error) {
       message.error(resolveErrorMessage(error))
     } finally {
@@ -311,6 +553,7 @@ export default function SharesPage() {
       })
       setReshareTarget(null)
       reshareForm.resetFields()
+      void loadShares()
     } catch (error) {
       message.error(resolveErrorMessage(error))
     } finally {
@@ -335,6 +578,7 @@ export default function SharesPage() {
       })
       setRevokeTarget(null)
       revokeForm.resetFields()
+      void loadShares()
     } catch (error) {
       message.error(resolveErrorMessage(error))
     } finally {
@@ -429,7 +673,7 @@ export default function SharesPage() {
           <div>
             <h1 className="text-xl font-semibold text-slate-800">资源分享</h1>
             <p className="mt-0.5 text-sm text-slate-400">
-              创建、查询、撤销资源实例分享、文件夹继承 ACL 或资源集合分享
+              创建、查询、撤销资源实例分享、文件夹继承 ACL 或资源集合分享（支持字段级授权）
             </p>
           </div>
         </div>
@@ -480,10 +724,13 @@ export default function SharesPage() {
       </Card>
 
       <Card
-        title="本次会话的分享记录"
+        title="分享记录（服务端持久化）"
         className="rounded-2xl"
         extra={
           <Space wrap>
+            <Button icon={<ReloadOutlined />} loading={false} onClick={() => void loadShares()}>
+              刷新列表
+            </Button>
             <Select<ShareStatus | 'ALL'>
               value={draftStatus}
               onChange={setDraftStatus}
@@ -548,7 +795,7 @@ export default function SharesPage() {
           createForm.resetFields()
         }}
         destroyOnClose
-        width={640}
+        width={680}
         extra={
           <Space>
             <Button
@@ -572,6 +819,7 @@ export default function SharesPage() {
           initialValues={{
             scopeType: 'INSTANCE',
             target: { type: 'USER' },
+            fields: [],
             canReshare: false,
             expireAt: dayjs().add(7, 'day'),
           }}
@@ -589,7 +837,7 @@ export default function SharesPage() {
           reshareForm.resetFields()
         }}
         destroyOnClose
-        width={640}
+        width={680}
         extra={
           <Space>
             <Button
@@ -613,6 +861,7 @@ export default function SharesPage() {
           initialValues={{
             scopeType: 'INSTANCE',
             target: { type: 'USER' },
+            fields: [],
             canReshare: false,
             expireAt: dayjs().add(7, 'day'),
           }}
@@ -674,6 +923,7 @@ export default function SharesPage() {
           </Form.Item>
         </Form>
       </Drawer>
+      <GuestShareLinksSection />
     </div>
   )
 }

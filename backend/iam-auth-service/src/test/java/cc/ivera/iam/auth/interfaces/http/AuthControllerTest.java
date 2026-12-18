@@ -97,6 +97,8 @@ class AuthControllerTest {
         when(request.getCookies()).thenReturn(new Cookie[] {
                 new Cookie("IAM_REFRESH", RAW_REFRESH)
         });
+        when(request.getAttribute(TrustedRequestContext.class.getName()))
+                .thenReturn(trustedContext());
         AtomicReference<SensitiveRefreshToken> captured = new AtomicReference<>();
         when(loginDeliveryConfirmer.confirm(eq(101L), any())).thenAnswer(invocation -> {
             SensitiveRefreshToken token = invocation.getArgument(1);
@@ -118,6 +120,8 @@ class AuthControllerTest {
     void deliveryConfirmationWithoutRefreshCookieFailsClosed() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getCookies()).thenReturn(null);
+        when(request.getAttribute(TrustedRequestContext.class.getName()))
+                .thenReturn(trustedContext());
 
         ResponseEntity<?> response = controller.confirmLoginDelivery(
                 new LoginDeliveryConfirmationRequest(101L), request);

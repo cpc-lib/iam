@@ -1,6 +1,6 @@
 package cc.ivera.iam.file.application.service;
 
-import cc.ivera.iam.file.application.model.TenantQuotaRow;
+import cc.ivera.iam.file.application.model.TenantQuotaSnapshot;
 import cc.ivera.iam.file.application.port.out.QuotaReconcileRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,9 +29,9 @@ public final class QuotaReconcileUseCase {
     }
 
     public int reconcileOnce() {
-        List<TenantQuotaRow> rows = repository.findAll();
+        List<TenantQuotaSnapshot> rows = repository.findAll();
         int adjusted = 0;
-        for (TenantQuotaRow row : rows) {
+        for (TenantQuotaSnapshot row : rows) {
             try {
                 long used = repository.sumLogicalUsage(row.tenantId());
                 long reserved = repository.sumReservedBytes(row.tenantId());

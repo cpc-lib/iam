@@ -8,7 +8,7 @@ import cc.ivera.iam.file.domain.model.FileScanStatus;
 import cc.ivera.iam.file.domain.model.FileState;
 import cc.ivera.iam.file.domain.model.ScanVerdict;
 import cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper;
-import cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper.RetryCandidateRow;
+import cc.ivera.iam.file.infrastructure.persistence.row.RetryCandidateRow;
 
 import java.time.Duration;
 import java.time.Instant;

@@ -1,8 +1,8 @@
 package cc.ivera.iam.outbox.mapper;
 
-import cc.ivera.iam.outbox.DeadOutboxRecord;
-import cc.ivera.iam.outbox.OutboxEvent;
-import cc.ivera.iam.outbox.OutboxEventToAppend;
+import cc.ivera.iam.outbox.model.DeadOutboxRecord;
+import cc.ivera.iam.outbox.model.OutboxEvent;
+import cc.ivera.iam.outbox.model.OutboxEventToAppend;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

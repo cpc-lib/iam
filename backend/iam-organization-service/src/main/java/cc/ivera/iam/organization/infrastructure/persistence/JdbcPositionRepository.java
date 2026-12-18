@@ -4,7 +4,7 @@ import cc.ivera.iam.organization.application.port.out.PositionRepository;
 import cc.ivera.iam.organization.domain.model.Position;
 import cc.ivera.iam.organization.domain.model.PositionStatus;
 import cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper;
-import cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper.PositionRow;
+import cc.ivera.iam.organization.infrastructure.persistence.row.PositionRow;
 
 import java.time.Instant;
 import java.util.List;

@@ -10,6 +10,8 @@ import cc.ivera.iam.organization.application.service.AddTeamMemberUseCase;
 import cc.ivera.iam.organization.application.service.AssignTeamRoleUseCase;
 import cc.ivera.iam.organization.application.service.CreateTeamRoleUseCase;
 import cc.ivera.iam.organization.application.service.CreateTeamUseCase;
+import cc.ivera.iam.organization.application.service.ListTeamRolesUseCase;
+import cc.ivera.iam.organization.application.service.ListTeamsUseCase;
 import cc.ivera.iam.organization.application.service.MoveTeamUseCase;
 import cc.ivera.iam.organization.application.service.RemoveTeamMemberUseCase;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -73,5 +75,15 @@ public class OrganizationTeamUseCaseConfiguration {
         return new AssignTeamRoleUseCase(
                 teamMemberRoleRepository, teamMemberRepository, teamRoleRepository, teamRepository,
                 idGenerator, organizationClock);
+    }
+
+    @Bean
+    public ListTeamsUseCase listTeamsUseCase(TeamRepository teamRepository) {
+        return new ListTeamsUseCase(teamRepository);
+    }
+
+    @Bean
+    public ListTeamRolesUseCase listTeamRolesUseCase(TeamRoleRepository teamRoleRepository) {
+        return new ListTeamRolesUseCase(teamRoleRepository);
     }
 }

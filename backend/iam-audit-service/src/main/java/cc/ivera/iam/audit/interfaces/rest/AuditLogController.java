@@ -5,6 +5,7 @@ import cc.ivera.iam.audit.application.query.AuditLogQuery;
 import cc.ivera.iam.audit.application.service.QueryAuditLogUseCase;
 import cc.ivera.iam.audit.application.service.RecordAuditLogUseCase;
 import cc.ivera.iam.audit.domain.model.AuditLog;
+import cc.ivera.iam.common.core.pagination.CursorPageResult;
 import cc.ivera.iam.common.web.ApiResponse;
 import cc.ivera.iam.audit.interfaces.rest.dto.AuditLogResponse;
 import cc.ivera.iam.audit.interfaces.rest.dto.RecordAuditLogRequest;
@@ -93,6 +94,41 @@ public class AuditLogController {
                         log.createdAt()))
                 .toList();
         return ResponseEntity.ok(ApiResponse.ok(data, traceId));
+    }
+
+    @GetMapping("/admin/v1/audit/logs/cursor")
+    @RequirePermission(resource = "audit", operation = "read")
+    public ResponseEntity<ApiResponse<CursorPageResult<AuditLogResponse>>> queryCursor(
+            @RequestParam(value = "tenantId", required = false) Long queryTenantId,
+            @RequestParam(value = "actorId", required = false) Long actorId,
+            @RequestParam(value = "action", required = false) String action,
+            @RequestParam(value = "traceId", required = false) String queryTraceId,
+            @RequestParam(value = "from", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(value = "to", required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(value = "cursor", required = false) String cursor,
+            @RequestParam(value = "limit", required = false, defaultValue = "20") int limit,
+            HttpServletRequest httpRequest) {
+        long tenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, queryTenantId);
+        String traceId = TraceContextConstants.currentTraceId();
+        var query = new AuditLogQuery(tenantId, actorId, action, queryTraceId, from, to, limit);
+        CursorPageResult<AuditLog> page = queryAuditLogUseCase.queryByCursor(query, cursor);
+        List<AuditLogResponse> items = page.items().stream()
+                .map(log -> new AuditLogResponse(
+                        log.id(),
+                        log.tenantId(),
+                        log.actorId(),
+                        log.action(),
+                        log.resourceType(),
+                        log.resourceId(),
+                        log.detail(),
+                        log.traceId(),
+                        log.createdAt()))
+                .toList();
+        return ResponseEntity.ok(ApiResponse.ok(
+                new CursorPageResult<>(items, page.nextCursor(), page.hasMore(), page.limit()),
+                traceId));
     }
 
     @ExceptionHandler(TrustedContextViolationException.class)

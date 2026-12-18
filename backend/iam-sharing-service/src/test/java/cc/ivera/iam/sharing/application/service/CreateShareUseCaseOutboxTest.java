@@ -1,5 +1,7 @@
 package cc.ivera.iam.sharing.application.service;
 
+import cc.ivera.iam.audit.client.AuditEvent;
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.sharing.application.command.CreateShareCommand;
 import cc.ivera.iam.sharing.application.model.CreateShareResult;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
@@ -12,6 +14,7 @@ import cc.ivera.iam.sharing.domain.model.ShareAcl;
 import cc.ivera.iam.sharing.domain.model.ShareStatus;
 import cc.ivera.iam.sharing.domain.model.ShareTargetType;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -23,11 +26,14 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
 
 class CreateShareUseCaseOutboxTest {
 
     private static final Instant NOW = Instant.parse("2026-09-24T08:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
+    private final AuditEventRecorder auditEventRecorder = Mockito.mock(AuditEventRecorder.class);
 
     @Test
     void createAppendsGrantedEventWithShareFacts() {
@@ -41,7 +47,8 @@ class CreateShareUseCaseOutboxTest {
                 new SequenceIdGenerator(5000L),
                 CLOCK,
                 appender,
-                epochStore);
+                epochStore,
+                auditEventRecorder);
 
         CreateShareCommand command = new CreateShareCommand(
                 7L, 9L, "invoice-42", ShareTargetType.USER, 11L, 13L, null,
@@ -91,6 +98,10 @@ class CreateShareUseCaseOutboxTest {
                 });
         assertThat(call.occurredAt).isEqualTo(NOW);
         assertThat(appender.revoked).isEmpty();
+        verify(auditEventRecorder).record(new AuditEvent(
+                7L, 13L, "GRANT", "SHARE", result.shareId(),
+                Map.of("resourceId", 9L, "targetType", "USER", "targetId", 11L),
+                null, null));
     }
 
     @Test
@@ -103,7 +114,8 @@ class CreateShareUseCaseOutboxTest {
                 new SequenceIdGenerator(1L),
                 CLOCK,
                 appender,
-                epochStore);
+                epochStore,
+                auditEventRecorder);
         CreateShareCommand command = new CreateShareCommand(
                 7L, 9L, "k", ShareTargetType.TEAM, 2L, 3L, null,
                 true, NOW.plusSeconds(10),
@@ -121,7 +133,10 @@ class CreateShareUseCaseOutboxTest {
                 new RecordingShareRepository(),
                 new RecordingShareAclRepository(),
                 new SequenceIdGenerator(1L),
-                CLOCK);
+                CLOCK,
+                null,
+                null,
+                auditEventRecorder);
         CreateShareCommand command = new CreateShareCommand(
                 1L, 1L, "k", ShareTargetType.TEAM, 2L, 3L, null,
                 true, NOW.plusSeconds(10),

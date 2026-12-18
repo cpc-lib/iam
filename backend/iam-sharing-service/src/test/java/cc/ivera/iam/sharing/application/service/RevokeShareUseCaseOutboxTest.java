@@ -1,5 +1,7 @@
 package cc.ivera.iam.sharing.application.service;
 
+import cc.ivera.iam.audit.client.AuditEvent;
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.sharing.application.command.RevokeShareCommand;
 import cc.ivera.iam.sharing.application.model.CreateShareResult;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
@@ -11,6 +13,7 @@ import cc.ivera.iam.sharing.domain.model.ShareAclStatus;
 import cc.ivera.iam.sharing.domain.model.ShareStatus;
 import cc.ivera.iam.sharing.domain.model.ShareTargetType;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -22,11 +25,16 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 class RevokeShareUseCaseOutboxTest {
 
     private static final Instant NOW = Instant.parse("2026-09-24T09:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
+    private final AuditEventRecorder auditEventRecorder = Mockito.mock(AuditEventRecorder.class);
 
     @Test
     void revokeBumpsEpochAndAppendsRevokedEventWithOperations() {
@@ -40,7 +48,7 @@ class RevokeShareUseCaseOutboxTest {
                 new CreateShareUseCaseOutboxTest.RecordingAppender();
 
         RevokeShareUseCase useCase = new RevokeShareUseCase(
-                repository, aclRepository, epochStore, appender, CLOCK);
+                repository, aclRepository, epochStore, appender, null, CLOCK, auditEventRecorder);
 
         CreateShareResult result = useCase.revoke(
                 new RevokeShareCommand(7L, 100L, "owner-left", 0L, "request-0003"));
@@ -56,6 +64,26 @@ class RevokeShareUseCaseOutboxTest {
         assertThat(call.operationIds()).containsExactly(31L, 32L);
         assertThat(call.occurredAt()).isEqualTo(NOW);
         assertThat(appender.granted).isEmpty();
+        verify(auditEventRecorder, never()).record(any(AuditEvent.class));
+    }
+
+    @Test
+    void revokeWithOperatorRecordsAuditEvent() {
+        Share share = activeShare();
+        StubShareRepository repository = new StubShareRepository(share);
+        StubShareAclRepository aclRepository = new StubShareAclRepository(List.of(acl(1L, 31L)));
+
+        RevokeShareUseCase useCase = new RevokeShareUseCase(
+                repository, aclRepository, null, null, null, CLOCK, auditEventRecorder);
+
+        CreateShareResult result = useCase.revoke(
+                new RevokeShareCommand(7L, 100L, "owner-revoke", 0L, "request-0005", 13L));
+
+        assertThat(result.status()).isEqualTo(ShareStatus.REVOKED);
+        verify(auditEventRecorder).record(new AuditEvent(
+                7L, 13L, "REVOKE", "SHARE", 100L,
+                Map.of("resourceId", 9L),
+                null, null));
     }
 
     private static Share activeShare() {

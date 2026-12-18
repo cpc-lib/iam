@@ -7,7 +7,6 @@ import cc.ivera.iam.authorization.application.port.out.FieldReadPlanArtifactRepo
 import cc.ivera.iam.authorization.application.port.out.FieldWritePlanArtifactRepository;
 import cc.ivera.iam.authorization.domain.model.AuthorizationFacts;
 import cc.ivera.iam.authorization.domain.model.AuthorizationRequest;
-import cc.ivera.iam.authorization.domain.model.AuthorizationResult;
 import cc.ivera.iam.authorization.domain.model.DataPredicateArtifact;
 import cc.ivera.iam.authorization.domain.model.FieldReadPlanArtifact;
 import cc.ivera.iam.authorization.domain.model.FieldWritePlanArtifact;

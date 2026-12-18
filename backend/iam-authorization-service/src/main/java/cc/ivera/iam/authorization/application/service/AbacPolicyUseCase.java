@@ -1,5 +1,7 @@
 package cc.ivera.iam.authorization.application.service;
 
+import cc.ivera.iam.audit.client.AuditEvent;
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.authorization.application.port.out.AbacPolicyRepository;
 import cc.ivera.iam.authorization.application.port.out.AuthorizationPlanCache;
 import cc.ivera.iam.authorization.application.port.out.PermissionVersionRepository;
@@ -27,25 +29,21 @@ public class AbacPolicyUseCase {
     private final Clock clock;
     private final PermissionVersionRepository permissionVersionRepository;
     private final AuthorizationPlanCache planCache;
-
-    public AbacPolicyUseCase(
-            AbacPolicyRepository repository,
-            PositiveIdGenerator idGenerator,
-            Clock clock) {
-        this(repository, idGenerator, clock, null, null);
-    }
+    private final AuditEventRecorder auditEventRecorder;
 
     public AbacPolicyUseCase(
             AbacPolicyRepository repository,
             PositiveIdGenerator idGenerator,
             Clock clock,
             PermissionVersionRepository permissionVersionRepository,
-            AuthorizationPlanCache planCache) {
+            AuthorizationPlanCache planCache,
+            AuditEventRecorder auditEventRecorder) {
         this.repository = Objects.requireNonNull(repository, "repository must not be null");
         this.idGenerator = Objects.requireNonNull(idGenerator, "idGenerator must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.permissionVersionRepository = permissionVersionRepository;
         this.planCache = planCache;
+        this.auditEventRecorder = Objects.requireNonNull(auditEventRecorder, "auditEventRecorder must not be null");
     }
 
     public List<AbacPolicy> listByTenant(long tenantId) {
@@ -66,6 +64,22 @@ public class AbacPolicyUseCase {
             Integer priority,
             String conditionExpr,
             String description) {
+        return create(tenantId, policyCode, policyName, resourceType, operation,
+                effect, priority, conditionExpr, description, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public AbacPolicy create(
+            long tenantId,
+            String policyCode,
+            String policyName,
+            String resourceType,
+            String operation,
+            GrantEffect effect,
+            Integer priority,
+            String conditionExpr,
+            String description,
+            Long operatorId) {
         ConditionDslEvaluator.ValidationResult validation = ConditionDslEvaluator.validate(conditionExpr);
         if (!validation.valid()) {
             throw new DomainInvariantException(
@@ -88,12 +102,28 @@ public class AbacPolicyUseCase {
                 now,
                 now);
         AbacPolicy saved = repository.save(policy);
+        if (operatorId != null) {
+            auditEventRecorder.record(new AuditEvent(
+                    tenantId,
+                    operatorId,
+                    "CREATE",
+                    "ABAC_POLICY",
+                    saved.id(),
+                    null,
+                    null,
+                    null));
+        }
         bumpPermissionVersion(tenantId, "ABAC_POLICY_CREATED");
         return saved;
     }
 
     @Transactional(rollbackFor = Exception.class)
     public AbacPolicy updateStatus(long tenantId, long id, String status) {
+        return updateStatus(tenantId, id, status, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public AbacPolicy updateStatus(long tenantId, long id, String status, Long operatorId) {
         if (tenantId <= 0 || id <= 0) {
             throw new IllegalArgumentException("tenantId and id must be positive");
         }
@@ -105,6 +135,17 @@ public class AbacPolicyUseCase {
         if (!updated) {
             throw new IllegalArgumentException("ABAC policy not found: " + id);
         }
+        if (operatorId != null) {
+            auditEventRecorder.record(new AuditEvent(
+                    tenantId,
+                    operatorId,
+                    "UPDATE",
+                    "ABAC_POLICY",
+                    id,
+                    null,
+                    null,
+                    null));
+        }
         bumpPermissionVersion(tenantId, "ABAC_POLICY_STATUS_CHANGED");
         return repository.findById(tenantId, id)
                 .orElseThrow(() -> new IllegalArgumentException("ABAC policy not found: " + id));
@@ -112,12 +153,28 @@ public class AbacPolicyUseCase {
 
     @Transactional(rollbackFor = Exception.class)
     public void delete(long tenantId, long id) {
+        delete(tenantId, id, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void delete(long tenantId, long id, Long operatorId) {
         if (tenantId <= 0 || id <= 0) {
             throw new IllegalArgumentException("tenantId and id must be positive");
         }
         boolean deleted = repository.deleteById(tenantId, id);
         if (!deleted) {
             throw new IllegalArgumentException("ABAC policy not found: " + id);
+        }
+        if (operatorId != null) {
+            auditEventRecorder.record(new AuditEvent(
+                    tenantId,
+                    operatorId,
+                    "DELETE",
+                    "ABAC_POLICY",
+                    id,
+                    null,
+                    null,
+                    null));
         }
         bumpPermissionVersion(tenantId, "ABAC_POLICY_DELETED");
     }

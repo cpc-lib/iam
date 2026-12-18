@@ -44,4 +44,25 @@ public final class JdbcWorkflowCallbackOutboxRepository implements WorkflowCallb
     public boolean markRetryFailed(long id, int retryCount, Instant nextRetryAt, String deliveryStatus, String lastError, Instant updatedAt) {
         return mapper.markOutboxRetryFailed(id, retryCount, nextRetryAt, deliveryStatus, lastError, updatedAt) == 1;
     }
+
+    @Override
+    public List<WorkflowCallbackOutbox> findDeadLetter(long tenantId, int limit) {
+        return mapper.selectDeadLetterOutbox(tenantId, limit).stream()
+                .map(r -> new WorkflowCallbackOutbox(
+                        r.id(), r.tenantId(), r.idempotencyKey(), r.processInstanceId(), r.businessKey(),
+                        r.finalStatus(), r.finalApproverUserId(), r.finalComment(),
+                        r.deliveryStatus(), r.retryCount(), r.nextRetryAt(), r.lastError(),
+                        r.createdAt(), r.updatedAt()))
+                .toList();
+    }
+
+    @Override
+    public boolean replayDeadLetter(long id, long tenantId, Instant now) {
+        return mapper.replayDeadLetterOutbox(id, tenantId, now) == 1;
+    }
+
+    @Override
+    public boolean discardDeadLetter(long id, long tenantId, Instant now) {
+        return mapper.discardDeadLetterOutbox(id, tenantId, now) == 1;
+    }
 }

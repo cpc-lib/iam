@@ -4,7 +4,7 @@ import cc.ivera.iam.auth.application.command.ChangePasswordCommand;
 import cc.ivera.iam.auth.application.port.out.PasswordHasher;
 import cc.ivera.iam.auth.domain.exception.PasswordChangeRejectedException;
 import cc.ivera.iam.auth.domain.exception.PasswordPolicyViolationException;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.LockedCredentialRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.LockedCredentialRow;
 
 import java.util.Arrays;
 import java.util.Objects;

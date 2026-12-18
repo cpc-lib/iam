@@ -32,9 +32,11 @@ class IdentitySecurityRegressionTest {
                 Mockito.mock(DisableUserUseCase.class));
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(userController)
                 .setControllerAdvice(new IdentityExceptionHandler())
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
                 .build();
 
-        mockMvc.perform(get("/admin/v1/users/99"))
+        mockMvc.perform(get("/admin/v1/users/99")
+                        .requestAttr(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, true))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("IAM_INVALID_REQUEST"));
@@ -46,6 +48,7 @@ class IdentitySecurityRegressionTest {
         tenantController.setBootstrapToken("0123456789abcdef0123456789abcdef");
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(tenantController)
                 .setControllerAdvice(new IdentityExceptionHandler())
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
                 .build();
 
         mockMvc.perform(post("/admin/v1/tenants/bootstrap")
@@ -77,6 +80,7 @@ class IdentitySecurityRegressionTest {
                 Mockito.mock(DisableUserUseCase.class));
         MockMvc userMvc = MockMvcBuilders.standaloneSetup(userController)
                 .setControllerAdvice(new IdentityExceptionHandler())
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
                 .build();
 
         userMvc.perform(get("/admin/v1/users/99")
@@ -92,6 +96,7 @@ class IdentitySecurityRegressionTest {
                 Mockito.mock(UserRepository.class));
         MockMvc tenantMvc = MockMvcBuilders.standaloneSetup(tenantController)
                 .setControllerAdvice(new IdentityExceptionHandler())
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
                 .build();
 
         tenantMvc.perform(get("/admin/v1/tenants/99999")

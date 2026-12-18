@@ -4,7 +4,7 @@ import cc.ivera.iam.common.core.id.PositiveIdGenerator;
 import cc.ivera.iam.auth.application.port.out.SessionProjectionOutboxAppender;
 import cc.ivera.iam.auth.application.port.out.SessionRevoker;
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.RevocableSessionRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.RevocableSessionRow;
 import cc.ivera.iam.common.security.session.SessionProjectionStatus;
 import cc.ivera.iam.common.security.session.SessionSecurityProjection;
 import org.springframework.transaction.PlatformTransactionManager;

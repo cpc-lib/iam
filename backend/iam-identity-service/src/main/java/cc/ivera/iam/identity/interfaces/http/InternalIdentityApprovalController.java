@@ -3,8 +3,10 @@ package cc.ivera.iam.identity.interfaces.http;
 import cc.ivera.iam.identity.application.service.PermissionApprovalUseCase;
 import cc.ivera.iam.identity.application.service.QueryAssigneeDirectoryUseCase;
 import cc.ivera.iam.identity.domain.model.ApprovalStatus;
+import cc.ivera.iam.identity.domain.model.DepartmentMemberAssignment;
 import cc.ivera.iam.identity.domain.model.PermissionApprovalRequest;
 import cc.ivera.iam.identity.domain.model.User;
+import cc.ivera.iam.identity.domain.model.UserDepartmentAssignment;
 import cc.ivera.iam.common.web.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -68,10 +71,11 @@ public class InternalIdentityApprovalController {
     @GetMapping("/identity/departments/{departmentId}/members")
     public ResponseEntity<ApiResponse<List<DepartmentMemberDirectoryDto>>> listDepartmentMembers(
             @RequestParam long tenantId,
-            @PathVariable long departmentId) {
+            @PathVariable long departmentId,
+            @RequestParam(defaultValue = "true") boolean includeSecondary) {
         String traceId = UUID.randomUUID().toString();
         List<DepartmentMemberDirectoryDto> dtos = queryAssigneeDirectoryUseCase
-                .listDepartmentMembers(tenantId, departmentId)
+                .listDepartmentMemberAssignments(tenantId, departmentId, includeSecondary)
                 .stream()
                 .map(DepartmentMemberDirectoryDto::from)
                 .toList();
@@ -81,10 +85,20 @@ public class InternalIdentityApprovalController {
     @GetMapping("/identity/departments/{departmentId}/members/count")
     public ResponseEntity<ApiResponse<Integer>> countDepartmentMembers(
             @RequestParam long tenantId,
-            @PathVariable long departmentId) {
+            @PathVariable long departmentId,
+            @RequestParam(defaultValue = "true") boolean includeSecondary) {
         String traceId = UUID.randomUUID().toString();
         return ResponseEntity.ok(ApiResponse.ok(
-                queryAssigneeDirectoryUseCase.countDepartmentMembers(tenantId, departmentId), traceId));
+                queryAssigneeDirectoryUseCase.countDepartmentMembers(tenantId, departmentId, includeSecondary), traceId));
+    }
+
+    @GetMapping("/identity/positions/{positionId}/assignments/count")
+    public ResponseEntity<ApiResponse<Integer>> countPositionAssignments(
+            @RequestParam long tenantId,
+            @PathVariable long positionId) {
+        String traceId = UUID.randomUUID().toString();
+        return ResponseEntity.ok(ApiResponse.ok(
+                queryAssigneeDirectoryUseCase.countPositionAssignments(tenantId, positionId), traceId));
     }
 
     @PostMapping("/approvals/{requestId}/workflow-callback")
@@ -115,6 +129,7 @@ public class InternalIdentityApprovalController {
     }
 
     public record DepartmentMemberDirectoryDto(
+            String assignmentId,
             String userId,
             String username,
             String displayName,
@@ -122,10 +137,36 @@ public class InternalIdentityApprovalController {
             String phone,
             String status,
             String departmentId,
-            String positionId) {
+            String positionId,
+            String assignmentType,
+            boolean isPrimary,
+            Instant effectiveFrom,
+            Instant effectiveTo,
+            Instant joinedAt) {
+
+        public static DepartmentMemberDirectoryDto from(DepartmentMemberAssignment item) {
+            User user = item.user();
+            UserDepartmentAssignment assignment = item.assignment();
+            return new DepartmentMemberDirectoryDto(
+                    Long.toUnsignedString(assignment.id()),
+                    Long.toUnsignedString(user.id()),
+                    user.username(),
+                    user.displayName(),
+                    user.email(),
+                    user.phone(),
+                    user.status().name(),
+                    Long.toUnsignedString(assignment.departmentId()),
+                    assignment.positionId() == null ? null : Long.toUnsignedString(assignment.positionId()),
+                    assignment.assignmentType().name(),
+                    assignment.primary(),
+                    assignment.effectiveFrom(),
+                    assignment.effectiveTo(),
+                    assignment.effectiveFrom());
+        }
 
         public static DepartmentMemberDirectoryDto from(User user) {
             return new DepartmentMemberDirectoryDto(
+                    null,
                     Long.toUnsignedString(user.id()),
                     user.username(),
                     user.displayName(),
@@ -133,7 +174,12 @@ public class InternalIdentityApprovalController {
                     user.phone(),
                     user.status().name(),
                     user.departmentId() == null ? null : Long.toUnsignedString(user.departmentId()),
-                    user.positionId() == null ? null : Long.toUnsignedString(user.positionId()));
+                    user.positionId() == null ? null : Long.toUnsignedString(user.positionId()),
+                    "PRIMARY",
+                    true,
+                    user.createdAt(),
+                    null,
+                    user.createdAt());
         }
     }
 

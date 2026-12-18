@@ -32,9 +32,20 @@ class TrustedRequestContextResolverTest {
     }
 
     @Test
-    void fallsBackToClientParametersOnlyWhenDelegationNotActive() {
+    void fallsBackToClientParametersOnlyWithExplicitDevelopmentOptIn() {
         MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, Boolean.TRUE);
         assertThat(TrustedRequestContextResolver.resolveTenantId(request, 1001L)).isEqualTo(1001L);
         assertThat(TrustedRequestContextResolver.resolveSubjectId(request, 2002L)).isEqualTo(2002L);
+    }
+
+    @Test
+    void rejectsClientParametersWithoutVerifiedContextOrExplicitOptIn() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        assertThatThrownBy(() -> TrustedRequestContextResolver.resolveTenantId(request, 1001L))
+                .isInstanceOf(TrustedContextViolationException.class)
+                .hasMessageContaining("Verified delegation");
+        assertThatThrownBy(() -> TrustedRequestContextResolver.resolveSubjectId(request, 2002L))
+                .isInstanceOf(TrustedContextViolationException.class);
     }
 }

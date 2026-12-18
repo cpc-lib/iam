@@ -62,6 +62,7 @@ class AuthLoginAuditEventListenerTest {
                 "SESSION",
                 101L,
                 "{\"requestId\":\"req-1\"}",
+                null,
                 Instant.parse("2026-10-04T12:30:00Z")));
     }
 

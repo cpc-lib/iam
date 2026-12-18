@@ -6,6 +6,7 @@ import cc.ivera.iam.identity.domain.model.ApprovalStatus;
 import cc.ivera.iam.identity.domain.model.PermissionApprovalRequest;
 import cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper;
 
+import cc.ivera.iam.identity.infrastructure.persistence.row.PermissionApprovalRow;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -102,7 +103,18 @@ public final class JdbcPermissionApprovalRepository implements PermissionApprova
                 durationHours) == 1;
     }
 
-    private static PermissionApprovalRequest toDomain(IdentityPersistenceMapper.PermissionApprovalRow row) {
+    @Override
+    public boolean updateWorkflowStarted(
+            long tenantId,
+            long id,
+            String processInstanceId,
+            String workflowKey,
+            Integer workflowVersion) {
+        return mapper.updatePermissionApprovalWorkflowStarted(
+                tenantId, id, processInstanceId, workflowKey, workflowVersion) == 1;
+    }
+
+    private static PermissionApprovalRequest toDomain(PermissionApprovalRow row) {
         return new PermissionApprovalRequest(
                 row.id(),
                 row.tenantId(),

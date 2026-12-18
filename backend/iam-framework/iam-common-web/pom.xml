@@ -17,6 +17,11 @@
             <artifactId>iam-common-core</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>cc.ivera.iam</groupId>
+            <artifactId>iam-common-security</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- 错误响应统一装配需要解析 MDC traceId；业务微服务均已直接依赖该模块，故此处按可选依赖引入。 -->
         <dependency>
             <groupId>cc.ivera.iam</groupId>

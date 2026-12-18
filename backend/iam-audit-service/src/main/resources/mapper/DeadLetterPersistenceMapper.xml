@@ -3,7 +3,7 @@
 <mapper namespace="cc.ivera.iam.audit.infrastructure.persistence.mapper.DeadLetterPersistenceMapper">
 
     <resultMap id="deadLetterRowResultMap"
-               type="cc.ivera.iam.audit.infrastructure.persistence.mapper.DeadLetterRow">
+               type="cc.ivera.iam.audit.infrastructure.persistence.row.DeadLetterRow">
         <constructor>
             <idArg column="id" javaType="_long"/>
             <arg column="tenant_id" javaType="java.lang.Long"/>

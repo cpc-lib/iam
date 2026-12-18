@@ -12,6 +12,7 @@ import cc.ivera.iam.auth.infrastructure.persistence.ScheduledOrphanLoginSessionR
 import cc.ivera.iam.auth.infrastructure.persistence.ScheduledAuthHistoryCleanupTask;
 import cc.ivera.iam.auth.infrastructure.persistence.ScheduledWebAuthnChallengeCleanupTask;
 import cc.ivera.iam.lock.DistributedLockPort;
+import cc.ivera.iam.auth.infrastructure.properties.SessionIssuanceProperties;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import cc.ivera.iam.auth.infrastructure.persistence.TransactionalJdbcLoginDeliveryConfirmer;

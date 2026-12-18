@@ -2,6 +2,7 @@ import http from '@/api/client/http'
 import type {
   BindUserRoleCommand,
   CreateRoleRequest,
+  PermissionCatalogEntry,
   ReplaceRolePermissionsRequest,
   RoleItem,
   RolePermissionResponse,
@@ -55,6 +56,24 @@ export async function createRole(req: CreateRoleRequest, tenantId?: string): Pro
     headers: { 'Idempotency-Key': newIdempotencyKey() },
   })
   return data
+}
+
+/** 获取当前租户权限目录（GET /admin/v1/roles/permissions/catalog，DEF-174） */
+export async function getPermissionCatalog(): Promise<PermissionCatalogEntry[]> {
+  const { data } = await http.get<PermissionCatalogEntry[]>('/admin/v1/roles/permissions/catalog')
+  return (data ?? []).map((entry) => ({
+    ...entry,
+    permissionId: String(entry.permissionId),
+  }))
+}
+
+/** 获取角色已绑定的后端 API 权限列表（GET /admin/v1/roles/{roleId}/permissions，DEF-174） */
+export async function getRolePermissions(roleId: string): Promise<PermissionCatalogEntry[]> {
+  const { data } = await http.get<PermissionCatalogEntry[]>(`/admin/v1/roles/${roleId}/permissions`)
+  return (data ?? []).map((entry) => ({
+    ...entry,
+    permissionId: String(entry.permissionId),
+  }))
 }
 
 /** 替换角色权限集（PUT /admin/v1/roles/{roleId}/permissions → 200） */

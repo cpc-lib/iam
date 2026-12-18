@@ -4,6 +4,7 @@ import cc.ivera.iam.common.core.id.PositiveIdGenerator;
 import cc.ivera.iam.identity.application.port.out.UserRepository;
 import cc.ivera.iam.identity.application.port.out.UserSessionRevocationPort;
 import cc.ivera.iam.identity.domain.model.User;
+import cc.ivera.iam.identity.domain.model.UserIdentity;
 import cc.ivera.iam.identity.domain.model.UserStatus;
 import cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
@@ -20,23 +21,33 @@ public class JdbcUserRepository implements UserRepository {
     private final PositiveIdGenerator idGenerator;
     private final UserSessionRevocationPort authCredentialPort;
     private final Argon2PasswordEncoder passwordEncoder;
+    private final long rootTenantId;
 
     public JdbcUserRepository(IdentityPersistenceMapper mapper) {
-        this(mapper, null, null);
+        this(mapper, null, null, 0L);
     }
 
     public JdbcUserRepository(IdentityPersistenceMapper mapper, PositiveIdGenerator idGenerator) {
-        this(mapper, idGenerator, null);
+        this(mapper, idGenerator, null, 0L);
     }
 
     public JdbcUserRepository(
             IdentityPersistenceMapper mapper,
             PositiveIdGenerator idGenerator,
             UserSessionRevocationPort authCredentialPort) {
+        this(mapper, idGenerator, authCredentialPort, 0L);
+    }
+
+    public JdbcUserRepository(
+            IdentityPersistenceMapper mapper,
+            PositiveIdGenerator idGenerator,
+            UserSessionRevocationPort authCredentialPort,
+            long rootTenantId) {
         this.mapper = Objects.requireNonNull(mapper, "mapper must not be null");
         this.idGenerator = idGenerator;
         this.authCredentialPort = authCredentialPort;
         this.passwordEncoder = new Argon2PasswordEncoder(16, 32, 1, 19456, 2);
+        this.rootTenantId = rootTenantId;
     }
 
     @Override
@@ -101,6 +112,23 @@ public class JdbcUserRepository implements UserRepository {
     }
 
     @Override
+    public boolean syncPrimaryDepartmentMirror(
+            long tenantId,
+            long userId,
+            Long departmentId,
+            Long positionId,
+            Long expectedVersion) {
+        int updated = mapper.syncUserPrimaryDepartmentMirror(
+                tenantId,
+                userId,
+                departmentId,
+                positionId,
+                expectedVersion,
+                Instant.now());
+        return updated == 1;
+    }
+
+    @Override
     public List<User> listUsers(
             Long tenantId,
             String keyword,
@@ -111,6 +139,19 @@ public class JdbcUserRepository implements UserRepository {
             int limit) {
         String statusStr = status == null ? null : status.name();
         return mapper.listUsers(tenantId, keyword, departmentId, positionId, statusStr, offset, limit);
+    }
+
+    @Override
+    public List<User> listUsersByCursor(
+            Long tenantId,
+            String keyword,
+            Long departmentId,
+            Long positionId,
+            UserStatus status,
+            Long cursorId,
+            int limit) {
+        String statusStr = status == null ? null : status.name();
+        return mapper.listUsersByCursor(tenantId, keyword, departmentId, positionId, statusStr, cursorId, limit);
     }
 
     @Override
@@ -144,15 +185,19 @@ public class JdbcUserRepository implements UserRepository {
 
     @Override
     public boolean isTenantAdmin(long tenantId, long userId) {
-        User user = mapper.selectUserById(tenantId, userId);
-        if (user != null && "tenant_admin".equalsIgnoreCase(user.username())) {
-            return true;
-        }
-        if (mapper.countTenantAdminRolesByUser(tenantId, userId) > 0) {
-            return true;
-        }
-        Long minUserId = mapper.selectMinUserIdByTenantId(tenantId);
-        return minUserId != null && minUserId == userId;
+        // DEF-167: administrator status derives solely from the active TENANT_ADMIN role
+        // binding; username matching and MIN(user_id) heuristics were removed because they
+        // granted authority without any auditable, revocable assignment.
+        return mapper.countTenantAdminRolesByUser(tenantId, userId) > 0;
+    }
+
+    @Override
+    public boolean isPlatformAdmin(long tenantId, long userId) {
+        // DEF-167: the SUPER_ADMIN role code grants platform authority only inside the
+        // configured root tenant; any other tenant holding the same code stays tenant-scoped.
+        return rootTenantId > 0
+                && tenantId == rootTenantId
+                && hasRoleCode(tenantId, userId, "SUPER_ADMIN");
     }
 
     @Override
@@ -164,8 +209,13 @@ public class JdbcUserRepository implements UserRepository {
 
     @Override
     public void resetPassword(long tenantId, long userId, String passwordPhc) {
+        resetPassword(tenantId, userId, passwordPhc, false);
+    }
+
+    @Override
+    public void resetPassword(long tenantId, long userId, String passwordPhc, boolean requireReset) {
         if (authCredentialPort != null) {
-            authCredentialPort.resetPasswordCredential(tenantId, userId, passwordPhc);
+            authCredentialPort.resetPasswordCredential(tenantId, userId, passwordPhc, requireReset);
         }
     }
 
@@ -187,6 +237,11 @@ public class JdbcUserRepository implements UserRepository {
                 credentialRef,
                 status != null ? status : "ACTIVE",
                 Instant.now());
+    }
+
+    @Override
+    public List<UserIdentity> findIdentitiesByUser(long tenantId, long userId) {
+        return mapper.selectIdentitiesByUser(tenantId, userId);
     }
 
     @Override

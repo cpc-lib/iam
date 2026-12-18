@@ -50,6 +50,20 @@ export interface CreateDataScopeRequest {
   customPolicyId?: IamId | null
 }
 
+export interface UpdateDataScopeRequest {
+  scopeName: string
+  scopeType: DataScopeType
+  customPolicyId?: IamId | null
+}
+
+export interface UpdateFieldPolicyRequest {
+  readable: boolean
+  writable: boolean
+  hidden: boolean
+  maskStrategyId?: IamId | null
+  priority: number
+}
+
 export interface DataScopeBinding {
   dataScopeId: IamId
   mergeMode: DataScopeMergeMode
@@ -60,6 +74,48 @@ export interface DataScopeBinding {
 export interface ReplaceDataScopesRequest {
   bindingVersion: number
   bindings: DataScopeBinding[]
+}
+
+/** 数据范围只读列表项（DEF-178：GET /admin/v1/data-scopes） */
+export interface DataScopeListItem {
+  id: IamId
+  scopeCode: string
+  scopeName: string
+  scopeType: DataScopeType
+  customPolicyId?: IamId | null
+  version: number
+  createdAt?: string | null
+}
+
+/** 字段策略只读列表项（DEF-178：GET /admin/v1/field-policies） */
+export interface FieldPolicyListItem {
+  id: IamId
+  resourceId: IamId
+  resourceCode: string
+  operationId: IamId
+  operationCode: string
+  fieldId: IamId
+  fieldCode?: string | null
+  readable: boolean
+  writable: boolean
+  hidden: boolean
+  maskStrategyId?: IamId | null
+  priority: number
+  version: number
+}
+
+/** 资源字段只读列表项（DEF-178：GET /admin/v1/resources/{resourceId}/fields） */
+export interface ResourceFieldListItem {
+  id: IamId
+  resourceId: IamId
+  fieldCode: string
+  propertyPath: string
+  columnName?: string | null
+  dataType: FieldDataType
+  sensitiveLevel: SensitiveLevel
+  systemManaged: boolean
+  status: string
+  version: number
 }
 
 // ---------- 资源字段元数据 ----------
@@ -96,12 +152,31 @@ export interface ReplaceFieldPoliciesRequest {
   fieldPolicyIds: IamId[]
 }
 
-// ---------- 决策解释 ----------
+// ---------- 决策解释与在线授权模拟器（DEF-181） ----------
 
 export interface ExplainResponse {
   decisionId: IamId
   decision: AuthorizationDecision
   reasonCode: string
+  evaluatedAt: string
+  sanitizedSteps: string[]
+}
+
+export interface SimulateAuthorizationRequest {
+  subjectId: IamId
+  resourceCode: string
+  operationCode: string
+  resourceInstanceId?: string | null
+  context?: Record<string, unknown>
+}
+
+export interface SimulateAuthorizationResponse {
+  decisionId: IamId
+  decision: AuthorizationDecision
+  reasonCode: string
+  permissionVersion: number
+  matchedGrantIds: IamId[]
+  obligations: Record<string, unknown>
   evaluatedAt: string
   sanitizedSteps: string[]
 }

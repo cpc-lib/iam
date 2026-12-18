@@ -37,11 +37,43 @@ mybatis-plus:
     arg-name-based-constructor-auto-mapping: true
 
 iam:
+  # SPEC §10.9 分库分表：默认关闭；启用后 spring.datasource 不再参与运行时数据源构建。
+  # iam_audit_log / iam_mq_dead_letter 均含 tenant_id 列，无全局表。
+  # 注意（§10.9.8）：iam_mq_dead_letter.tenant_id 可空，缺失租户头的全局运维消息无法按租户哈希路由；
+  # 启用分片前须保证死信入库时 tenant_id 非空，否则写入将按 Fail-Closed 抛错。
+  sharding:
+    enabled: ${IAM_SHARDING_ENABLED:false}
+    sharding-column: tenant_id
+    validate-topology: true
+    shards:
+      - name: ds0
+        url: ${IAM_SHARDING_DS0_URL:jdbc:mysql://localhost:3306/iam_audit_0?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+      - name: ds1
+        url: ${IAM_SHARDING_DS1_URL:jdbc:mysql://localhost:3306/iam_audit_1?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+    migration:
+      locations: classpath:db/migration
+      history-table: flyway_schema_history
   audit:
     enabled: ${IAM_AUDIT_ENABLED:true}
     node-id: ${IAM_AUDIT_NODE_ID:1}
     auth-login:
       queue: ${IAM_AUDIT_AUTH_LOGIN_QUEUE:iam.audit.auth-login}
+    unified:
+      queue: ${IAM_AUDIT_UNIFIED_QUEUE:iam.audit.unified}
+    # SIEM 外发（spec §14.2.7）：默认关闭；webhook 模式必须先配置转发 URL，否则启动失败。
+    forwarding:
+      mode: ${IAM_AUDIT_FORWARDING_MODE:none}
+      webhook:
+        url: ${IAM_AUDIT_FORWARDING_WEBHOOK_URL:}
+    # 按租户保留周期清理（spec §14.2.7）：未配置保留策略的租户永不删除。
+    purge:
+      cron: ${IAM_AUDIT_PURGE_CRON:0 30 3 * * ?}
     olap:
       engine: ${IAM_AUDIT_OLAP_ENGINE:relational}
     # Real Parquet -> RustFS cold-archive pipeline (DEF-052). Fail-Closed: disabled until
@@ -87,6 +119,7 @@ iam:
       issuer: iam-gateway
       audience: iam-audit-service
       protected-paths:
+        - /internal/**
         - /admin/v1/**
         - /api/v1/audit/**
       maximum-ttl: 30s

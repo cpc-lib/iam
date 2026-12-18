@@ -4,6 +4,7 @@ import cc.ivera.iam.workflow.application.port.out.WorkflowRouteBindingRepository
 import cc.ivera.iam.workflow.domain.model.WorkflowRouteBinding;
 import cc.ivera.iam.workflow.infrastructure.persistence.mapper.WorkflowPersistenceMapper;
 
+import cc.ivera.iam.workflow.infrastructure.persistence.row.WorkflowRouteBindingRow;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -63,7 +64,7 @@ public final class JdbcWorkflowRouteBindingRepository implements WorkflowRouteBi
         return mapper.deleteRouteBinding(tenantId, id) == 1;
     }
 
-    private static WorkflowRouteBinding toDomain(WorkflowPersistenceMapper.WorkflowRouteBindingRow r) {
+    private static WorkflowRouteBinding toDomain(WorkflowRouteBindingRow r) {
         return new WorkflowRouteBinding(
                 r.id(), r.tenantId(), r.routeName(), r.requestType(), r.priority(),
                 r.matchConditionJson(), r.modelKey(), r.processDefinitionKey(),

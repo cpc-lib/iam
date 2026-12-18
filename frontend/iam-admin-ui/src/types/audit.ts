@@ -94,3 +94,21 @@ export interface DeadLetterQueryParams {
   queueName?: string
   limit?: number
 }
+
+// ---------- 统一审计管线：防篡改哈希链与保留周期（spec §14.2.7） ----------
+
+/** GET /admin/v1/audit/chain-verification 返回结果 */
+export interface AuditChainVerificationResult {
+  tenantId: AuditId
+  verifiedCount: number
+  /** 首个校验不通过的日志 ID；链路一致时为 null */
+  firstBrokenLogId: AuditId | null
+  consistent: boolean
+}
+
+/** GET /admin/v1/audit/retention-policy 返回结果 */
+export interface AuditRetentionPolicy {
+  tenantId: AuditId
+  retentionDays: number
+  updatedAt: string
+}

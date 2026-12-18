@@ -36,4 +36,16 @@ public interface PermissionApprovalRepository {
             long id,
             String justification,
             int durationHours);
+
+    /**
+     * 回填工作流实例信息并把 {@code SUBMITTING} 推进到 {@code IN_PROGRESS}。
+     *
+     * @return 是否发生迁移（重复投递返回 {@code false}，视为幂等成功）
+     */
+    boolean updateWorkflowStarted(
+            long tenantId,
+            long id,
+            String processInstanceId,
+            String workflowKey,
+            Integer workflowVersion);
 }

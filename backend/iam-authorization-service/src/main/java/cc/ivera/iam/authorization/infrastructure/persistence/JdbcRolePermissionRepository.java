@@ -51,4 +51,28 @@ public final class JdbcRolePermissionRepository implements RolePermissionReposit
     public List<Long> findActivePermissionIds(long tenantId, long roleId) {
         return mapper.selectActiveRolePermissionIds(tenantId, roleId);
     }
+
+    @Override
+    public List<CatalogEntry> findCatalog(long tenantId) {
+        return mapper.selectPermissionCatalog(tenantId).stream()
+                .map(JdbcRolePermissionRepository::toCatalogEntry)
+                .toList();
+    }
+
+    @Override
+    public List<CatalogEntry> findRolePermissions(long tenantId, long roleId) {
+        return mapper.selectRolePermissionCatalog(tenantId, roleId).stream()
+                .map(JdbcRolePermissionRepository::toCatalogEntry)
+                .toList();
+    }
+
+    private static CatalogEntry toCatalogEntry(
+            cc.ivera.iam.authorization.infrastructure.persistence.row.PermissionCatalogRow row) {
+        return new CatalogEntry(
+                row.permissionId(),
+                row.resourceCode(),
+                row.resourceName(),
+                row.operationCode(),
+                row.operationName());
+    }
 }

@@ -31,6 +31,17 @@
         </constructor>
     </resultMap>
 
+    <resultMap id="userIdentityResultMap" type="cc.ivera.iam.identity.domain.model.UserIdentity">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="tenant_id" javaType="_long"/>
+            <arg column="user_id" javaType="_long"/>
+            <arg column="identity_type" javaType="string"/>
+            <arg column="identity_key" javaType="string"/>
+            <arg column="status" javaType="string"/>
+        </constructor>
+    </resultMap>
+
     <resultMap id="roleResultMap" type="cc.ivera.iam.identity.domain.model.Role">
         <constructor>
             <idArg column="id" javaType="_long"/>
@@ -56,6 +67,26 @@
             <arg column="start_time" javaType="java.time.Instant"/>
             <arg column="expire_time" javaType="java.time.Instant"/>
             <arg column="version" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="userDepartmentRowResultMap" type="cc.ivera.iam.identity.infrastructure.persistence.row.UserDepartmentRow">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="tenant_id" javaType="_long"/>
+            <arg column="user_id" javaType="_long"/>
+            <arg column="department_id" javaType="_long"/>
+            <arg column="position_id" javaType="java.lang.Long"/>
+            <arg column="assignment_type" javaType="string"/>
+            <arg column="is_primary" javaType="_boolean"/>
+            <arg column="reporting_manager_id" javaType="java.lang.Long"/>
+            <arg column="sort_order" javaType="_int"/>
+            <arg column="status" javaType="string"/>
+            <arg column="effective_from" javaType="java.time.Instant"/>
+            <arg column="effective_to" javaType="java.time.Instant"/>
+            <arg column="version" javaType="_long"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
         </constructor>
     </resultMap>
 
@@ -91,12 +122,39 @@
 
     <update id="updateTenantStatus">
         UPDATE iam_tenant
-        SET status = #{status}, version = version + 1, updated_at = #{now}
+        SET status = #{status},
+            session_revocation_status = CASE WHEN #{status} = 'DISABLED' THEN 'PENDING' ELSE 'COMPLETED' END,
+            version = version + 1, updated_at = #{now}
         WHERE id = #{tenantId}
         <if test="expectedVersion != null">
             AND version = #{expectedVersion}
         </if>
         AND delete_marker = 0
+    </update>
+
+    <!-- DEF-155: the revocation intent is written atomically with the DISABLED transition above,
+         so a crash between the two can never leave a disabled tenant with live sessions and no
+         pending flag. These statements drive the idempotent retry path. -->
+    <select id="selectTenantSessionRevocationStatus" resultType="java.lang.String">
+        SELECT session_revocation_status
+        FROM iam_tenant
+        WHERE id = #{tenantId} AND delete_marker = 0
+    </select>
+
+    <select id="selectPendingSessionRevocationTenantIds" resultType="long">
+        SELECT id
+        FROM iam_tenant
+        WHERE delete_marker = 0
+          AND status = 'DISABLED'
+          AND session_revocation_status = 'PENDING'
+        ORDER BY id ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="markTenantSessionRevocationCompleted">
+        UPDATE iam_tenant
+        SET session_revocation_status = 'COMPLETED', updated_at = #{now}
+        WHERE id = #{tenantId} AND session_revocation_status = 'PENDING'
     </update>
 
     <update id="updateTenantName">
@@ -131,49 +189,104 @@
     </select>
 
     <select id="listUsers" resultMap="userResultMap">
-        SELECT id, tenant_id, username, display_name, email, phone, department_id, position_id, status, version, created_at, updated_at
-        FROM iam_user
+        SELECT u.id, u.tenant_id, u.username, u.display_name, u.email, u.phone, u.department_id, u.position_id, u.status, u.version, u.created_at, u.updated_at
+        FROM iam_user u
         <where>
-            <if test="tenantId != null and tenantId &gt; 0">
-                tenant_id = #{tenantId}
-            </if>
-            AND delete_marker = 0
-            <if test="departmentId != null">
-                AND department_id = #{departmentId}
-            </if>
-            <if test="positionId != null">
-                AND position_id = #{positionId}
+            u.tenant_id = #{tenantId}
+            AND u.delete_marker = 0
+            <if test="departmentId != null or positionId != null">
+                AND EXISTS (
+                    SELECT 1
+                    FROM iam_user_department ud
+                    WHERE ud.tenant_id = u.tenant_id
+                      AND ud.user_id = u.id
+                      AND ud.status = 'ACTIVE'
+                      AND ud.effective_from &lt;= CURRENT_TIMESTAMP(3)
+                      AND (ud.effective_to IS NULL OR ud.effective_to &gt; CURRENT_TIMESTAMP(3))
+                      <if test="departmentId != null">
+                          AND ud.department_id = #{departmentId}
+                      </if>
+                      <if test="positionId != null">
+                          AND ud.position_id = #{positionId}
+                      </if>
+                )
             </if>
             <if test="status != null and status != ''">
-                AND status = #{status}
+                AND u.status = #{status}
             </if>
             <if test="keyword != null and keyword != ''">
-                AND (username LIKE CONCAT('%', #{keyword}, '%') OR display_name LIKE CONCAT('%', #{keyword}, '%') OR email LIKE CONCAT('%', #{keyword}, '%') OR phone LIKE CONCAT('%', #{keyword}, '%'))
+                AND (u.username LIKE CONCAT('%', #{keyword}, '%') OR u.display_name LIKE CONCAT('%', #{keyword}, '%') OR u.email LIKE CONCAT('%', #{keyword}, '%') OR u.phone LIKE CONCAT('%', #{keyword}, '%'))
             </if>
         </where>
-        ORDER BY id DESC
+        ORDER BY u.id DESC
         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="listUsersByCursor" resultMap="userResultMap">
+        SELECT u.id, u.tenant_id, u.username, u.display_name, u.email, u.phone, u.department_id, u.position_id, u.status, u.version, u.created_at, u.updated_at
+        FROM iam_user u
+        <where>
+            u.tenant_id = #{tenantId}
+            AND u.delete_marker = 0
+            <if test="departmentId != null or positionId != null">
+                AND EXISTS (
+                    SELECT 1
+                    FROM iam_user_department ud
+                    WHERE ud.tenant_id = u.tenant_id
+                      AND ud.user_id = u.id
+                      AND ud.status = 'ACTIVE'
+                      AND ud.effective_from &lt;= CURRENT_TIMESTAMP(3)
+                      AND (ud.effective_to IS NULL OR ud.effective_to &gt; CURRENT_TIMESTAMP(3))
+                      <if test="departmentId != null">
+                          AND ud.department_id = #{departmentId}
+                      </if>
+                      <if test="positionId != null">
+                          AND ud.position_id = #{positionId}
+                      </if>
+                )
+            </if>
+            <if test="status != null and status != ''">
+                AND u.status = #{status}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (u.username LIKE CONCAT('%', #{keyword}, '%') OR u.display_name LIKE CONCAT('%', #{keyword}, '%') OR u.email LIKE CONCAT('%', #{keyword}, '%') OR u.phone LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="cursorId != null">
+                AND u.id &lt; #{cursorId}
+            </if>
+        </where>
+        ORDER BY u.id DESC
+        LIMIT #{limit}
     </select>
 
     <select id="countUsers" resultType="long">
         SELECT COUNT(*)
-        FROM iam_user
+        FROM iam_user u
         <where>
-            <if test="tenantId != null and tenantId &gt; 0">
-                tenant_id = #{tenantId}
-            </if>
-            AND delete_marker = 0
-            <if test="departmentId != null">
-                AND department_id = #{departmentId}
-            </if>
-            <if test="positionId != null">
-                AND position_id = #{positionId}
+            u.tenant_id = #{tenantId}
+            AND u.delete_marker = 0
+            <if test="departmentId != null or positionId != null">
+                AND EXISTS (
+                    SELECT 1
+                    FROM iam_user_department ud
+                    WHERE ud.tenant_id = u.tenant_id
+                      AND ud.user_id = u.id
+                      AND ud.status = 'ACTIVE'
+                      AND ud.effective_from &lt;= CURRENT_TIMESTAMP(3)
+                      AND (ud.effective_to IS NULL OR ud.effective_to &gt; CURRENT_TIMESTAMP(3))
+                      <if test="departmentId != null">
+                          AND ud.department_id = #{departmentId}
+                      </if>
+                      <if test="positionId != null">
+                          AND ud.position_id = #{positionId}
+                      </if>
+                )
             </if>
             <if test="status != null and status != ''">
-                AND status = #{status}
+                AND u.status = #{status}
             </if>
             <if test="keyword != null and keyword != ''">
-                AND (username LIKE CONCAT('%', #{keyword}, '%') OR display_name LIKE CONCAT('%', #{keyword}, '%') OR email LIKE CONCAT('%', #{keyword}, '%') OR phone LIKE CONCAT('%', #{keyword}, '%'))
+                AND (u.username LIKE CONCAT('%', #{keyword}, '%') OR u.display_name LIKE CONCAT('%', #{keyword}, '%') OR u.email LIKE CONCAT('%', #{keyword}, '%') OR u.phone LIKE CONCAT('%', #{keyword}, '%'))
             </if>
         </where>
     </select>
@@ -190,19 +303,26 @@
         WHERE tenant_id = #{tenantId} AND id = #{userId} AND version = #{expectedVersion} AND delete_marker = 0
     </update>
 
+    <update id="syncUserPrimaryDepartmentMirror">
+        UPDATE iam_user
+        SET department_id = #{departmentId},
+            position_id = #{positionId},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{userId}
+          AND delete_marker = 0
+          <if test="expectedVersion != null">
+              AND version = #{expectedVersion}
+          </if>
+    </update>
+
     <update id="updateUserStatus">
         UPDATE iam_user
         SET status = #{status}, version = version + 1, updated_at = #{now}
         WHERE tenant_id = #{tenantId} AND id = #{userId}
           AND version = #{expectedVersion} AND delete_marker = 0
     </update>
-
-    <select id="selectMinUserIdByTenantId" resultType="java.lang.Long">
-        SELECT MIN(id)
-        FROM iam_user
-        WHERE tenant_id = #{tenantId}
-          AND delete_marker = 0
-    </select>
 
     <select id="countTenantAdminRolesByUser" resultType="int">
         SELECT COUNT(1)
@@ -238,6 +358,16 @@
             updated_at = #{now}
     </insert>
 
+    <select id="selectIdentitiesByUser" resultMap="userIdentityResultMap">
+        SELECT id, tenant_id, user_id, identity_type, identity_key, status
+        FROM iam_user_identity
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND status = 'ACTIVE'
+          AND delete_marker = 0
+        ORDER BY id ASC
+    </select>
+
     <insert id="insertRole">
         INSERT INTO iam_role
             (id, tenant_id, role_code, role_name, description, priority, status, version, created_at, updated_at)
@@ -248,12 +378,8 @@
     <select id="selectRoleById" resultMap="roleResultMap">
         SELECT id, tenant_id, role_code, role_name, description, priority, status, version, created_at, updated_at
         FROM iam_role
-        <where>
-            <if test="tenantId != null and tenantId != 10001">
-                tenant_id = #{tenantId}
-            </if>
-            AND id = #{roleId} AND delete_marker = 0
-        </where>
+        WHERE tenant_id = #{tenantId}
+          AND id = #{roleId} AND delete_marker = 0
     </select>
 
     <update id="updateRoleStatus">
@@ -261,11 +387,9 @@
         SET status = #{status},
             version = version + 1,
             updated_at = #{now}
-        WHERE id = #{roleId}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{roleId}
           AND delete_marker = 0
-          <if test="tenantId != null and tenantId != 10001">
-              AND tenant_id = #{tenantId}
-          </if>
           <if test="expectedVersion != null">
               AND version = #{expectedVersion}
           </if>
@@ -276,11 +400,9 @@
         SET delete_marker = id,
             version = version + 1,
             updated_at = #{now}
-        WHERE id = #{roleId}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{roleId}
           AND delete_marker = 0
-          <if test="tenantId != null and tenantId != 10001">
-              AND tenant_id = #{tenantId}
-          </if>
           <if test="expectedVersion != null">
               AND version = #{expectedVersion}
           </if>
@@ -292,7 +414,8 @@
             active_slot = NULL,
             version = version + 1,
             updated_at = #{now}
-        WHERE role_id = #{roleId}
+        WHERE tenant_id = #{tenantId}
+          AND role_id = #{roleId}
           AND status = 'ACTIVE'
     </update>
 
@@ -305,29 +428,8 @@
     <select id="selectRoles" resultMap="roleResultMap">
         SELECT DISTINCT r.id, r.tenant_id, r.role_code, r.role_name, r.description, r.priority, r.status, r.version, r.created_at, r.updated_at
         FROM iam_role r
-        <if test="userId != null and userId &gt; 0">
-            LEFT JOIN iam_user_role ur ON ur.role_id = r.id
-                <if test="tenantId != null and tenantId &gt; 0">
-                    AND ur.tenant_id = #{tenantId}
-                </if>
-                AND ur.user_id = #{userId}
-                AND ur.status = 'ACTIVE'
-                AND ur.active_slot = 1
-        </if>
-        <where>
-            <choose>
-                <when test="userId != null and userId &gt; 0 and tenantId != null and tenantId &gt; 0">
-                    (r.tenant_id = #{tenantId} OR ur.id IS NOT NULL)
-                </when>
-                <when test="tenantId != null and tenantId &gt; 0 and tenantId != 10001 and tenantId != 20001">
-                    (r.tenant_id = #{tenantId} OR r.tenant_id = 10001 OR r.tenant_id = 20001)
-                </when>
-                <when test="tenantId != null and tenantId &gt; 0">
-                    (r.tenant_id = #{tenantId} OR r.tenant_id = 20001)
-                </when>
-            </choose>
-            AND r.delete_marker = 0
-        </where>
+        WHERE r.tenant_id = #{tenantId}
+          AND r.delete_marker = 0
         ORDER BY r.priority DESC, r.id ASC
     </select>
 
@@ -340,9 +442,7 @@
           AND ur.active_slot = 1
           AND (ur.expire_time IS NULL OR ur.expire_time &gt; CURRENT_TIMESTAMP(3))
           AND r.delete_marker = 0
-          <if test="tenantId != null and tenantId &gt; 0">
-              AND ur.tenant_id = #{tenantId}
-          </if>
+          AND ur.tenant_id = #{tenantId}
         ORDER BY r.priority DESC, r.id ASC
     </select>
 
@@ -357,13 +457,13 @@
     <select id="selectRoleMenuIds" resultType="java.lang.Long">
         SELECT menu_id
         FROM iam_role_menu
-        WHERE role_id = #{roleId}
+        WHERE tenant_id = #{tenantId} AND role_id = #{roleId}
         ORDER BY menu_id ASC
     </select>
 
     <delete id="deleteRoleMenus">
         DELETE FROM iam_role_menu
-        WHERE role_id = #{roleId}
+        WHERE tenant_id = #{tenantId} AND role_id = #{roleId}
     </delete>
 
     <insert id="insertRoleMenu">
@@ -425,9 +525,7 @@
           AND ur.status = 'ACTIVE'
           AND ur.active_slot = 1
           AND u.delete_marker = 0
-          <if test="tenantId != null and tenantId &gt; 0">
-              AND u.tenant_id = #{tenantId}
-          </if>
+          AND u.tenant_id = #{tenantId}
         ORDER BY ur.created_at DESC
     </select>
 
@@ -435,6 +533,13 @@
         UPDATE iam_user_role
         SET status = 'REVOKED', active_slot = NULL, version = version + 1, updated_at = #{now}
         WHERE tenant_id = #{tenantId} AND user_id = #{userId} AND role_id = #{roleId}
+          AND status = 'ACTIVE' AND active_slot = 1
+    </update>
+
+    <update id="revokeAllActiveUserRolesByUser">
+        UPDATE iam_user_role
+        SET status = 'REVOKED', active_slot = NULL, version = version + 1, updated_at = #{now}
+        WHERE tenant_id = #{tenantId} AND user_id = #{userId}
           AND status = 'ACTIVE' AND active_slot = 1
     </update>
 
@@ -450,7 +555,7 @@
     </insert>
 
     <select id="selectSodPoliciesByTenant"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$SodPolicyRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.SodPolicyRow">
         SELECT id, tenant_id, policy_code, policy_name, description,
                conflicting_role_ids_json, max_allowed_roles, enforcement_mode,
                severity, status, version, created_at, updated_at
@@ -460,7 +565,7 @@
     </select>
 
     <select id="selectSodPolicyById"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$SodPolicyRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.SodPolicyRow">
         SELECT id, tenant_id, policy_code, policy_name, description,
                conflicting_role_ids_json, max_allowed_roles, enforcement_mode,
                severity, status, version, created_at, updated_at
@@ -489,7 +594,7 @@
     </insert>
 
     <select id="selectPermissionApprovalById"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$PermissionApprovalRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.PermissionApprovalRow">
         SELECT id, tenant_id, applicant_user_id, request_type, target_id,
                target_name, justification, duration_hours, status,
                process_instance_id, workflow_key, workflow_version,
@@ -500,7 +605,7 @@
     </select>
 
     <select id="selectPermissionApprovalsByTenant"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$PermissionApprovalRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.PermissionApprovalRow">
         SELECT id, tenant_id, applicant_user_id, request_type, target_id,
                target_name, justification, duration_hours, status,
                process_instance_id, workflow_key, workflow_version,
@@ -533,7 +638,19 @@
             version = version + 1
         WHERE tenant_id = #{tenantId}
           AND id = #{id}
-          AND status IN ('PENDING', 'IN_PROGRESS', 'RETURNED_FOR_REVISION')
+          AND status IN ('SUBMITTING', 'PENDING', 'IN_PROGRESS', 'RETURNED_FOR_REVISION')
+    </update>
+
+    <update id="updatePermissionApprovalWorkflowStarted">
+        UPDATE iam_permission_approval_request
+        SET process_instance_id = #{processInstanceId},
+            workflow_key = #{workflowKey},
+            workflow_version = #{workflowVersion},
+            status = 'IN_PROGRESS',
+            version = version + 1
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+          AND status = 'SUBMITTING'
     </update>
 
     <update id="updatePermissionApprovalRevision">
@@ -549,14 +666,23 @@
 
     <select id="selectActiveUsersByPositionId"
             resultMap="userResultMap">
-        SELECT id, tenant_id, username, display_name, email, phone,
-               department_id, position_id, status, version, created_at, updated_at
-        FROM iam_user
-        WHERE tenant_id = #{tenantId}
-          AND position_id = #{positionId}
-          AND status = 'ACTIVE'
-          AND delete_marker = 0
-        ORDER BY id ASC
+        SELECT u.id, u.tenant_id, u.username, u.display_name, u.email, u.phone,
+               u.department_id, u.position_id, u.status, u.version, u.created_at, u.updated_at
+        FROM iam_user u
+        WHERE u.tenant_id = #{tenantId}
+          AND u.status = 'ACTIVE'
+          AND u.delete_marker = 0
+          AND EXISTS (
+              SELECT 1
+              FROM iam_user_department ud
+              WHERE ud.tenant_id = u.tenant_id
+                AND ud.user_id = u.id
+                AND ud.position_id = #{positionId}
+                AND ud.status = 'ACTIVE'
+                AND ud.effective_from &lt;= CURRENT_TIMESTAMP(3)
+                AND (ud.effective_to IS NULL OR ud.effective_to &gt; CURRENT_TIMESTAMP(3))
+          )
+        ORDER BY u.id ASC
     </select>
 
     <select id="selectActiveUsersByIds"
@@ -586,7 +712,7 @@
     </insert>
 
     <select id="selectMenuById"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.MenuRow">
         SELECT id, tenant_id, parent_id, menu_key, title, path, icon,
                sort_order, status, publish_status, permission_code, component,
                visible, version, created_at, updated_at
@@ -595,7 +721,7 @@
     </select>
 
     <select id="selectMenuByKey"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.MenuRow">
         SELECT id, tenant_id, parent_id, menu_key, title, path, icon,
                sort_order, status, publish_status, permission_code, component,
                visible, version, created_at, updated_at
@@ -604,7 +730,7 @@
     </select>
 
     <select id="selectAllMenus"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.MenuRow">
         SELECT id, tenant_id, parent_id, menu_key, title, path, icon,
                sort_order, status, publish_status, permission_code, component,
                visible, version, created_at, updated_at
@@ -614,7 +740,7 @@
     </select>
 
     <select id="selectPublishedActiveMenus"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.MenuRow">
         SELECT id, tenant_id, parent_id, menu_key, title, path, icon,
                sort_order, status, publish_status, permission_code, component,
                visible, version, created_at, updated_at
@@ -624,7 +750,7 @@
     </select>
 
     <select id="selectPublishedMenusByUserRoles"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$MenuRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.MenuRow">
         SELECT DISTINCT m.id, m.tenant_id, m.parent_id, m.menu_key, m.title, m.path, m.icon,
                m.sort_order, m.status, m.publish_status, m.permission_code, m.component,
                m.visible, m.version, m.created_at, m.updated_at
@@ -740,7 +866,7 @@
     </update>
 
     <select id="selectDictTypeById"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictTypeRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.DictTypeRow">
         SELECT id, tenant_id, dict_type, dict_name, status, description, version, created_at, updated_at
         FROM iam_dict_type
         WHERE tenant_id = #{tenantId} AND id = #{id} AND delete_marker = 0
@@ -748,7 +874,7 @@
     </select>
 
     <select id="selectDictTypeByType"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictTypeRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.DictTypeRow">
         SELECT id, tenant_id, dict_type, dict_name, status, description, version, created_at, updated_at
         FROM iam_dict_type
         WHERE tenant_id = #{tenantId} AND dict_type = #{dictType} AND delete_marker = 0
@@ -756,7 +882,7 @@
     </select>
 
     <select id="selectDictTypesPage"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictTypeRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.DictTypeRow">
         SELECT id, tenant_id, dict_type, dict_name, status, description, version, created_at, updated_at
         FROM iam_dict_type
         WHERE tenant_id = #{tenantId} AND delete_marker = 0
@@ -813,7 +939,7 @@
     </update>
 
     <select id="selectDictDataById"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictDataRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.DictDataRow">
         SELECT id, tenant_id, dict_type, dict_label, dict_value, sort_order, status, css_tag, is_default, description, version, created_at, updated_at
         FROM iam_dict_data
         WHERE tenant_id = #{tenantId} AND id = #{id} AND delete_marker = 0
@@ -821,7 +947,7 @@
     </select>
 
     <select id="selectDictDataByType"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictDataRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.DictDataRow">
         SELECT id, tenant_id, dict_type, dict_label, dict_value, sort_order, status, css_tag, is_default, description, version, created_at, updated_at
         FROM iam_dict_data
         WHERE tenant_id = #{tenantId} AND dict_type = #{dictType} AND status = 'ACTIVE' AND delete_marker = 0
@@ -829,7 +955,7 @@
     </select>
 
     <select id="selectDictDataPage"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$DictDataRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.DictDataRow">
         SELECT id, tenant_id, dict_type, dict_label, dict_value, sort_order, status, css_tag, is_default, description, version, created_at, updated_at
         FROM iam_dict_data
         WHERE tenant_id = #{tenantId} AND delete_marker = 0
@@ -862,7 +988,7 @@
     </select>
 
     <select id="selectUiPageSchemaByKey"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$UiPageSchemaRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.UiPageSchemaRow">
         SELECT page_key AS pageKey,
                title,
                resource_type AS resourceType,
@@ -874,11 +1000,192 @@
     </select>
 
     <select id="selectUiFieldSchemaByResourceType"
-            resultType="cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper$UiFieldSchemaRow">
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.UiFieldSchemaRow">
         SELECT resource_type AS resourceType,
                fields_json AS fieldsJson
         FROM iam_ui_field_schema
         WHERE resource_type = #{resourceType} AND status = 'ACTIVE'
         LIMIT 1
+    </select>
+
+    <insert id="insertUserDepartment">
+        INSERT INTO iam_user_department (
+            id, tenant_id, user_id, department_id, position_id,
+            assignment_type, is_primary, primary_slot, active_slot,
+            reporting_manager_id, sort_order, status,
+            effective_from, effective_to, version, created_at, updated_at)
+        VALUES (
+            #{id}, #{tenantId}, #{userId}, #{departmentId}, #{positionId},
+            #{assignmentType}, #{isPrimary}, #{primarySlot}, #{activeSlot},
+            #{reportingManagerId}, #{sortOrder}, #{status},
+            #{effectiveFrom}, #{effectiveTo}, #{version}, #{now}, #{now})
+    </insert>
+
+    <select id="selectUserDepartmentById" resultMap="userDepartmentRowResultMap">
+        SELECT id, tenant_id, user_id, department_id, position_id,
+               assignment_type, is_primary, reporting_manager_id, sort_order,
+               status, effective_from, effective_to, version, created_at, updated_at
+        FROM iam_user_department
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND id = #{id}
+        LIMIT 1
+    </select>
+
+    <select id="selectUserDepartmentsByUser" resultMap="userDepartmentRowResultMap">
+        SELECT id, tenant_id, user_id, department_id, position_id,
+               assignment_type, is_primary, reporting_manager_id, sort_order,
+               status, effective_from, effective_to, version, created_at, updated_at
+        FROM iam_user_department
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          <if test="!includeHistory">
+              AND status = 'ACTIVE'
+              AND effective_from &lt;= #{now}
+              AND (effective_to IS NULL OR effective_to &gt; #{now})
+          </if>
+        ORDER BY is_primary DESC, sort_order ASC, id ASC
+    </select>
+
+    <select id="selectActiveUserDepartmentsByUsers" resultMap="userDepartmentRowResultMap">
+        SELECT id, tenant_id, user_id, department_id, position_id,
+               assignment_type, is_primary, reporting_manager_id, sort_order,
+               status, effective_from, effective_to, version, created_at, updated_at
+        FROM iam_user_department
+        WHERE tenant_id = #{tenantId}
+          AND status = 'ACTIVE'
+          AND effective_from &lt;= #{now}
+          AND (effective_to IS NULL OR effective_to &gt; #{now})
+          AND user_id IN
+          <foreach collection="userIds" item="uid" open="(" separator="," close=")">
+              #{uid}
+          </foreach>
+        ORDER BY user_id ASC, is_primary DESC, sort_order ASC, id ASC
+    </select>
+
+    <update id="updateUserDepartment">
+        UPDATE iam_user_department
+        SET department_id = #{departmentId},
+            position_id = #{positionId},
+            assignment_type = #{assignmentType},
+            is_primary = #{isPrimary},
+            primary_slot = #{primarySlot},
+            reporting_manager_id = #{reportingManagerId},
+            sort_order = #{sortOrder},
+            effective_from = #{effectiveFrom},
+            effective_to = #{effectiveTo},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND id = #{id}
+          AND status = 'ACTIVE'
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="releasePrimaryUserDepartmentSlot">
+        UPDATE iam_user_department
+        SET
+            <choose>
+                <when test="revoke">
+                    status = 'REVOKED',
+                    active_slot = NULL,
+                    primary_slot = NULL,
+                </when>
+                <otherwise>
+                    assignment_type = 'SECONDARY',
+                    is_primary = 0,
+                    primary_slot = NULL,
+                </otherwise>
+            </choose>
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND id = #{id}
+          AND status = 'ACTIVE'
+          AND is_primary = 1
+          AND primary_slot = 1
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="promoteUserDepartmentToPrimary">
+        UPDATE iam_user_department
+        SET assignment_type = 'PRIMARY',
+            is_primary = 1,
+            primary_slot = 1,
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND id = #{id}
+          AND status = 'ACTIVE'
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="revokeUserDepartment">
+        UPDATE iam_user_department
+        SET status = 'REVOKED',
+            active_slot = NULL,
+            primary_slot = NULL,
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND id = #{id}
+          AND status = 'ACTIVE'
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="revokeAllActiveUserDepartmentsByUser">
+        UPDATE iam_user_department
+        SET status = 'REVOKED',
+            active_slot = NULL,
+            primary_slot = NULL,
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND status = 'ACTIVE'
+    </update>
+
+    <select id="selectActiveUserDepartmentsByDepartment" resultMap="userDepartmentRowResultMap">
+        SELECT id, tenant_id, user_id, department_id, position_id,
+               assignment_type, is_primary, reporting_manager_id, sort_order,
+               status, effective_from, effective_to, version, created_at, updated_at
+        FROM iam_user_department
+        WHERE tenant_id = #{tenantId}
+          AND department_id = #{departmentId}
+          AND status = 'ACTIVE'
+          AND effective_from &lt;= #{now}
+          AND (effective_to IS NULL OR effective_to &gt; #{now})
+          <if test="!includeSecondary">
+              AND is_primary = 1
+          </if>
+        ORDER BY is_primary DESC, sort_order ASC, id ASC
+        LIMIT 200
+    </select>
+
+    <select id="countActiveUserDepartmentsByDepartment" resultType="int">
+        SELECT COUNT(DISTINCT user_id)
+        FROM iam_user_department
+        WHERE tenant_id = #{tenantId}
+          AND department_id = #{departmentId}
+          AND status = 'ACTIVE'
+          AND effective_from &lt;= #{now}
+          AND (effective_to IS NULL OR effective_to &gt; #{now})
+          <if test="!includeSecondary">
+              AND is_primary = 1
+          </if>
+    </select>
+
+    <select id="countActiveUserDepartmentsByPosition" resultType="int">
+        SELECT COUNT(*)
+        FROM iam_user_department
+        WHERE tenant_id = #{tenantId}
+          AND position_id = #{positionId}
+          AND status = 'ACTIVE'
+          AND effective_from &lt;= #{now}
+          AND (effective_to IS NULL OR effective_to &gt; #{now})
     </select>
 </mapper>

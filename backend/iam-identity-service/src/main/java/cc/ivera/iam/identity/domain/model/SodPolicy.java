@@ -37,4 +37,8 @@ public record SodPolicy(
     public boolean isActiveStaticPolicy() {
         return "ACTIVE".equals(status) && "STATIC".equals(enforcementMode);
     }
+
+    public boolean isActiveDynamicPolicy() {
+        return "ACTIVE".equals(status) && "DYNAMIC".equals(enforcementMode);
+    }
 }

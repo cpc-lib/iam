@@ -1,7 +1,9 @@
 package cc.ivera.iam.sharing.infrastructure.config;
 
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.common.transaction.SeataTransactionProperties;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
+import cc.ivera.iam.sharing.application.port.out.GuestShareLinkRepository;
 import cc.ivera.iam.sharing.application.port.out.ShareAclEventAppender;
 import cc.ivera.iam.sharing.application.port.out.ShareAclRepository;
 import cc.ivera.iam.sharing.application.port.out.ShareProjectionEpochStore;
@@ -9,12 +11,16 @@ import cc.ivera.iam.sharing.application.port.out.ShareRepository;
 import cc.ivera.iam.sharing.application.port.out.ShareRevocationSecurityCoordinator;
 import cc.ivera.iam.sharing.application.service.CreateShareUseCase;
 import cc.ivera.iam.sharing.application.service.GetShareUseCase;
+import cc.ivera.iam.sharing.application.service.ListSharesUseCase;
+import cc.ivera.iam.sharing.application.service.ManageGuestShareLinkUseCase;
 import cc.ivera.iam.sharing.application.service.ReconcileExpiredSharesUseCase;
 import cc.ivera.iam.sharing.application.service.ReshareUseCase;
 import cc.ivera.iam.sharing.application.service.RevokeShareUseCase;
+import cc.ivera.iam.sharing.infrastructure.persistence.JdbcGuestShareLinkRepository;
 import cc.ivera.iam.sharing.infrastructure.persistence.JdbcShareAclRepository;
 import cc.ivera.iam.sharing.infrastructure.persistence.JdbcShareRepository;
 import cc.ivera.iam.common.core.id.TimeOrderedPositiveIdGenerator;
+import cc.ivera.iam.sharing.infrastructure.persistence.mapper.GuestShareLinkMapper;
 import cc.ivera.iam.sharing.infrastructure.persistence.mapper.SharingPersistenceMapper;
 import cc.ivera.iam.sharing.infrastructure.seata.AuthorizationSecurityEpochSynchronizer;
 import cc.ivera.iam.sharing.infrastructure.seata.JdbcAuthorizationSecurityEpochSynchronizer;
@@ -65,14 +71,16 @@ public class SharingConfiguration {
             PositiveIdGenerator idGenerator,
             Clock sharingClock,
             ObjectProvider<ShareAclEventAppender> eventAppender,
-            ObjectProvider<ShareProjectionEpochStore> epochStore) {
+            ObjectProvider<ShareProjectionEpochStore> epochStore,
+            AuditEventRecorder auditEventRecorder) {
         return new CreateShareUseCase(
                 shareRepository,
                 shareAclRepository,
                 idGenerator,
                 sharingClock,
                 eventAppender.getIfAvailable(),
-                epochStore.getIfAvailable());
+                epochStore.getIfAvailable(),
+                auditEventRecorder);
     }
 
     @Bean
@@ -114,14 +122,16 @@ public class SharingConfiguration {
             ObjectProvider<ShareProjectionEpochStore> epochStore,
             ObjectProvider<ShareAclEventAppender> eventAppender,
             ShareRevocationSecurityCoordinator revocationSecurityCoordinator,
-            Clock sharingClock) {
+            Clock sharingClock,
+            AuditEventRecorder auditEventRecorder) {
         return new RevokeShareUseCase(
                 shareRepository,
                 shareAclRepository,
                 epochStore.getIfAvailable(),
                 eventAppender.getIfAvailable(),
                 revocationSecurityCoordinator,
-                sharingClock);
+                sharingClock,
+                auditEventRecorder);
     }
 
     @Bean
@@ -138,6 +148,29 @@ public class SharingConfiguration {
             ShareRepository shareRepository,
             ShareAclRepository shareAclRepository) {
         return new GetShareUseCase(shareRepository, shareAclRepository);
+    }
+
+    @Bean
+    public GuestShareLinkRepository guestShareLinkRepository(GuestShareLinkMapper mapper) {
+        return new JdbcGuestShareLinkRepository(mapper);
+    }
+
+    @Bean
+    public ManageGuestShareLinkUseCase manageGuestShareLinkUseCase(
+            GuestShareLinkRepository guestShareLinkRepository,
+            PositiveIdGenerator positiveIdGenerator,
+            Clock sharingClock,
+            ObjectProvider<AuditEventRecorder> auditEventRecorderProvider) {
+        return new ManageGuestShareLinkUseCase(
+                guestShareLinkRepository,
+                positiveIdGenerator,
+                sharingClock,
+                auditEventRecorderProvider.getIfAvailable());
+    }
+
+    @Bean
+    public ListSharesUseCase listSharesUseCase(ShareRepository shareRepository) {
+        return new ListSharesUseCase(shareRepository);
     }
 
     @Bean

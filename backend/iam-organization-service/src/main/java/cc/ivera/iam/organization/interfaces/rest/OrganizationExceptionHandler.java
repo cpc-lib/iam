@@ -36,6 +36,19 @@ public class OrganizationExceptionHandler {
 
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<ApiResponse<Void>> handleIllegalState(IllegalStateException ex) {
-        return ApiErrorResponses.error(HttpStatus.CONFLICT, "IAM_CONFLICT");
+        String msg = ex.getMessage() == null ? "" : ex.getMessage();
+        String code = "IAM_CONFLICT";
+        if (msg.contains("IAM_POSITION_IN_USE")) {
+            code = "IAM_POSITION_IN_USE";
+        } else if (msg.contains("IAM_ORG_HAS_MEMBERS")) {
+            code = "IAM_ORG_HAS_MEMBERS";
+        } else if (msg.contains("IAM_ORG_HAS_CHILDREN")) {
+            code = "IAM_ORG_HAS_CHILDREN";
+        } else if (msg.contains("IAM_ORG_VERSION_CONFLICT") || msg.contains("IAM_OPTIMISTIC_LOCK_ERROR")) {
+            code = "IAM_OPTIMISTIC_LOCK_ERROR";
+        } else if (msg.contains("IAM_IDENTITY_SERVICE_UNAVAILABLE")) {
+            return ApiErrorResponses.error(HttpStatus.SERVICE_UNAVAILABLE, "IAM_IDENTITY_SERVICE_UNAVAILABLE", msg);
+        }
+        return ApiErrorResponses.error(HttpStatus.CONFLICT, code, msg.isBlank() ? null : msg);
     }
 }

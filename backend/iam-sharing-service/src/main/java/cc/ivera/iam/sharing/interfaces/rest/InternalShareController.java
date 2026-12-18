@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,7 +51,7 @@ public class InternalShareController {
     @Autowired
     public InternalShareController(
             CreateShareUseCase createShareUseCase,
-            Clock clock,
+            @Qualifier("sharingClock") Clock clock,
             ObjectProvider<ShareRepository> shareRepositoryProvider,
             ObjectProvider<ReconcileExpiredSharesUseCase> reconcileUseCaseProvider) {
         this(

@@ -3,12 +3,20 @@ package cc.ivera.iam.identity.infrastructure.persistence.mapper;
 import cc.ivera.iam.identity.domain.model.Role;
 import cc.ivera.iam.identity.domain.model.Tenant;
 import cc.ivera.iam.identity.domain.model.User;
+import cc.ivera.iam.identity.domain.model.UserIdentity;
 import cc.ivera.iam.identity.domain.model.UserRole;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-
+import cc.ivera.iam.identity.infrastructure.persistence.row.DictDataRow;
+import cc.ivera.iam.identity.infrastructure.persistence.row.DictTypeRow;
+import cc.ivera.iam.identity.infrastructure.persistence.row.MenuRow;
+import cc.ivera.iam.identity.infrastructure.persistence.row.PermissionApprovalRow;
+import cc.ivera.iam.identity.infrastructure.persistence.row.SodPolicyRow;
+import cc.ivera.iam.identity.infrastructure.persistence.row.UiFieldSchemaRow;
+import cc.ivera.iam.identity.infrastructure.persistence.row.UiPageSchemaRow;
+import cc.ivera.iam.identity.infrastructure.persistence.row.UserDepartmentRow;
 import java.time.Instant;
 import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface IdentityPersistenceMapper {
@@ -34,6 +42,12 @@ public interface IdentityPersistenceMapper {
             @Param("status") String status,
             @Param("expectedVersion") Long expectedVersion,
             @Param("now") Instant now);
+
+    String selectTenantSessionRevocationStatus(@Param("tenantId") long tenantId);
+
+    List<Long> selectPendingSessionRevocationTenantIds(@Param("limit") int limit);
+
+    int markTenantSessionRevocationCompleted(@Param("tenantId") long tenantId, @Param("now") Instant now);
 
     int updateTenantName(
             @Param("tenantId") long tenantId,
@@ -69,6 +83,15 @@ public interface IdentityPersistenceMapper {
             @Param("offset") int offset,
             @Param("limit") int limit);
 
+    List<User> listUsersByCursor(
+            @Param("tenantId") Long tenantId,
+            @Param("keyword") String keyword,
+            @Param("departmentId") Long departmentId,
+            @Param("positionId") Long positionId,
+            @Param("status") String status,
+            @Param("cursorId") Long cursorId,
+            @Param("limit") int limit);
+
     long countUsers(
             @Param("tenantId") Long tenantId,
             @Param("keyword") String keyword,
@@ -87,6 +110,14 @@ public interface IdentityPersistenceMapper {
             @Param("expectedVersion") long expectedVersion,
             @Param("now") Instant now);
 
+    int syncUserPrimaryDepartmentMirror(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("departmentId") Long departmentId,
+            @Param("positionId") Long positionId,
+            @Param("expectedVersion") Long expectedVersion,
+            @Param("now") Instant now);
+
     int updateUserStatus(
             @Param("tenantId") long tenantId,
             @Param("userId") long userId,
@@ -103,8 +134,6 @@ public interface IdentityPersistenceMapper {
             @Param("userId") long userId,
             @Param("roleCode") String roleCode);
 
-    Long selectMinUserIdByTenantId(@Param("tenantId") long tenantId);
-
     int insertUserIdentity(
             @Param("id") long id,
             @Param("tenantId") long tenantId,
@@ -114,6 +143,10 @@ public interface IdentityPersistenceMapper {
             @Param("credentialRef") Long credentialRef,
             @Param("status") String status,
             @Param("now") Instant now);
+
+    List<UserIdentity> selectIdentitiesByUser(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId);
 
     int insertRole(
             @Param("id") long id,
@@ -143,9 +176,11 @@ public interface IdentityPersistenceMapper {
             @Param("userId") long userId);
 
     List<Long> selectRoleMenuIds(
+            @Param("tenantId") long tenantId,
             @Param("roleId") long roleId);
 
     int deleteRoleMenus(
+            @Param("tenantId") long tenantId,
             @Param("roleId") long roleId);
 
     Long selectTenantIdByRoleId(@Param("roleId") long roleId);
@@ -164,6 +199,7 @@ public interface IdentityPersistenceMapper {
             @Param("now") Instant now);
 
     int revokeUserRolesByRoleId(
+            @Param("tenantId") long tenantId,
             @Param("roleId") long roleId,
             @Param("now") Instant now);
 
@@ -200,6 +236,11 @@ public interface IdentityPersistenceMapper {
             @Param("tenantId") long tenantId,
             @Param("userId") long userId,
             @Param("roleId") long roleId,
+            @Param("now") Instant now);
+
+    int revokeAllActiveUserRolesByUser(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
             @Param("now") Instant now);
 
     int insertSodPolicy(
@@ -273,6 +314,13 @@ public interface IdentityPersistenceMapper {
             @Param("id") long id,
             @Param("justification") String justification,
             @Param("durationHours") int durationHours);
+
+    int updatePermissionApprovalWorkflowStarted(
+            @Param("tenantId") long tenantId,
+            @Param("id") long id,
+            @Param("processInstanceId") String processInstanceId,
+            @Param("workflowKey") String workflowKey,
+            @Param("workflowVersion") Integer workflowVersion);
 
     List<User> selectActiveUsersByPositionId(
             @Param("tenantId") long tenantId,
@@ -468,103 +516,101 @@ public interface IdentityPersistenceMapper {
             @Param("keyword") String keyword,
             @Param("status") String status);
 
-    record SodPolicyRow(
-            long id,
-            long tenantId,
-            String policyCode,
-            String policyName,
-            String description,
-            String conflictingRoleIdsJson,
-            int maxAllowedRoles,
-            String enforcementMode,
-            String severity,
-            String status,
-            long version,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
-
-    record PermissionApprovalRow(
-            long id,
-            long tenantId,
-            long applicantUserId,
-            String requestType,
-            long targetId,
-            String targetName,
-            String justification,
-            int durationHours,
-            String status,
-            String processInstanceId,
-            String workflowKey,
-            Integer workflowVersion,
-            Long approverUserId,
-            String decisionComment,
-            Instant decidedAt,
-            long version,
-            Instant createdAt) {
-    }
-
-    record MenuRow(
-            long id,
-            long tenantId,
-            Long parentId,
-            String menuKey,
-            String title,
-            String path,
-            String icon,
-            int sortOrder,
-            String status,
-            String publishStatus,
-            String permissionCode,
-            String component,
-            boolean visible,
-            long version,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
-
-    record DictTypeRow(
-            long id,
-            long tenantId,
-            String dictType,
-            String dictName,
-            String status,
-            String description,
-            long version,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
-
     UiPageSchemaRow selectUiPageSchemaByKey(@Param("pageKey") String pageKey);
 
     UiFieldSchemaRow selectUiFieldSchemaByResourceType(@Param("resourceType") String resourceType);
 
-    record UiPageSchemaRow(
-            String pageKey,
-            String title,
-            String resourceType,
-            String operationsJson,
-            String columnsJson) {
-    }
+    int insertUserDepartment(
+            @Param("id") long id,
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("departmentId") long departmentId,
+            @Param("positionId") Long positionId,
+            @Param("assignmentType") String assignmentType,
+            @Param("isPrimary") int isPrimary,
+            @Param("primarySlot") Integer primarySlot,
+            @Param("activeSlot") Integer activeSlot,
+            @Param("reportingManagerId") Long reportingManagerId,
+            @Param("sortOrder") int sortOrder,
+            @Param("status") String status,
+            @Param("effectiveFrom") Instant effectiveFrom,
+            @Param("effectiveTo") Instant effectiveTo,
+            @Param("version") long version,
+            @Param("now") Instant now);
 
-    record UiFieldSchemaRow(
-            String resourceType,
-            String fieldsJson) {
-    }
+    UserDepartmentRow selectUserDepartmentById(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("id") long id);
 
-    record DictDataRow(
-            long id,
-            long tenantId,
-            String dictType,
-            String dictLabel,
-            String dictValue,
-            int sortOrder,
-            String status,
-            String cssTag,
-            boolean isDefault,
-            String description,
-            long version,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
+    List<UserDepartmentRow> selectUserDepartmentsByUser(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("includeHistory") boolean includeHistory,
+            @Param("now") Instant now);
+
+    List<UserDepartmentRow> selectActiveUserDepartmentsByUsers(
+            @Param("tenantId") long tenantId,
+            @Param("userIds") List<Long> userIds,
+            @Param("now") Instant now);
+
+    int updateUserDepartment(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("id") long id,
+            @Param("departmentId") long departmentId,
+            @Param("positionId") Long positionId,
+            @Param("assignmentType") String assignmentType,
+            @Param("isPrimary") int isPrimary,
+            @Param("primarySlot") Integer primarySlot,
+            @Param("reportingManagerId") Long reportingManagerId,
+            @Param("sortOrder") int sortOrder,
+            @Param("effectiveFrom") Instant effectiveFrom,
+            @Param("effectiveTo") Instant effectiveTo,
+            @Param("expectedVersion") long expectedVersion,
+            @Param("now") Instant now);
+
+    int releasePrimaryUserDepartmentSlot(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("id") long id,
+            @Param("revoke") boolean revoke,
+            @Param("expectedVersion") long expectedVersion,
+            @Param("now") Instant now);
+
+    int promoteUserDepartmentToPrimary(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("id") long id,
+            @Param("expectedVersion") long expectedVersion,
+            @Param("now") Instant now);
+
+    int revokeUserDepartment(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("id") long id,
+            @Param("expectedVersion") long expectedVersion,
+            @Param("now") Instant now);
+
+    int revokeAllActiveUserDepartmentsByUser(
+            @Param("tenantId") long tenantId,
+            @Param("userId") long userId,
+            @Param("now") Instant now);
+
+    List<UserDepartmentRow> selectActiveUserDepartmentsByDepartment(
+            @Param("tenantId") long tenantId,
+            @Param("departmentId") long departmentId,
+            @Param("includeSecondary") boolean includeSecondary,
+            @Param("now") Instant now);
+
+    int countActiveUserDepartmentsByDepartment(
+            @Param("tenantId") long tenantId,
+            @Param("departmentId") long departmentId,
+            @Param("includeSecondary") boolean includeSecondary,
+            @Param("now") Instant now);
+
+    int countActiveUserDepartmentsByPosition(
+            @Param("tenantId") long tenantId,
+            @Param("positionId") long positionId,
+            @Param("now") Instant now);
 }

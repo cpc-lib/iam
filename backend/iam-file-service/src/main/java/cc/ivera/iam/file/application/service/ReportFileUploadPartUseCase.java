@@ -46,9 +46,8 @@ public class ReportFileUploadPartUseCase {
         if (callerUserId != null && callerUserId != session.userId()) {
             throw new UploadSessionAccessDeniedException("upload session belongs to another user");
         }
-        if (session.version() != command.version()) {
-            throw new VersionConflictException("session version mismatch");
-        }
+        // OPT-FILE-01: reportPart is idempotent per (upload_session_id, part_number); decouple from
+        // session.version so concurrent multi-part uploads do not fail with 409 version conflicts.
         UploadSessionStatus status = session.status();
         if (status != UploadSessionStatus.INIT
                 && status != UploadSessionStatus.UPLOADING

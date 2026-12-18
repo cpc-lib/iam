@@ -11,6 +11,7 @@ import cc.ivera.iam.file.infrastructure.worker.ScheduledQuotaReconciler;
 import cc.ivera.iam.file.infrastructure.worker.ScheduledUploadSessionReaper;
 import cc.ivera.iam.lock.DistributedLockPort;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -47,7 +48,7 @@ public class FileWorkerSchedulingConfiguration {
             FileWorkerProperties properties,
             ObjectProvider<DistributedLockPort> distributedLockProvider,
             ObjectProvider<FilePersistenceMapper> persistenceMapperProvider,
-            ObjectProvider<Clock> clockProvider) {
+            @Qualifier("fileClock") ObjectProvider<Clock> clockProvider) {
         return new ScheduledUploadSessionReaper(
                 uploadSessionReaperUseCase,
                 properties.getReaper().getBatchSize(),

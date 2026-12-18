@@ -2,6 +2,7 @@ package cc.ivera.iam.audit.infrastructure.mq;
 
 import cc.ivera.iam.audit.application.command.AppendDeadLetterCommand;
 import cc.ivera.iam.audit.application.service.AppendDeadLetterUseCase;
+import cc.ivera.iam.audit.domain.model.DeadLetterMessage;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +34,15 @@ public final class DeadLetterArchiveListener {
     private static final String HEADER_X_DEATH = "x-death";
     private static final String HEADER_FIRST_DEATH_REASON = "x-first-death-reason";
     private static final String HEADER_EXCEPTION_MESSAGE = "x-exception-message";
+
+    /**
+     * Sentinel tenant used when the {@code iam-tenant-id} header is missing or non-decimal.
+     * Global operational messages carry no tenant; without a non-null shard key the
+     * {@code TENANT_HASH} router would reject the write (§10.9.3 item 5). {@code 0 % N = 0}
+     * routes deterministically to {@code ds0}, which is Fail-Closed safe and keeps the
+     * message queryable under the admin broadcast path.
+     */
+    private static final long FALLBACK_TENANT_ID = DeadLetterMessage.SYSTEM_TENANT_ID;
 
     private final AppendDeadLetterUseCase appendDeadLetterUseCase;
     private final ObjectMapper objectMapper;
@@ -80,8 +90,9 @@ public final class DeadLetterArchiveListener {
             routingKey = text(headers.get(HEADER_EVENT_TYPE));
         }
 
+        Long tenantId = positiveLong(headers.get(HEADER_TENANT_ID));
         return new AppendDeadLetterCommand(
-                positiveLong(headers.get(HEADER_TENANT_ID)),
+                tenantId != null ? tenantId : FALLBACK_TENANT_ID,
                 queueName == null || queueName.isBlank() ? "unknown" : queueName,
                 messageId,
                 text(death.get("queue")),

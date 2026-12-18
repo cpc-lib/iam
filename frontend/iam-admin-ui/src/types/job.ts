@@ -19,6 +19,7 @@ export interface JobExecutionLog {
   id: string
   jobCode: string
   executionId: string
+  initiatorTenantId: string
   status: JobExecutionStatus
   startTime: string
   endTime?: string

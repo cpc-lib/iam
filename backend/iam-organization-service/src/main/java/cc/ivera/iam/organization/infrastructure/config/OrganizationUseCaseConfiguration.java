@@ -1,5 +1,7 @@
 package cc.ivera.iam.organization.infrastructure.config;
 
+import cc.ivera.iam.audit.client.AuditEventRecorder;
+import cc.ivera.iam.organization.application.port.out.DepartmentMemberDirectoryPort;
 import cc.ivera.iam.organization.application.port.out.OrganizationRepository;
 import cc.ivera.iam.organization.application.port.out.PositionRepository;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
@@ -19,6 +21,8 @@ import cc.ivera.iam.organization.application.service.ListOrganizationMembersUseC
 import cc.ivera.iam.organization.application.service.ListPositionsUseCase;
 import cc.ivera.iam.organization.application.service.UpdateOrganizationUseCase;
 import cc.ivera.iam.organization.application.service.UpdatePositionUseCase;
+import cc.ivera.iam.organization.application.service.ValidateAssignmentTargetsUseCase;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,8 +40,10 @@ public class OrganizationUseCaseConfiguration {
     public CreateOrganizationUseCase createOrganizationUseCase(
             OrganizationRepository organizationRepository,
             PositiveIdGenerator idGenerator,
-            Clock organizationClock) {
-        return new CreateOrganizationUseCase(organizationRepository, idGenerator, organizationClock);
+            Clock organizationClock,
+            ObjectProvider<AuditEventRecorder> auditEventRecorderProvider) {
+        return new CreateOrganizationUseCase(
+                organizationRepository, idGenerator, organizationClock, auditEventRecorderProvider.getIfAvailable());
     }
 
     @Bean
@@ -76,8 +82,10 @@ public class OrganizationUseCaseConfiguration {
     }
 
     @Bean
-    public DeleteOrganizationUseCase deleteOrganizationUseCase(OrganizationRepository organizationRepository) {
-        return new DeleteOrganizationUseCase(organizationRepository);
+    public DeleteOrganizationUseCase deleteOrganizationUseCase(
+            OrganizationRepository organizationRepository,
+            ObjectProvider<AuditEventRecorder> auditEventRecorderProvider) {
+        return new DeleteOrganizationUseCase(organizationRepository, auditEventRecorderProvider.getIfAvailable());
     }
 
     @Bean
@@ -117,7 +125,16 @@ public class OrganizationUseCaseConfiguration {
     }
 
     @Bean
-    public DeletePositionUseCase deletePositionUseCase(PositionRepository positionRepository) {
-        return new DeletePositionUseCase(positionRepository);
+    public DeletePositionUseCase deletePositionUseCase(
+            PositionRepository positionRepository,
+            DepartmentMemberDirectoryPort departmentMemberDirectoryPort) {
+        return new DeletePositionUseCase(positionRepository, departmentMemberDirectoryPort);
+    }
+
+    @Bean
+    public ValidateAssignmentTargetsUseCase validateAssignmentTargetsUseCase(
+            OrganizationRepository organizationRepository,
+            PositionRepository positionRepository) {
+        return new ValidateAssignmentTargetsUseCase(organizationRepository, positionRepository);
     }
 }

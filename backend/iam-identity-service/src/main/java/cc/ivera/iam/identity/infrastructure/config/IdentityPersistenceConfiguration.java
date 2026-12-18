@@ -4,6 +4,7 @@ import cc.ivera.iam.identity.application.port.out.ApprovalWorkflowClientPort;
 import cc.ivera.iam.identity.application.port.out.DictDataRepository;
 import cc.ivera.iam.identity.application.port.out.DictTypeRepository;
 import cc.ivera.iam.identity.application.port.out.MenuRepository;
+import cc.ivera.iam.identity.application.port.out.OrganizationTargetValidationPort;
 import cc.ivera.iam.identity.application.port.out.PermissionApprovalRepository;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
 import cc.ivera.iam.identity.application.port.out.ResourceShareExecutionPort;
@@ -13,11 +14,13 @@ import cc.ivera.iam.identity.application.port.out.TeamRoleAssignmentPort;
 import cc.ivera.iam.identity.application.port.out.TenantPermissionProvisioningPort;
 import cc.ivera.iam.identity.application.port.out.TenantRepository;
 import cc.ivera.iam.identity.application.port.out.UiSchemaRepository;
+import cc.ivera.iam.identity.application.port.out.UserDepartmentRepository;
 import cc.ivera.iam.identity.application.port.out.UserRepository;
 import cc.ivera.iam.identity.application.port.out.UserRoleRepository;
 import cc.ivera.iam.identity.application.port.out.UserSessionRevocationPort;
 import cc.ivera.iam.identity.infrastructure.client.HttpApprovalWorkflowClientAdapter;
 import cc.ivera.iam.identity.infrastructure.client.HttpAuthSessionRevocationAdapter;
+import cc.ivera.iam.identity.infrastructure.client.HttpOrganizationTargetValidationAdapter;
 import cc.ivera.iam.identity.infrastructure.client.HttpResourceShareExecutionAdapter;
 import cc.ivera.iam.identity.infrastructure.client.HttpTeamRoleAssignmentAdapter;
 import cc.ivera.iam.identity.infrastructure.client.HttpTenantPermissionProvisioningAdapter;
@@ -29,6 +32,7 @@ import cc.ivera.iam.identity.infrastructure.persistence.JdbcRoleRepository;
 import cc.ivera.iam.identity.infrastructure.persistence.JdbcSodPolicyRepository;
 import cc.ivera.iam.identity.infrastructure.persistence.JdbcTenantRepository;
 import cc.ivera.iam.identity.infrastructure.persistence.JdbcUiSchemaRepository;
+import cc.ivera.iam.identity.infrastructure.persistence.JdbcUserDepartmentRepository;
 import cc.ivera.iam.identity.infrastructure.persistence.JdbcUserRepository;
 import cc.ivera.iam.identity.infrastructure.persistence.JdbcUserRoleRepository;
 import cc.ivera.iam.common.core.id.TimeOrderedPositiveIdGenerator;
@@ -69,8 +73,25 @@ public class IdentityPersistenceConfiguration {
     public UserRepository userRepository(
             IdentityPersistenceMapper mapper,
             PositiveIdGenerator positiveIdGenerator,
-            UserSessionRevocationPort userSessionRevocationPort) {
-        return new JdbcUserRepository(mapper, positiveIdGenerator, userSessionRevocationPort);
+            UserSessionRevocationPort userSessionRevocationPort,
+            @Value("${iam.platform.root-tenant-id}") long rootTenantId) {
+        return new JdbcUserRepository(mapper, positiveIdGenerator, userSessionRevocationPort, rootTenantId);
+    }
+
+    @Bean
+    public UserDepartmentRepository userDepartmentRepository(IdentityPersistenceMapper mapper) {
+        return new JdbcUserDepartmentRepository(mapper);
+    }
+
+    @Bean
+    public OrganizationTargetValidationPort organizationTargetValidationPort(
+            @Value("${iam.organization.base-url:http://localhost:8083}") String organizationBaseUrl,
+            @Value("${iam.identity.assignments.validate-targets-remotely:false}") boolean validateTargetsRemotely,
+            ObjectMapper objectMapper) {
+        if (!validateTargetsRemotely) {
+            return OrganizationTargetValidationPort.noop();
+        }
+        return new HttpOrganizationTargetValidationAdapter(organizationBaseUrl, objectMapper);
     }
 
     @Bean

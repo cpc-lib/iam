@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -34,7 +35,10 @@ class AdminSessionControllerTest {
     @BeforeEach
     void setUp() {
         sessionQueryUseCase = Mockito.mock(SessionQueryUseCase.class);
-        mockMvc = MockMvcBuilders.standaloneSetup(new AdminSessionController(sessionQueryUseCase)).build();
+        mockMvc = MockMvcBuilders
+                .standaloneSetup(new AdminSessionController(sessionQueryUseCase))
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
+                .build();
     }
 
     @Test
@@ -49,7 +53,8 @@ class AdminSessionControllerTest {
 
     @Test
     void listSessionsRejectsMissingTenantAndCrossTenantSpoofing() throws Exception {
-        mockMvc.perform(get("/admin/v1/sessions"))
+        mockMvc.perform(get("/admin/v1/sessions")
+                        .requestAttr(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, true))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("IAM_INVALID_REQUEST"));
 

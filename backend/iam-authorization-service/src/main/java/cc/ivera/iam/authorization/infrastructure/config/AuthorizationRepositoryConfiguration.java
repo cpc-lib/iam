@@ -1,6 +1,7 @@
 package cc.ivera.iam.authorization.infrastructure.config;
 
 import cc.ivera.iam.authorization.application.port.out.AbacPolicyRepository;
+import cc.ivera.iam.authorization.application.port.out.AccessCertificationRepository;
 import cc.ivera.iam.authorization.application.port.out.AuthorizationDecisionRecordRepository;
 import cc.ivera.iam.authorization.application.port.out.AuthorizationFactRepository;
 import cc.ivera.iam.authorization.application.port.out.DataPredicateArtifactRepository;
@@ -22,6 +23,7 @@ import cc.ivera.iam.authorization.application.port.out.TeamRolePermissionReposit
 import cc.ivera.iam.authorization.application.port.out.TenantPermissionBootstrapRepository;
 import cc.ivera.iam.authorization.infrastructure.persistence.InMemoryAuthorizationDecisionRecordRepository;
 import cc.ivera.iam.authorization.infrastructure.persistence.JdbcAbacPolicyRepository;
+import cc.ivera.iam.authorization.infrastructure.persistence.JdbcAccessCertificationRepository;
 import cc.ivera.iam.authorization.infrastructure.persistence.JdbcAuthorizationFactRepository;
 import cc.ivera.iam.authorization.infrastructure.persistence.JdbcDataPredicateArtifactRepository;
 import cc.ivera.iam.authorization.infrastructure.persistence.JdbcDataScopeRepository;
@@ -39,6 +41,7 @@ import cc.ivera.iam.authorization.infrastructure.persistence.JdbcRolePermissionF
 import cc.ivera.iam.authorization.infrastructure.persistence.JdbcRolePermissionRepository;
 import cc.ivera.iam.authorization.infrastructure.persistence.JdbcTeamRolePermissionRepository;
 import cc.ivera.iam.authorization.infrastructure.persistence.JdbcTenantPermissionBootstrapRepository;
+import cc.ivera.iam.authorization.infrastructure.persistence.mapper.AccessCertificationMapper;
 import cc.ivera.iam.authorization.infrastructure.persistence.mapper.AuthorizationArtifactMapper;
 import cc.ivera.iam.authorization.infrastructure.persistence.mapper.AuthorizationPersistenceMapper;
 import cc.ivera.iam.authorization.infrastructure.persistence.mapper.AuthorizationPolicyMapper;
@@ -168,5 +171,12 @@ public class AuthorizationRepositoryConfiguration {
     @Bean
     public FieldWritePlanArtifactRepository fieldWritePlanArtifactRepository(AuthorizationArtifactMapper mapper) {
         return new JdbcFieldWritePlanArtifactRepository(mapper, new ObjectMapper());
+    }
+
+    @Bean
+    public AccessCertificationRepository accessCertificationRepository(
+            AccessCertificationMapper mapper,
+            PositiveIdGenerator idGenerator) {
+        return new JdbcAccessCertificationRepository(mapper, idGenerator);
     }
 }

@@ -89,7 +89,7 @@ public final class ScheduledJobDispatcher {
                 continue;
             }
             try {
-                triggerJobUseCase.trigger(job.getJobCode());
+                triggerJobUseCase.trigger(job.getJobCode(), 0L);
                 lastTriggeredAt.put(job.getJobCode(), now);
                 triggered++;
             } catch (Exception ex) {

@@ -9,6 +9,7 @@ public record JobExecutionLogDto(
         String id,
         String jobCode,
         String executionId,
+        String initiatorTenantId,
         String status,
         Instant startTime,
         Instant endTime,

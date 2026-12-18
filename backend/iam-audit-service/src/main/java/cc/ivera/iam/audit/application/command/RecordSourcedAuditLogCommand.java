@@ -12,6 +12,7 @@ public record RecordSourcedAuditLogCommand(
         String resourceType,
         long resourceId,
         String detail,
+        String traceId,
         Instant occurredAt) {
 
     public RecordSourcedAuditLogCommand {
@@ -29,6 +30,9 @@ public record RecordSourcedAuditLogCommand(
         requireText(resourceType, "resourceType");
         if (resourceId <= 0) {
             throw new IllegalArgumentException("resourceId must be positive");
+        }
+        if (traceId != null && traceId.isBlank()) {
+            throw new IllegalArgumentException("traceId must not be blank");
         }
         Objects.requireNonNull(occurredAt, "occurredAt must not be null");
     }

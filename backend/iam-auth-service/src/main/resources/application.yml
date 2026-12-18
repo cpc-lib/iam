@@ -50,6 +50,29 @@ logging:
     level: "%5p [${spring.application.name:},trace=%X{traceId:-},tenant=%X{tenantId:-}]"
 
 iam:
+  audit:
+    source-service: iam-auth-service
+    client:
+      source-service: iam-auth-service
+  # SPEC §10.9 分库分表：默认关闭；启用后 spring.datasource 不再参与运行时数据源构建。
+  sharding:
+    enabled: ${IAM_SHARDING_ENABLED:false}
+    sharding-column: tenant_id
+    validate-topology: true
+    shards:
+      - name: ds0
+        url: ${IAM_SHARDING_DS0_URL:jdbc:mysql://localhost:3306/iam_auth_0?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+      - name: ds1
+        url: ${IAM_SHARDING_DS1_URL:jdbc:mysql://localhost:3306/iam_auth_1?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+        username: ${DB_USERNAME:root}
+        password: ${DB_PASSWORD:root}
+        maximum-pool-size: ${DB_MAX_POOL_SIZE:10}
+    migration:
+      locations: classpath:db/migration
+      history-table: flyway_schema_history
   auth:
     http:
       enabled: ${IAM_AUTH_HTTP_ENABLED:true}
@@ -67,6 +90,8 @@ iam:
       login-delivery-confirmation-ttl: ${IAM_AUTH_LOGIN_DELIVERY_CONFIRMATION_TTL:60s}
       orphan-reconciliation-poll-delay: ${IAM_AUTH_ORPHAN_RECONCILIATION_POLL_DELAY:10s}
       orphan-reconciliation-batch-size: ${IAM_AUTH_ORPHAN_RECONCILIATION_BATCH_SIZE:50}
+    login-projection:
+      queue: ${IAM_AUTH_LOGIN_PROJECTION_QUEUE:iam.auth.login-projection}
     crypto:
       # Key-material source for session issuance; only "local" (configured PEM/secret) is built in.
       provider: ${IAM_AUTH_CRYPTO_PROVIDER:local}
@@ -111,6 +136,7 @@ iam:
       issuer: iam-gateway
       audience: iam-auth-service
       protected-paths:
+        - /internal/**
         - /api/v1/auth/password/change
         - /api/v1/auth/logout
         - /api/v1/auth/login-deliveries/**
@@ -118,8 +144,30 @@ iam:
         - /api/v1/auth/webauthn/register/verify
         - /api/v1/auth/webauthn/credentials
         - /api/v1/auth/webauthn/credentials/{id}
+        - /api/v1/auth/mfa/totp
+        - /api/v1/auth/mfa/totp/**
+        - /admin/v1/auth/api-keys
+        - /admin/v1/auth/api-keys/**
+        - /admin/v1/auth/oidc
+        - /admin/v1/auth/oidc/**
+        - /admin/v1/auth/identity-providers
+        - /admin/v1/auth/identity-providers/**
+        - /api/v1/oauth2/authorize
         - /admin/v1/sessions
         - /admin/v1/sessions/**
+        - /admin/v1/auth/outbox-events
+        - /admin/v1/auth/outbox-events/**
+      excluded-paths:
+        - /api/v1/auth/login
+        - /api/v1/auth/refresh
+        - /api/v1/auth/webauthn/login/options
+        - /api/v1/auth/webauthn/login/verify
+        - /.well-known/jwks.json
+        - /.well-known/openid-configuration
+        - /api/v1/oauth2/token
+        - /api/v1/auth/api-keys/exchange
+        - /api/v1/auth/federation/providers
+        - /scim/v2/ServiceProviderConfig
       maximum-ttl: 30s
       clock-skew: 5s
       jwks-cache-ttl: 5m

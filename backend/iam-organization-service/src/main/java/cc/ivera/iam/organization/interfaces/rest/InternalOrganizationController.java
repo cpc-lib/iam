@@ -2,6 +2,7 @@ package cc.ivera.iam.organization.interfaces.rest;
 
 import cc.ivera.iam.organization.application.service.AssignTeamRoleUseCase;
 import cc.ivera.iam.organization.application.service.GetOrganizationLeaderChainUseCase;
+import cc.ivera.iam.organization.application.service.ValidateAssignmentTargetsUseCase;
 import cc.ivera.iam.organization.domain.model.OrganizationLeaderChainItem;
 import cc.ivera.iam.common.web.ApiResponse;
 import jakarta.validation.Valid;
@@ -28,12 +29,21 @@ public class InternalOrganizationController {
 
     private final GetOrganizationLeaderChainUseCase getOrganizationLeaderChainUseCase;
     private final AssignTeamRoleUseCase assignTeamRoleUseCase;
+    private final ValidateAssignmentTargetsUseCase validateAssignmentTargetsUseCase;
 
     public InternalOrganizationController(
             GetOrganizationLeaderChainUseCase getOrganizationLeaderChainUseCase,
             AssignTeamRoleUseCase assignTeamRoleUseCase) {
+        this(getOrganizationLeaderChainUseCase, assignTeamRoleUseCase, null);
+    }
+
+    public InternalOrganizationController(
+            GetOrganizationLeaderChainUseCase getOrganizationLeaderChainUseCase,
+            AssignTeamRoleUseCase assignTeamRoleUseCase,
+            ValidateAssignmentTargetsUseCase validateAssignmentTargetsUseCase) {
         this.getOrganizationLeaderChainUseCase = Objects.requireNonNull(getOrganizationLeaderChainUseCase);
         this.assignTeamRoleUseCase = assignTeamRoleUseCase;
+        this.validateAssignmentTargetsUseCase = validateAssignmentTargetsUseCase;
     }
 
     @GetMapping("/leader-chain")
@@ -78,6 +88,28 @@ public class InternalOrganizationController {
                         "teamMemberRoleId", Long.toUnsignedString(result.teamMemberRoleId()),
                         "status", result.status().name()),
                 traceId));
+    }
+
+    @PostMapping("/assignments/validate-targets")
+    public ResponseEntity<ApiResponse<TargetValidationResponse>> validateAssignmentTargets(
+            @Valid @RequestBody ValidateTargetsRequest request) {
+        String traceId = UUID.randomUUID().toString();
+        if (validateAssignmentTargetsUseCase == null) {
+            return ResponseEntity.ok(ApiResponse.ok(new TargetValidationResponse(true, null), traceId));
+        }
+        var result = validateAssignmentTargetsUseCase.validate(
+                request.tenantId(), request.departmentIds(), request.positionIds());
+        return ResponseEntity.ok(ApiResponse.ok(
+                new TargetValidationResponse(result.valid(), result.reason()), traceId));
+    }
+
+    public record ValidateTargetsRequest(
+            @NotNull Long tenantId,
+            List<Long> departmentIds,
+            List<Long> positionIds) {
+    }
+
+    public record TargetValidationResponse(boolean valid, String reason) {
     }
 
     public record AssignTeamRoleApprovalRequest(

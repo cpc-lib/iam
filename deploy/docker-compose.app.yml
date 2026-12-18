@@ -95,6 +95,7 @@ services:
       DB_URL: jdbc:mysql://mysql:3306/iam_auth?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PEM: ${IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PEM:?IAM_AUTH_CRYPTO_ACCESS_TOKEN_PRIVATE_KEY_PEM must be set}
       IAM_AUTH_CRYPTO_REFRESH_TOKEN_HMAC_SECRET: ${IAM_AUTH_CRYPTO_REFRESH_TOKEN_HMAC_SECRET:?IAM_AUTH_CRYPTO_REFRESH_TOKEN_HMAC_SECRET must be set}
+      IAM_AUTH_TOTP_ENCRYPTION_KEY: ${IAM_AUTH_TOTP_ENCRYPTION_KEY:?IAM_AUTH_TOTP_ENCRYPTION_KEY must be set}
       IAM_AUTH_COOKIE_SECURE: ${IAM_AUTH_COOKIE_SECURE:-true}
     depends_on:
       mysql:
@@ -102,6 +103,8 @@ services:
       redis:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      iam-identity:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/actuator/health/readiness || exit 1"]
@@ -188,6 +191,10 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      iam-identity:
+        condition: service_healthy
+      iam-organization:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8084/actuator/health/readiness || exit 1"]
       interval: 15s
@@ -243,6 +250,7 @@ services:
       IAM_FILE_S3_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?RUSTFS_ACCESS_KEY must be set}
       IAM_FILE_S3_SECRET_KEY: ${RUSTFS_SECRET_KEY:?RUSTFS_SECRET_KEY must be set}
       IAM_FILE_S3_PATH_STYLE_ACCESS: "true"
+      IAM_FILE_WATERMARK_HMAC_SECRET: ${IAM_FILE_WATERMARK_HMAC_SECRET:?IAM_FILE_WATERMARK_HMAC_SECRET must be set}
     depends_on:
       mysql:
         condition: service_healthy

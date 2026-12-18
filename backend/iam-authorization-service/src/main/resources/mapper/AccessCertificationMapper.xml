@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ivera.iam.authorization.infrastructure.persistence.mapper.AccessCertificationMapper">
+
+    <insert id="insertCampaign">
+        INSERT INTO iam_access_certification_campaign (
+            id, tenant_id, campaign_name, description, status, due_at,
+            created_by, closed_by, closed_at, version, created_at, updated_at)
+        VALUES (
+            #{id}, #{tenantId}, #{campaignName}, #{description}, #{status}, #{dueAt},
+            #{createdBy}, NULL, NULL, 0, #{now}, #{now})
+    </insert>
+
+    <select id="selectActiveRolePermissionsForSnapshot"
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.ActiveRolePermissionSnapshotRow">
+        SELECT rp.role_id, rp.permission_id, r.resource_code, o.operation_code
+        FROM iam_role_permission rp
+        JOIN iam_permission p
+          ON p.tenant_id = rp.tenant_id AND p.id = rp.permission_id
+        JOIN iam_resource r
+          ON r.tenant_id = p.tenant_id AND r.id = p.resource_id
+        JOIN iam_operation o
+          ON o.tenant_id = p.tenant_id AND o.id = p.operation_id
+        WHERE rp.tenant_id = #{tenantId}
+          AND rp.status = 'ACTIVE'
+          AND rp.active_slot = 1
+          AND p.status = 'ACTIVE'
+          AND r.status = 'ACTIVE' AND r.delete_marker = 0
+          AND o.status = 'ACTIVE'
+        ORDER BY rp.role_id, r.resource_code, o.operation_code
+        LIMIT 2000
+    </select>
+
+    <insert id="insertItem">
+        INSERT INTO iam_access_certification_item (
+            id, tenant_id, campaign_id, role_id, permission_id,
+            resource_code, operation_code, decision, reviewer_id, review_comment,
+            reviewed_at, version, created_at, updated_at)
+        VALUES (
+            #{id}, #{tenantId}, #{campaignId}, #{roleId}, #{permissionId},
+            #{resourceCode}, #{operationCode}, 'PENDING', NULL, NULL,
+            NULL, 0, #{now}, #{now})
+    </insert>
+
+    <select id="selectCampaignsByTenant"
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.AccessCertificationCampaignRow">
+        SELECT id, tenant_id, campaign_name, description, status, due_at,
+               created_by, closed_by, closed_at, version, created_at, updated_at
+        FROM iam_access_certification_campaign
+        WHERE tenant_id = #{tenantId}
+        ORDER BY created_at DESC, id DESC
+        LIMIT 200
+    </select>
+
+    <select id="selectCampaignById"
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.AccessCertificationCampaignRow">
+        SELECT id, tenant_id, campaign_name, description, status, due_at,
+               created_by, closed_by, closed_at, version, created_at, updated_at
+        FROM iam_access_certification_campaign
+        WHERE tenant_id = #{tenantId}
+          AND id = #{campaignId}
+        LIMIT 1
+    </select>
+
+    <select id="selectItemsByCampaign"
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.AccessCertificationItemRow">
+        SELECT id, tenant_id, campaign_id, role_id, permission_id,
+               resource_code, operation_code, decision, reviewer_id, review_comment,
+               reviewed_at, version, created_at, updated_at
+        FROM iam_access_certification_item
+        WHERE tenant_id = #{tenantId}
+          AND campaign_id = #{campaignId}
+        ORDER BY role_id ASC, resource_code ASC, operation_code ASC
+        LIMIT 2000
+    </select>
+
+    <select id="selectItemById"
+            resultType="cc.ivera.iam.authorization.infrastructure.persistence.row.AccessCertificationItemRow">
+        SELECT id, tenant_id, campaign_id, role_id, permission_id,
+               resource_code, operation_code, decision, reviewer_id, review_comment,
+               reviewed_at, version, created_at, updated_at
+        FROM iam_access_certification_item
+        WHERE tenant_id = #{tenantId}
+          AND campaign_id = #{campaignId}
+          AND id = #{itemId}
+        LIMIT 1
+    </select>
+
+    <update id="updateItemDecision">
+        UPDATE iam_access_certification_item
+        SET decision = #{decision},
+            reviewer_id = #{reviewerId},
+            review_comment = #{reviewComment},
+            reviewed_at = #{reviewedAt},
+            version = version + 1,
+            updated_at = #{reviewedAt}
+        WHERE tenant_id = #{tenantId}
+          AND campaign_id = #{campaignId}
+          AND id = #{itemId}
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="revokeSingleRolePermission">
+        UPDATE iam_role_permission
+        SET status = 'REVOKED',
+            active_slot = NULL,
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND role_id = #{roleId}
+          AND permission_id = #{permissionId}
+          AND status = 'ACTIVE'
+          AND active_slot = 1
+    </update>
+
+    <update id="closeCampaign">
+        UPDATE iam_access_certification_campaign
+        SET status = 'CLOSED',
+            closed_by = #{closedBy},
+            closed_at = #{closedAt},
+            version = version + 1,
+            updated_at = #{closedAt}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{campaignId}
+          AND status = 'OPEN'
+          AND version = #{expectedVersion}
+    </update>
+</mapper>

@@ -4,9 +4,10 @@ import cc.ivera.iam.organization.application.port.out.TeamRepository;
 import cc.ivera.iam.organization.domain.model.Team;
 import cc.ivera.iam.organization.domain.model.TeamStatus;
 import cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper;
-import cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper.TeamRow;
+import cc.ivera.iam.organization.infrastructure.persistence.row.TeamRow;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -48,6 +49,13 @@ public class JdbcTeamRepository implements TeamRepository {
     public Optional<Team> findByCode(long tenantId, String teamCode) {
         return Optional.ofNullable(mapper.findTeamByCode(tenantId, teamCode))
                 .map(JdbcTeamRepository::toDomain);
+    }
+
+    @Override
+    public List<Team> listByTenant(long tenantId) {
+        return mapper.listTeams(tenantId).stream()
+                .map(JdbcTeamRepository::toDomain)
+                .toList();
     }
 
     @Override

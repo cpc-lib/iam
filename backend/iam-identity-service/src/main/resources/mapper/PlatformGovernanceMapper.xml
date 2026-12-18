@@ -1,0 +1,500 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ivera.iam.identity.infrastructure.persistence.mapper.PlatformGovernanceMapper">
+
+    <!-- ==================== iam_platform_menu (global) ==================== -->
+
+    <select id="selectPlatformMenus"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.PlatformMenuRow">
+        SELECT id, parent_id, menu_key, menu_type, menu_scope, title, path, component, icon,
+               sort_order, permission_code, permission_codes_json, status, visible, version,
+               created_at, updated_at
+        FROM iam_platform_menu
+        WHERE delete_marker = 0
+        <if test="menuScope != null and menuScope != ''">
+            AND menu_scope = #{menuScope}
+        </if>
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+        ORDER BY sort_order ASC, id ASC
+        LIMIT 1000
+    </select>
+
+    <select id="selectPlatformMenuById"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.PlatformMenuRow">
+        SELECT id, parent_id, menu_key, menu_type, menu_scope, title, path, component, icon,
+               sort_order, permission_code, permission_codes_json, status, visible, version,
+               created_at, updated_at
+        FROM iam_platform_menu
+        WHERE id = #{id} AND delete_marker = 0
+    </select>
+
+    <select id="selectPlatformMenuByKey"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.PlatformMenuRow">
+        SELECT id, parent_id, menu_key, menu_type, menu_scope, title, path, component, icon,
+               sort_order, permission_code, permission_codes_json, status, visible, version,
+               created_at, updated_at
+        FROM iam_platform_menu
+        WHERE menu_key = #{menuKey} AND delete_marker = 0
+    </select>
+
+    <insert id="insertPlatformMenu">
+        INSERT INTO iam_platform_menu (
+            id, parent_id, menu_key, menu_type, menu_scope, title, path, component, icon,
+            sort_order, permission_code, permission_codes_json, status, visible, delete_marker,
+            version, created_at, updated_at)
+        VALUES (
+            #{id}, #{parentId}, #{menuKey}, #{menuType}, #{menuScope}, #{title}, #{path}, #{component}, #{icon},
+            #{sortOrder}, #{permissionCode}, #{permissionCodesJson}, #{status}, #{visible}, 0,
+            0, #{now}, #{now})
+    </insert>
+
+    <update id="updatePlatformMenu">
+        UPDATE iam_platform_menu
+        SET parent_id = #{parentId},
+            title = #{title},
+            path = #{path},
+            component = #{component},
+            icon = #{icon},
+            sort_order = #{sortOrder},
+            permission_code = #{permissionCode},
+            permission_codes_json = #{permissionCodesJson},
+            status = #{status},
+            visible = #{visible},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE id = #{id} AND version = #{expectedVersion} AND delete_marker = 0
+    </update>
+
+    <!-- ==================== iam_tenant_package (global) ==================== -->
+
+    <select id="selectAllTenantPackages"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.TenantPackageRow">
+        SELECT id, package_code, package_name, description, default_max_users,
+               default_max_storage_bytes, status, version, created_at, updated_at
+        FROM iam_tenant_package
+        WHERE delete_marker = 0
+        ORDER BY id ASC
+        LIMIT 200
+    </select>
+
+    <select id="selectTenantPackageById"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.TenantPackageRow">
+        SELECT id, package_code, package_name, description, default_max_users,
+               default_max_storage_bytes, status, version, created_at, updated_at
+        FROM iam_tenant_package
+        WHERE id = #{packageId} AND delete_marker = 0
+    </select>
+
+    <select id="selectTenantPackageByCode"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.TenantPackageRow">
+        SELECT id, package_code, package_name, description, default_max_users,
+               default_max_storage_bytes, status, version, created_at, updated_at
+        FROM iam_tenant_package
+        WHERE package_code = #{packageCode} AND delete_marker = 0
+    </select>
+
+    <select id="selectPackageMenuIds" resultType="java.lang.Long">
+        SELECT platform_menu_id
+        FROM iam_tenant_package_menu
+        WHERE package_id = #{packageId}
+        ORDER BY platform_menu_id ASC
+    </select>
+
+    <select id="countBoundActiveTenantsByPackageId" resultType="long">
+        SELECT COUNT(*)
+        FROM iam_tenant
+        WHERE package_id = #{packageId} AND status = 'ACTIVE' AND delete_marker = 0
+    </select>
+
+    <select id="selectBoundActiveTenantIdsByPackageId" resultType="java.lang.Long">
+        SELECT id
+        FROM iam_tenant
+        WHERE package_id = #{packageId}
+          AND entitlement_mode = 'PACKAGE'
+          AND status = 'ACTIVE'
+          AND delete_marker = 0
+        ORDER BY id ASC
+        LIMIT 500
+    </select>
+
+    <insert id="insertTenantPackage">
+        INSERT INTO iam_tenant_package (
+            id, package_code, package_name, description, default_max_users,
+            default_max_storage_bytes, status, delete_marker, version, created_at, updated_at)
+        VALUES (
+            #{id}, #{packageCode}, #{packageName}, #{description}, #{defaultMaxUsers},
+            #{defaultMaxStorageBytes}, #{status}, 0, 0, #{now}, #{now})
+    </insert>
+
+    <update id="updateTenantPackage">
+        UPDATE iam_tenant_package
+        SET package_name = #{packageName},
+            description = #{description},
+            default_max_users = #{defaultMaxUsers},
+            default_max_storage_bytes = #{defaultMaxStorageBytes},
+            status = #{status},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE id = #{id} AND version = #{expectedVersion} AND delete_marker = 0
+    </update>
+
+    <delete id="deletePackageMenusByPackageId">
+        DELETE FROM iam_tenant_package_menu
+        WHERE package_id = #{packageId}
+    </delete>
+
+    <insert id="insertPackageMenu">
+        INSERT INTO iam_tenant_package_menu (id, package_id, platform_menu_id, created_at)
+        VALUES (#{id}, #{packageId}, #{platformMenuId}, #{now})
+    </insert>
+
+    <!-- ==================== iam_tenant entitlement meta (global) ==================== -->
+
+    <select id="selectTenantEntitlementMeta"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.TenantEntitlementMetaRow">
+        SELECT id AS tenant_id, tenant_code, tenant_name, status,
+               package_id, entitlement_mode, entitlement_version
+        FROM iam_tenant
+        WHERE id = #{tenantId} AND delete_marker = 0
+    </select>
+
+    <update id="updateTenantEntitlementMeta">
+        UPDATE iam_tenant
+        SET package_id = #{packageId},
+            entitlement_mode = #{entitlementMode},
+            entitlement_version = entitlement_version + 1,
+            updated_at = #{now}
+        WHERE id = #{tenantId}
+          AND entitlement_version = #{expectedEntitlementVersion}
+          AND delete_marker = 0
+    </update>
+
+    <!-- ==================== tenant-scoped entitlement & menu sync ==================== -->
+
+    <select id="selectTenantEntitlements"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.TenantMenuEntitlementRow">
+        SELECT id, tenant_id, platform_menu_id, menu_key, source_type, granted_by, granted_at, version
+        FROM iam_tenant_menu_entitlement
+        WHERE tenant_id = #{tenantId}
+        ORDER BY platform_menu_id ASC
+        LIMIT 1000
+    </select>
+
+    <delete id="deleteTenantEntitlements">
+        DELETE FROM iam_tenant_menu_entitlement
+        WHERE tenant_id = #{tenantId}
+    </delete>
+
+    <insert id="insertTenantEntitlement">
+        INSERT INTO iam_tenant_menu_entitlement (
+            id, tenant_id, platform_menu_id, menu_key, source_type, granted_by, granted_at, version)
+        VALUES (
+            #{id}, #{tenantId}, #{platformMenuId}, #{menuKey}, #{sourceType}, #{grantedBy}, #{grantedAt}, #{version})
+    </insert>
+
+    <update id="disableUnentitledPlatformSyncedMenus">
+        UPDATE iam_menu
+        SET status = 'DISABLED',
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND origin_type = 'PLATFORM_SYNCED'
+          AND delete_marker = 0
+          AND menu_key NOT IN
+          <foreach collection="entitledMenuKeys" item="key" open="(" separator="," close=")">
+              #{key}
+          </foreach>
+    </update>
+
+    <update id="disableAllPlatformSyncedMenus">
+        UPDATE iam_menu
+        SET status = 'DISABLED',
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND origin_type = 'PLATFORM_SYNCED'
+          AND delete_marker = 0
+    </update>
+
+    <select id="selectTenantMenuIdByKey" resultType="java.lang.Long">
+        SELECT id
+        FROM iam_menu
+        WHERE tenant_id = #{tenantId}
+          AND menu_key = #{menuKey}
+          AND delete_marker = 0
+        LIMIT 1
+    </select>
+
+    <insert id="upsertProjectedTenantMenu">
+        INSERT INTO iam_menu (
+            id, tenant_id, platform_menu_id, origin_type, parent_id, menu_key, title, path,
+            icon, sort_order, status, publish_status, permission_code, component, visible,
+            delete_marker, version, created_at, updated_at)
+        VALUES (
+            #{id}, #{tenantId}, #{platformMenuId}, 'PLATFORM_SYNCED', #{parentId}, #{menuKey}, #{title}, #{path},
+            #{icon}, #{sortOrder}, 'ACTIVE', 'PUBLISHED', #{permissionCode}, #{component}, #{visible},
+            0, 0, #{now}, #{now})
+        ON DUPLICATE KEY UPDATE
+            platform_menu_id = #{platformMenuId},
+            origin_type = 'PLATFORM_SYNCED',
+            parent_id = #{parentId},
+            title = #{title},
+            path = #{path},
+            icon = #{icon},
+            sort_order = #{sortOrder},
+            status = 'ACTIVE',
+            publish_status = 'PUBLISHED',
+            permission_code = #{permissionCode},
+            component = #{component},
+            visible = #{visible},
+            version = version + 1,
+            updated_at = #{now}
+    </insert>
+
+    <delete id="pruneRevokedRoleMenusByTenant">
+        DELETE FROM iam_role_menu
+        WHERE tenant_id = #{tenantId}
+          AND menu_id NOT IN
+          <foreach collection="entitledMenuIds" item="menuId" open="(" separator="," close=")">
+              #{menuId}
+          </foreach>
+    </delete>
+
+    <delete id="deleteAllRoleMenusByTenant">
+        DELETE FROM iam_role_menu
+        WHERE tenant_id = #{tenantId}
+    </delete>
+
+    <select id="selectTenantAdminRoleId" resultType="java.lang.Long">
+        SELECT id
+        FROM iam_role
+        WHERE tenant_id = #{tenantId}
+          AND role_code = 'TENANT_ADMIN'
+          AND delete_marker = 0
+        LIMIT 1
+    </select>
+
+    <delete id="deleteRoleMenusByRole">
+        DELETE FROM iam_role_menu
+        WHERE tenant_id = #{tenantId} AND role_id = #{roleId}
+    </delete>
+
+    <insert id="insertRoleMenu">
+        INSERT INTO iam_role_menu (id, tenant_id, role_id, menu_id, created_at)
+        VALUES (#{id}, #{tenantId}, #{roleId}, #{menuId}, #{now})
+    </insert>
+
+    <select id="selectTenantAdminAssignedPlatformMenuIds" resultType="java.lang.Long">
+        SELECT DISTINCT e.platform_menu_id
+        FROM iam_role r
+        INNER JOIN iam_role_menu rm ON rm.tenant_id = r.tenant_id AND rm.role_id = r.id
+        INNER JOIN iam_menu m ON m.tenant_id = rm.tenant_id AND m.id = rm.menu_id AND m.delete_marker = 0
+        INNER JOIN iam_tenant_menu_entitlement e ON e.tenant_id = m.tenant_id AND e.menu_key = m.menu_key
+        WHERE r.tenant_id = #{tenantId}
+          AND r.role_code = 'TENANT_ADMIN'
+          AND r.delete_marker = 0
+        ORDER BY e.platform_menu_id ASC
+    </select>
+
+    <select id="selectEntitledTenantMenuIds" resultType="java.lang.Long">
+        SELECT m.id
+        FROM iam_menu m
+        INNER JOIN iam_tenant_menu_entitlement e
+                ON e.tenant_id = m.tenant_id AND e.menu_key = m.menu_key
+        WHERE m.tenant_id = #{tenantId}
+          AND m.delete_marker = 0
+          AND m.status = 'ACTIVE'
+    </select>
+
+    <!-- ==================== DEF-172: iam_tenant_policy & iam_tenant_quota ==================== -->
+
+    <select id="selectTenantPolicy"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.TenantPolicyRow">
+        SELECT tenant_id, min_password_length, require_password_complexity, max_login_failures,
+               lockout_minutes, session_ttl_minutes, mfa_required, allowed_ip_cidrs,
+               brand_name, brand_logo_url, version, created_at, updated_at
+        FROM iam_tenant_policy
+        WHERE tenant_id = #{tenantId}
+    </select>
+
+    <insert id="upsertTenantPolicy">
+        INSERT INTO iam_tenant_policy (
+            tenant_id, min_password_length, require_password_complexity, max_login_failures,
+            lockout_minutes, session_ttl_minutes, mfa_required, allowed_ip_cidrs,
+            brand_name, brand_logo_url, version, created_at, updated_at)
+        VALUES (
+            #{tenantId}, #{minPasswordLength}, #{requirePasswordComplexity}, #{maxLoginFailures},
+            #{lockoutMinutes}, #{sessionTtlMinutes}, #{mfaRequired}, #{allowedIpCidrs},
+            #{brandName}, #{brandLogoUrl}, 0, #{now}, #{now})
+        ON DUPLICATE KEY UPDATE
+            min_password_length = #{minPasswordLength},
+            require_password_complexity = #{requirePasswordComplexity},
+            max_login_failures = #{maxLoginFailures},
+            lockout_minutes = #{lockoutMinutes},
+            session_ttl_minutes = #{sessionTtlMinutes},
+            mfa_required = #{mfaRequired},
+            allowed_ip_cidrs = #{allowedIpCidrs},
+            brand_name = #{brandName},
+            brand_logo_url = #{brandLogoUrl},
+            version = version + 1,
+            updated_at = #{now}
+    </insert>
+
+    <select id="selectTenantQuota"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.TenantQuotaRow">
+        SELECT tenant_id, max_users, max_roles, max_storage_bytes, rate_limit_rps,
+               version, created_at, updated_at
+        FROM iam_tenant_quota
+        WHERE tenant_id = #{tenantId}
+    </select>
+
+    <insert id="upsertTenantQuota">
+        INSERT INTO iam_tenant_quota (
+            tenant_id, max_users, max_roles, max_storage_bytes, rate_limit_rps,
+            version, created_at, updated_at)
+        VALUES (
+            #{tenantId}, #{maxUsers}, #{maxRoles}, #{maxStorageBytes}, #{rateLimitRps},
+            0, #{now}, #{now})
+        ON DUPLICATE KEY UPDATE
+            max_users = #{maxUsers},
+            max_roles = #{maxRoles},
+            max_storage_bytes = #{maxStorageBytes},
+            rate_limit_rps = #{rateLimitRps},
+            version = version + 1,
+            updated_at = #{now}
+    </insert>
+
+    <select id="countActiveUsersByTenant" resultType="long">
+        SELECT COUNT(*)
+        FROM iam_user
+        WHERE tenant_id = #{tenantId}
+          AND status != 'DISABLED'
+          AND delete_marker = 0
+    </select>
+
+    <select id="countActiveRolesByTenant" resultType="long">
+        SELECT COUNT(*)
+        FROM iam_role
+        WHERE tenant_id = #{tenantId}
+          AND delete_marker = 0
+    </select>
+
+    <!-- ==================== DEF-172 ③: iam_tenant_offboarding_job ==================== -->
+
+    <select id="selectLatestOffboardingJob"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.TenantOffboardingJobRow">
+        SELECT id, tenant_id, status, reason, cooling_days, cooling_ends_at,
+               export_snapshot_json, requested_by, erased_by, version, created_at, updated_at
+        FROM iam_tenant_offboarding_job
+        WHERE tenant_id = #{tenantId}
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+    </select>
+
+    <insert id="insertOffboardingJob">
+        INSERT INTO iam_tenant_offboarding_job (
+            id, tenant_id, status, reason, cooling_days, cooling_ends_at,
+            export_snapshot_json, requested_by, erased_by, version, created_at, updated_at)
+        VALUES (
+            #{id}, #{tenantId}, #{status}, #{reason}, #{coolingDays}, #{coolingEndsAt},
+            #{exportSnapshotJson}, #{requestedBy}, NULL, 0, #{now}, #{now})
+    </insert>
+
+    <update id="markOffboardingCancelled">
+        UPDATE iam_tenant_offboarding_job
+        SET status = 'CANCELLED',
+            version = version + 1,
+            updated_at = #{now}
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+          AND status = 'COOLING_DOWN'
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="markOffboardingErased">
+        UPDATE iam_tenant_offboarding_job
+        SET status = 'ERASED',
+            erased_by = #{erasedBy},
+            version = version + 1,
+            updated_at = #{now}
+        WHERE id = #{id}
+          AND tenant_id = #{tenantId}
+          AND status = 'COOLING_DOWN'
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="softDeleteTenantForErasure">
+        UPDATE iam_tenant
+        SET status = 'DISABLED',
+            delete_marker = 1,
+            version = version + 1,
+            updated_at = #{now}
+        WHERE id = #{tenantId}
+          AND delete_marker = 0
+    </update>
+
+    <update id="cascadeDisableUsersForErasure">
+        UPDATE iam_user
+        SET status = 'DISABLED',
+            delete_marker = id,
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND delete_marker = 0
+    </update>
+
+    <update id="cascadeDisableRolesForErasure">
+        UPDATE iam_role
+        SET status = 'DISABLED',
+            delete_marker = id,
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND delete_marker = 0
+    </update>
+
+    <!-- ==================== DEF-173 ④: iam_user_invitation ==================== -->
+
+    <update id="revokePendingInvitationsByUser">
+        UPDATE iam_user_invitation
+        SET status = 'REVOKED',
+            version = version + 1,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND user_id = #{userId}
+          AND status = 'PENDING'
+    </update>
+
+    <insert id="insertUserInvitation">
+        INSERT INTO iam_user_invitation (
+            id, tenant_id, user_id, token_hash, status, expires_at,
+            accepted_at, created_by, version, created_at, updated_at)
+        VALUES (
+            #{id}, #{tenantId}, #{userId}, #{tokenHash}, #{status}, #{expiresAt},
+            NULL, #{createdBy}, 0, #{now}, #{now})
+    </insert>
+
+    <select id="selectUserInvitationByTokenHash"
+            resultType="cc.ivera.iam.identity.infrastructure.persistence.row.UserInvitationRow">
+        SELECT id, tenant_id, user_id, token_hash, status, expires_at,
+               accepted_at, created_by, version, created_at, updated_at
+        FROM iam_user_invitation
+        WHERE tenant_id = #{tenantId}
+          AND token_hash = #{tokenHash}
+        LIMIT 1
+    </select>
+
+    <update id="markUserInvitationAccepted">
+        UPDATE iam_user_invitation
+        SET status = 'ACCEPTED',
+            accepted_at = #{acceptedAt},
+            version = version + 1,
+            updated_at = #{acceptedAt}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{id}
+          AND status = 'PENDING'
+          AND version = #{expectedVersion}
+    </update>
+</mapper>

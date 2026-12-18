@@ -4,6 +4,7 @@ import cc.ivera.iam.common.web.json.NumericLong;
 import cc.ivera.iam.identity.application.service.PermissionApprovalUseCase;
 import cc.ivera.iam.identity.domain.model.ApprovalRequestType;
 import cc.ivera.iam.identity.domain.model.PermissionApprovalRequest;
+import cc.ivera.iam.identity.domain.model.UserAssignmentException;
 import cc.ivera.iam.common.web.ApiResponse;
 import cc.ivera.iam.security.delegation.TrustedContextViolationException;
 import cc.ivera.iam.security.delegation.TrustedRequestContextResolver;
@@ -43,6 +44,13 @@ public class PermissionApprovalController {
     public ResponseEntity<ApiResponse<Void>> handleTrustedContextViolation(TrustedContextViolationException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ApiResponse.error(ex.errorCode(), UUID.randomUUID().toString()));
+    }
+
+    @ExceptionHandler(UserAssignmentException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUserAssignmentException(UserAssignmentException ex) {
+        HttpStatus status = HttpStatus.resolve(ex.httpStatus());
+        return ResponseEntity.status(status == null ? HttpStatus.BAD_REQUEST : status)
+                .body(ApiResponse.error(ex.errorCode(), ex.getMessage(), UUID.randomUUID().toString()));
     }
 
     @GetMapping
@@ -85,14 +93,24 @@ public class PermissionApprovalController {
         long resolvedTenantId = TrustedRequestContextResolver.resolveTenantId(servletRequest, request.tenantId());
         long resolvedApplicantId = TrustedRequestContextResolver.resolveSubjectId(servletRequest, request.applicantUserId());
         try {
-            PermissionApprovalRequest saved = permissionApprovalUseCase.submitRequest(
-                    resolvedTenantId,
-                    resolvedApplicantId,
-                    ApprovalRequestType.valueOf(request.requestType()),
-                    request.targetId(),
-                    request.targetName(),
-                    request.justification(),
-                    request.durationHours() == null ? 168 : request.durationHours());
+            PermissionApprovalRequest saved = request.applicantDepartmentId() == null
+                    ? permissionApprovalUseCase.submitRequest(
+                            resolvedTenantId,
+                            resolvedApplicantId,
+                            ApprovalRequestType.valueOf(request.requestType()),
+                            request.targetId(),
+                            request.targetName(),
+                            request.justification(),
+                            request.durationHours() == null ? 168 : request.durationHours())
+                    : permissionApprovalUseCase.submitRequest(
+                            resolvedTenantId,
+                            resolvedApplicantId,
+                            request.applicantDepartmentId(),
+                            ApprovalRequestType.valueOf(request.requestType()),
+                            request.targetId(),
+                            request.targetName(),
+                            request.justification(),
+                            request.durationHours() == null ? 168 : request.durationHours());
             return ResponseEntity.status(HttpStatus.CREATED)
                     .body(ApiResponse.ok(PermissionApprovalDto.from(saved), traceId));
         } catch (IllegalStateException ex) {
@@ -217,11 +235,23 @@ public class PermissionApprovalController {
     public record SubmitApprovalRequest(
             @NotNull Long tenantId,
             @NotNull Long applicantUserId,
+            Long applicantDepartmentId,
             @NotBlank String requestType,
             @NotNull Long targetId,
             @NotBlank String targetName,
             @NotBlank String justification,
             Integer durationHours) {
+
+        public SubmitApprovalRequest(
+                Long tenantId,
+                Long applicantUserId,
+                String requestType,
+                Long targetId,
+                String targetName,
+                String justification,
+                Integer durationHours) {
+            this(tenantId, applicantUserId, null, requestType, targetId, targetName, justification, durationHours);
+        }
     }
 
     public record ResubmitApprovalRequest(

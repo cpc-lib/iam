@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ivera.iam.audit.infrastructure.persistence.mapper.AuditChainPersistenceMapper">
+
+    <resultMap id="chainAnchorResultMap" type="cc.ivera.iam.audit.domain.model.AuditChainAnchor">
+        <constructor>
+            <idArg column="tenant_id" javaType="_long"/>
+            <arg column="last_digest" javaType="string"/>
+            <arg column="last_log_id" javaType="_long"/>
+            <arg column="version" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="chainRowResultMap" type="cc.ivera.iam.audit.domain.model.AuditChainRow">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="tenant_id" javaType="_long"/>
+            <arg column="actor_id" javaType="_long"/>
+            <arg column="action" javaType="string"/>
+            <arg column="resource_type" javaType="string"/>
+            <arg column="resource_id" javaType="_long"/>
+            <arg column="detail" javaType="string"/>
+            <arg column="trace_id" javaType="string"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="source_service" javaType="string"/>
+            <arg column="source_event_id" javaType="java.lang.Long"/>
+            <arg column="prev_digest" javaType="string"/>
+            <arg column="digest" javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectAnchorForUpdate" resultMap="chainAnchorResultMap">
+        SELECT tenant_id, last_digest, last_log_id, version
+        FROM iam_audit_chain_anchor
+        WHERE tenant_id = #{tenantId}
+        FOR UPDATE
+    </select>
+
+    <insert id="insertAnchor">
+        INSERT INTO iam_audit_chain_anchor
+            (tenant_id, last_digest, last_log_id, version, updated_at)
+        VALUES
+            (#{tenantId}, #{lastDigest}, #{lastLogId}, 0, CURRENT_TIMESTAMP(3))
+    </insert>
+
+    <update id="updateAnchor">
+        UPDATE iam_audit_chain_anchor
+        SET last_digest = #{lastDigest},
+            last_log_id = #{lastLogId},
+            version = version + 1,
+            updated_at = CURRENT_TIMESTAMP(3)
+        WHERE tenant_id = #{tenantId} AND version = #{version}
+    </update>
+
+    <select id="selectChainWindow" resultMap="chainRowResultMap">
+        SELECT id, tenant_id, actor_id, action, resource_type, resource_id, detail, trace_id, created_at,
+               source_service, source_event_id, prev_digest, digest
+        FROM iam_audit_log
+        WHERE tenant_id = #{tenantId} AND id &gt; #{afterId}
+        ORDER BY id ASC
+        LIMIT #{limit}
+    </select>
+</mapper>

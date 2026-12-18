@@ -6,7 +6,7 @@ import cc.ivera.iam.workflow.application.port.out.WorkflowActionLogRepository;
 import cc.ivera.iam.workflow.application.service.HandleApprovalTaskUseCase;
 import cc.ivera.iam.workflow.domain.model.WorkflowActionLog;
 import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeOverdueTaskRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeOverdueTaskRow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;

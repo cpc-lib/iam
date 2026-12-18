@@ -5,8 +5,8 @@ import cc.ivera.iam.auth.application.port.out.SessionProjectionOutboxAppender;
 import cc.ivera.iam.auth.application.port.out.SessionQueryRepository;
 import cc.ivera.iam.auth.domain.model.ActiveSession;
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.ActiveSessionRow;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.RevocableSessionRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.ActiveSessionRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.RevocableSessionRow;
 import cc.ivera.iam.common.security.session.SessionProjectionStatus;
 import cc.ivera.iam.common.security.session.SessionSecurityProjection;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -130,6 +130,13 @@ public final class JdbcSessionQueryRepository implements SessionQueryRepository 
 
     @Override
     public void upsertPasswordCredentialAndRevoke(long tenantId, long userId, String passwordPhc) {
+        upsertPasswordCredentialAndRevoke(tenantId, userId, passwordPhc, false);
+    }
+
+    @Override
+    public void upsertPasswordCredentialAndRevoke(
+            long tenantId, long userId, String passwordPhc, boolean requireReset) {
+        String credentialStatus = requireReset ? "RESET_REQUIRED" : "ACTIVE";
         transaction.executeWithoutResult(status -> {
             Instant now = Instant.now(clock).truncatedTo(ChronoUnit.MILLIS);
             long credId = idGenerator != null
@@ -139,7 +146,7 @@ public final class JdbcSessionQueryRepository implements SessionQueryRepository 
                     ? idGenerator.nextId()
                     : java.util.concurrent.ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE);
             List<RevocableSessionRow> active = mapper.findActiveUserSessionsForRevoke(tenantId, userId);
-            mapper.upsertPasswordCredential(credId, tenantId, userId, passwordPhc, now);
+            mapper.upsertPasswordCredential(credId, tenantId, userId, passwordPhc, credentialStatus, now);
             mapper.upsertUserSecurityState(stateId, tenantId, userId, now);
             mapper.syncSecurityStatePasswordVersionToCredential(tenantId, userId, now);
             int revoked = mapper.revokeAllUserSessionsWithReason(tenantId, userId, "PASSWORD_RESET", now);

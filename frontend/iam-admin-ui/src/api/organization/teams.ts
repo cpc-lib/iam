@@ -6,6 +6,8 @@ import type {
   MoveTeamRequest,
   PermissionVersionResult,
   ReplacePermissionSetCommand,
+  TeamItem,
+  TeamRoleItem,
 } from '@/types/organization'
 import { newIdempotencyKey } from '@/api/identity/idempotency'
 
@@ -27,6 +29,29 @@ function toEntityCreated(raw: RawEntityCreated): EntityCreated {
     version: raw.version,
     status: raw.status,
   }
+}
+
+/** 查询当前租户持久化团队列表（GET /admin/v1/teams，DEF-178 / DEF-181） */
+export async function listTeams(): Promise<TeamItem[]> {
+  const { data } = await http.get<TeamItem[]>('/admin/v1/teams')
+  return (data ?? []).map((item) => ({
+    ...item,
+    id: String(item.id),
+    tenantId: String(item.tenantId),
+    organizationId: String(item.organizationId),
+    parentTeamId: item.parentTeamId ? String(item.parentTeamId) : null,
+  }))
+}
+
+/** 查询指定团队的持久化团队角色列表（GET /admin/v1/teams/{teamId}/roles，DEF-178） */
+export async function listTeamRoles(teamId: string): Promise<TeamRoleItem[]> {
+  const { data } = await http.get<TeamRoleItem[]>(`/admin/v1/teams/${teamId}/roles`)
+  return (data ?? []).map((item) => ({
+    ...item,
+    id: String(item.id),
+    tenantId: String(item.tenantId),
+    teamId: String(item.teamId),
+  }))
 }
 
 /** 创建团队节点（POST /admin/v1/teams → 201） */

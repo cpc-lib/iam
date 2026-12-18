@@ -1,5 +1,6 @@
 package cc.ivera.iam.workflow.infrastructure.config;
 
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.lock.DistributedLockPort;
 import cc.ivera.iam.workflow.application.port.out.FlowableEnginePort;
 import cc.ivera.iam.workflow.application.port.out.IdentityDirectoryClientPort;
@@ -39,9 +40,11 @@ public class WorkflowUseCaseConfiguration {
             FlowableEnginePort flowableEnginePort,
             BpmnSecurityValidator securityValidator,
             PositiveIdGenerator idGenerator,
-            Clock workflowClock) {
+            Clock workflowClock,
+            ObjectProvider<AuditEventRecorder> auditEventRecorderProvider) {
         return new ManageWorkflowModelUseCase(
-                modelRepository, flowableEnginePort, securityValidator, idGenerator, workflowClock);
+                modelRepository, flowableEnginePort, securityValidator, idGenerator, workflowClock,
+                auditEventRecorderProvider.getIfAvailable());
     }
 
     @Bean

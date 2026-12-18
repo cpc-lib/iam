@@ -11,6 +11,15 @@ public interface FileRepository {
 
     Optional<FileAggregate> findById(long tenantId, long fileId);
 
+    /**
+     * Returns an object already owned by this exact uploader and therefore eligible for
+     * instant upload. Empty is the Fail-Closed default: unproven hashes require real upload.
+     */
+    default Optional<Long> findReusableObjectIdForOwner(
+            long tenantId, long ownerUserId, String sha256Hex, long fileSize) {
+        return Optional.empty();
+    }
+
     default List<FileAggregate> listByTenant(long tenantId, int limit) {
         return List.of();
     }

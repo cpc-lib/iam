@@ -8,10 +8,12 @@ import cc.ivera.iam.job.application.port.out.JobDefinitionRepository;
 import cc.ivera.iam.job.application.port.out.JobExecutionLogRepository;
 import cc.ivera.iam.job.application.service.TriggerJobUseCase;
 import cc.ivera.iam.job.domain.model.JobDefinition;
+import cc.ivera.iam.job.domain.model.JobExecutionLog;
 import cc.ivera.iam.job.domain.model.JobExecutionResult;
 import cc.ivera.iam.job.domain.model.JobStatus;
 import cc.ivera.iam.job.infrastructure.config.ScheduledJobDispatcher;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import java.time.Clock;
@@ -81,6 +83,9 @@ class JobExecutorAndSchedulerTest {
 
         assertThat(count).isEqualTo(1);
         verify(client).reconcileExpiredShares();
+        ArgumentCaptor<JobExecutionLog> logCaptor = ArgumentCaptor.forClass(JobExecutionLog.class);
+        verify(logRepo).insert(logCaptor.capture());
+        assertThat(logCaptor.getValue().getInitiatorTenantId()).isZero();
         // Second call within the same minute must not double-trigger
         assertThat(dispatcher.dispatchDueJobs()).isZero();
     }

@@ -27,6 +27,26 @@ mybatis-plus:
     arg-name-based-constructor-auto-mapping: true
 
 iam:
+  audit:
+    client:
+      source-service: iam-job-service
+  mq:
+    enabled: ${IAM_MQ_ENABLED:false}
+    host: ${IAM_MQ_HOST:rabbitmq}
+    port: ${IAM_MQ_PORT:5672}
+    virtual-host: ${IAM_MQ_VIRTUAL_HOST:/}
+    username: ${IAM_MQ_USERNAME:guest}
+    password: ${IAM_MQ_PASSWORD:guest}
+    exchange-name: ${IAM_MQ_EXCHANGE_NAME:${IAM_MQ_EXCHANGE:iam.domain.events}}
+  outbox:
+    relay:
+      enabled: ${IAM_OUTBOX_RELAY_ENABLED:false}
+      batch-size: ${IAM_OUTBOX_BATCH_SIZE:50}
+      max-attempts: ${IAM_OUTBOX_MAX_ATTEMPTS:5}
+      poll-delay: ${IAM_OUTBOX_POLL_DELAY:1s}
+      lease-duration: ${IAM_OUTBOX_LEASE_DURATION:30s}
+      initial-backoff: ${IAM_OUTBOX_INITIAL_BACKOFF:1s}
+      maximum-backoff: ${IAM_OUTBOX_MAXIMUM_BACKOFF:5m}
   job:
     enabled: ${IAM_JOB_ENABLED:true}
     scheduler:

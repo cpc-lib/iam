@@ -22,6 +22,7 @@ import {
   Popconfirm,
   Row,
   Space,
+  Switch,
   Table,
   Tag,
   Tree,
@@ -40,6 +41,7 @@ import {
 import { resolveErrorMessage } from '@/api/client/errors'
 import { usePageSchema } from '@/hooks/useServerMetadata'
 import { useAuthStore } from '@/stores/auth'
+import { dayjs } from '@/utils/dayjs'
 import type {
   CreateOrganizationRequest,
   DepartmentMember,
@@ -48,6 +50,12 @@ import type {
 } from '@/types/organization'
 
 const ORG_CODE_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{1,63}$/
+
+const ASSIGNMENT_TYPE_TAG: Record<string, { color: string; label: string }> = {
+  PRIMARY: { color: 'gold', label: '主部门' },
+  SECONDARY: { color: 'blue', label: '兼职' },
+  TEMPORARY: { color: 'purple', label: '借调' },
+}
 
 const STATUS_TAG: Record<string, { color: string; label: string }> = {
   ACTIVE: { color: 'green', label: '启用' },
@@ -105,6 +113,7 @@ export default function OrganizationsPage() {
 
   const [members, setMembers] = useState<DepartmentMember[]>([])
   const [membersLoading, setMembersLoading] = useState(false)
+  const [includeSecondary, setIncludeSecondary] = useState(true)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [parentForCreate, setParentForCreate] = useState<DepartmentNode | null>(null)
@@ -137,10 +146,10 @@ export default function OrganizationsPage() {
     }
   }, [tenantId, message])
 
-  const fetchMembers = useCallback(async (nodeId: string) => {
+  const fetchMembers = useCallback(async (nodeId: string, withSecondary: boolean) => {
     setMembersLoading(true)
     try {
-      const list = await listOrganizationMembers(nodeId, tenantId)
+      const list = await listOrganizationMembers(nodeId, tenantId, withSecondary)
       setMembers(list)
     } catch (error) {
       message.error(resolveErrorMessage(error))
@@ -155,11 +164,11 @@ export default function OrganizationsPage() {
 
   useEffect(() => {
     if (selectedKey) {
-      void fetchMembers(selectedKey)
+      void fetchMembers(selectedKey, includeSecondary)
     } else {
       setMembers([])
     }
-  }, [selectedKey, fetchMembers])
+  }, [selectedKey, includeSecondary, fetchMembers])
 
   const handleSelect = (keys: React.Key[]) => {
     if (keys.length > 0) {
@@ -245,10 +254,26 @@ export default function OrganizationsPage() {
   }
 
   const memberColumns: TableColumnsType<DepartmentMember> = [
-    { title: '用户ID', dataIndex: 'userId', width: 200, render: renderId },
-    { title: '用户名', dataIndex: 'username', width: 140 },
-    { title: '姓名', dataIndex: 'realName', width: 120, render: (v) => v || '-' },
+    { title: '用户ID', dataIndex: 'userId', width: 180, render: renderId },
+    { title: '用户名', dataIndex: 'username', width: 130 },
+    { title: '姓名', dataIndex: 'realName', width: 110, render: (v) => v || '-' },
+    {
+      title: '任职性质',
+      dataIndex: 'assignmentType',
+      width: 100,
+      render: (v: string | undefined, record) => {
+        const key = v || (record.isPrimary === false ? 'SECONDARY' : 'PRIMARY')
+        const meta = ASSIGNMENT_TYPE_TAG[key] ?? { color: 'default', label: key }
+        return <Tag color={meta.color}>{meta.label}</Tag>
+      },
+    },
     { title: '岗位', dataIndex: 'positionName', width: 140, render: (v) => (v ? <Tag color="cyan">{v}</Tag> : <span className="text-slate-300">未分配</span>) },
+    {
+      title: '借调截止',
+      dataIndex: 'effectiveTo',
+      width: 150,
+      render: (v: string | null | undefined) => (v ? dayjs(v).format('YYYY-MM-DD HH:mm') : <span className="text-slate-300">长期</span>),
+    },
     { title: '邮箱', dataIndex: 'email', ellipsis: true, render: (v) => v || '-' },
     { title: '手机号', dataIndex: 'phone', width: 130, render: (v) => v || '-' },
     { title: '状态', dataIndex: 'status', width: 80, render: renderStatus },
@@ -426,15 +451,26 @@ export default function OrganizationsPage() {
                     部门成员列表
                   </Space>
                 }
+                extra={
+                  <Space size={8}>
+                    <span className="text-xs text-slate-500">含兼职/借调成员</span>
+                    <Switch
+                      size="small"
+                      checked={includeSecondary}
+                      onChange={(checked) => setIncludeSecondary(checked)}
+                    />
+                  </Space>
+                }
                 className="rounded-2xl shadow-sm"
                 styles={{ body: { paddingTop: 12 } }}
               >
                 <Table<DepartmentMember>
-                  rowKey="userId"
+                  rowKey={(r) => r.assignmentId || `${r.userId}-${r.positionId ?? 'none'}`}
                   size="middle"
                   loading={membersLoading}
                   columns={memberColumns}
                   dataSource={members}
+                  scroll={{ x: 1050 }}
                   pagination={{
                     defaultPageSize: 10,
                     pageSizeOptions: ['10', '20', '50', '100'],

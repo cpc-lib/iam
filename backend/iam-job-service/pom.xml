@@ -73,6 +73,21 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
+            <groupId>cc.ivera.iam</groupId>
+            <artifactId>iam-common-mq</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>cc.ivera.iam</groupId>
+            <artifactId>iam-outbox-spring-boot-starter</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>cc.ivera.iam</groupId>
+            <artifactId>iam-audit-spring-boot-starter</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>

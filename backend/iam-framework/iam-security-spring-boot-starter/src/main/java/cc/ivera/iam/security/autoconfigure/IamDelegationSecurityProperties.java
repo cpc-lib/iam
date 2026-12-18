@@ -15,6 +15,7 @@ public final class IamDelegationSecurityProperties {
     private static final Pattern SERVICE_NAME = Pattern.compile("^[a-z][a-z0-9-]{2,63}$");
 
     private boolean enabled;
+    private boolean allowUntrustedTenantHeader;
     private String issuer;
     private String audience;
     private Duration maximumTtl = Duration.ofSeconds(30);
@@ -78,6 +79,14 @@ public final class IamDelegationSecurityProperties {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public boolean isAllowUntrustedTenantHeader() {
+        return allowUntrustedTenantHeader;
+    }
+
+    public void setAllowUntrustedTenantHeader(boolean allowUntrustedTenantHeader) {
+        this.allowUntrustedTenantHeader = allowUntrustedTenantHeader;
     }
 
     public String getIssuer() {

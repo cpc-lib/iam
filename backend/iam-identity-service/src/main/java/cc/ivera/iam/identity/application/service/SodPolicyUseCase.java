@@ -57,6 +57,12 @@ public final class SodPolicyUseCase {
         String resolvedMode = (enforcementMode == null || enforcementMode.isBlank())
                 ? "STATIC"
                 : enforcementMode.trim().toUpperCase(Locale.ROOT);
+        // DEF-175 Fail-Closed：DYNAMIC 互斥尚无运行时执行引擎，禁止创建“纸面动态策略”；
+        // 存量 DYNAMIC 策略在绑定时按保守静态口径参与冲突判定（见 checkRoleConflict）。
+        if (!"STATIC".equals(resolvedMode)) {
+            throw new IllegalArgumentException(
+                    "enforcementMode currently supports STATIC only; DYNAMIC SoD is not enforced yet");
+        }
         String resolvedSeverity = (severity == null || severity.isBlank())
                 ? "HIGH"
                 : severity.trim().toUpperCase(Locale.ROOT);
@@ -105,7 +111,9 @@ public final class SodPolicyUseCase {
         Set<Long> distinctRoles = new LinkedHashSet<>(roleIds);
         List<SodPolicy> policies = repository.findByTenant(tenantId);
         for (SodPolicy policy : policies) {
-            if (!policy.isActiveStaticPolicy()) {
+            // DEF-175 Fail-Closed：STATIC 与存量 DYNAMIC 策略均参与绑定时刻的保守判定；
+            // 动态上下文执行引擎落地前，动态策略不得静默跳过，否则形成纸面合规。
+            if (!policy.isActiveStaticPolicy() && !policy.isActiveDynamicPolicy()) {
                 continue;
             }
             List<Long> matched = policy.conflictingRoleIds().stream()

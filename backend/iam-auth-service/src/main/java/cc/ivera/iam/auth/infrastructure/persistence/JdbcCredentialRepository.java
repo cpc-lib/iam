@@ -4,6 +4,7 @@ import cc.ivera.iam.auth.application.port.out.CredentialRepository;
 import cc.ivera.iam.auth.domain.model.CredentialSnapshot;
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
 
+import cc.ivera.iam.auth.infrastructure.persistence.row.CredentialRow;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -17,13 +18,18 @@ public final class JdbcCredentialRepository implements CredentialRepository {
 
     @Override
     public Optional<CredentialSnapshot> findByTenantAndUser(long tenantId, long userId) {
-        AuthPersistenceMapper.CredentialRow row = mapper.findCredential(tenantId, userId);
-        return Optional.ofNullable(row).map(credential -> new CredentialSnapshot(
-                credential.tenantId(),
-                credential.userId(),
-                credential.passwordPhc(),
-                "ACTIVE".equals(credential.status()),
-                credential.lockUntil()));
+        CredentialRow row = mapper.findCredential(tenantId, userId);
+        return Optional.ofNullable(row).map(credential -> {
+            boolean resetRequired = "RESET_REQUIRED".equals(credential.status());
+            boolean authenticatable = "ACTIVE".equals(credential.status()) || resetRequired;
+            return new CredentialSnapshot(
+                    credential.tenantId(),
+                    credential.userId(),
+                    credential.passwordPhc(),
+                    authenticatable,
+                    resetRequired,
+                    credential.lockUntil());
+        });
     }
 
     @Override

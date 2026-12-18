@@ -1,5 +1,7 @@
 package cc.ivera.iam.sharing.application.service;
 
+import cc.ivera.iam.audit.client.AuditEvent;
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.sharing.application.command.CreateShareCommand;
 import cc.ivera.iam.sharing.application.exception.ShareDomainInvariantException;
 import cc.ivera.iam.sharing.application.model.CreateShareResult;
@@ -33,23 +35,7 @@ public class CreateShareUseCase {
     private final Clock clock;
     private final ShareAclEventAppender eventAppender;
     private final ShareProjectionEpochStore epochStore;
-
-    public CreateShareUseCase(
-            ShareRepository shareRepository,
-            ShareAclRepository shareAclRepository,
-            PositiveIdGenerator idGenerator,
-            Clock clock) {
-        this(shareRepository, shareAclRepository, idGenerator, clock, null, null);
-    }
-
-    public CreateShareUseCase(
-            ShareRepository shareRepository,
-            ShareAclRepository shareAclRepository,
-            PositiveIdGenerator idGenerator,
-            Clock clock,
-            ShareAclEventAppender eventAppender) {
-        this(shareRepository, shareAclRepository, idGenerator, clock, eventAppender, null);
-    }
+    private final AuditEventRecorder auditEventRecorder;
 
     public CreateShareUseCase(
             ShareRepository shareRepository,
@@ -57,13 +43,15 @@ public class CreateShareUseCase {
             PositiveIdGenerator idGenerator,
             Clock clock,
             ShareAclEventAppender eventAppender,
-            ShareProjectionEpochStore epochStore) {
+            ShareProjectionEpochStore epochStore,
+            AuditEventRecorder auditEventRecorder) {
         this.shareRepository = Objects.requireNonNull(shareRepository);
         this.shareAclRepository = Objects.requireNonNull(shareAclRepository);
         this.idGenerator = Objects.requireNonNull(idGenerator);
         this.clock = Objects.requireNonNull(clock);
         this.eventAppender = eventAppender;
         this.epochStore = epochStore;
+        this.auditEventRecorder = Objects.requireNonNull(auditEventRecorder);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -154,6 +142,19 @@ public class CreateShareUseCase {
                     : 1L;
             eventAppender.appendGranted(share, acls, epoch, now);
         }
+
+        auditEventRecorder.record(new AuditEvent(
+                command.tenantId(),
+                command.creatorUserId(),
+                "GRANT",
+                "SHARE",
+                shareId,
+                Map.of(
+                        "resourceId", command.resourceId(),
+                        "targetType", command.targetType().name(),
+                        "targetId", command.targetId()),
+                null,
+                null));
 
         return new CreateShareResult(
                 shareId,

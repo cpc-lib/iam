@@ -1,7 +1,6 @@
 package cc.ivera.iam.gateway.security.jwks;
 
 import cc.ivera.iam.common.security.access.AccessTokenJwkSetLoader;
-import cc.ivera.iam.common.security.jwt.BoundedRefreshingJwkSetPublicKeyResolver;
 
 import java.net.URI;
 import java.time.Duration;
@@ -21,8 +20,6 @@ import java.util.regex.Pattern;
 public final class PlainHttpAccessTokenJwkSetLoader
         implements AccessTokenJwkSetLoader {
 
-    private static final int MAX_BYTES =
-            BoundedRefreshingJwkSetPublicKeyResolver.MAX_JWKS_BYTES;
     private static final Pattern ENCODED_PATH_SEPARATOR_OR_DOT = Pattern.compile(
             "(?i)%2e|%2f|%5c");
 

@@ -1,5 +1,6 @@
 package cc.ivera.iam.file.infrastructure.config;
 
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.file.application.port.out.FileObjectRepository;
 import cc.ivera.iam.file.application.port.out.FileReferenceRepository;
 import cc.ivera.iam.file.application.port.out.FileRepository;
@@ -11,9 +12,11 @@ import cc.ivera.iam.file.application.service.AuthorizeFilePreviewUseCase;
 import cc.ivera.iam.file.application.service.CreateFileReferenceUseCase;
 import cc.ivera.iam.file.application.service.DeleteLogicalFileUseCase;
 import cc.ivera.iam.file.application.service.ListLogicalFilesUseCase;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 
@@ -29,8 +32,11 @@ public class FileAccessConfiguration {
             FileReferenceRepository referenceRepository,
             FileRepository fileRepository,
             FileObjectRepository fileObjectRepository,
-            PositiveIdGenerator idGenerator) {
-        return new CreateFileReferenceUseCase(referenceRepository, fileRepository, fileObjectRepository, idGenerator);
+            PositiveIdGenerator idGenerator,
+            ObjectProvider<TransactionTemplate> fileTransactionTemplate) {
+        return new CreateFileReferenceUseCase(
+                referenceRepository, fileRepository, fileObjectRepository, idGenerator,
+                fileTransactionTemplate.getIfAvailable());
     }
 
     @Bean
@@ -40,9 +46,11 @@ public class FileAccessConfiguration {
             FileReferenceRepository fileReferenceRepository,
             PositiveIdGenerator idGenerator,
             Clock fileClock,
-            ObjectUrlSignerPort objectUrlSignerPort) {
+            ObjectUrlSignerPort objectUrlSignerPort,
+            ObjectProvider<AuditEventRecorder> auditEventRecorderProvider) {
         return new AuthorizeFileDownloadUseCase(
-                fileRepository, fileObjectRepository, fileReferenceRepository, idGenerator, fileClock, objectUrlSignerPort);
+                fileRepository, fileObjectRepository, fileReferenceRepository, idGenerator, fileClock,
+                objectUrlSignerPort, auditEventRecorderProvider.getIfAvailable());
     }
 
     @Bean
@@ -52,9 +60,11 @@ public class FileAccessConfiguration {
             FileReferenceRepository fileReferenceRepository,
             PositiveIdGenerator idGenerator,
             Clock fileClock,
-            ObjectUrlSignerPort objectUrlSignerPort) {
+            ObjectUrlSignerPort objectUrlSignerPort,
+            ObjectProvider<AuditEventRecorder> auditEventRecorderProvider) {
         return new AuthorizeFilePreviewUseCase(
-                fileRepository, fileObjectRepository, fileReferenceRepository, idGenerator, fileClock, objectUrlSignerPort);
+                fileRepository, fileObjectRepository, fileReferenceRepository, idGenerator, fileClock,
+                objectUrlSignerPort, auditEventRecorderProvider.getIfAvailable());
     }
 
     @Bean
@@ -67,8 +77,11 @@ public class FileAccessConfiguration {
             FileRepository fileRepository,
             FileObjectRepository fileObjectRepository,
             PositiveIdGenerator idGenerator,
-            TenantQuotaEnforcementPort tenantQuotaEnforcementPort) {
+            TenantQuotaEnforcementPort tenantQuotaEnforcementPort,
+            ObjectProvider<TransactionTemplate> fileTransactionTemplate,
+            ObjectProvider<AuditEventRecorder> auditEventRecorderProvider) {
         return new DeleteLogicalFileUseCase(
-                fileRepository, fileObjectRepository, idGenerator, tenantQuotaEnforcementPort);
+                fileRepository, fileObjectRepository, idGenerator, tenantQuotaEnforcementPort,
+                fileTransactionTemplate.getIfAvailable(), auditEventRecorderProvider.getIfAvailable());
     }
 }

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   CheckCircleOutlined,
   DisconnectOutlined,
+  DownloadOutlined,
   EditOutlined,
   EyeOutlined,
   KeyOutlined,
@@ -10,9 +11,11 @@ import {
   ReloadOutlined,
   SearchOutlined,
   StopOutlined,
+  UploadOutlined,
   UsergroupAddOutlined,
 } from '@ant-design/icons'
 import {
+  Alert,
   App,
   Button,
   Card,
@@ -27,18 +30,25 @@ import {
   Table,
   Tag,
   Tooltip,
+  TreeSelect,
   Typography,
 } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { resolveErrorMessage } from '@/api/client/errors'
 import { bindUserRole, getRoles, getUserRoles } from '@/api/identity/roles'
 import {
+  batchImportUsers,
   disableUser,
   enableUser,
+  issueUserInvitation,
   kickUserSessions,
   listUsers,
   resetUserPassword,
 } from '@/api/identity/users'
+import type { BatchImportUsersReport, IssueInvitationResult } from '@/api/identity/users'
+import { buildUsersCsv, parseBatchUsersCsv } from '@/utils/csvUsers'
+import { getOrganizationTree } from '@/api/organization/organizations'
+import { listPositions } from '@/api/organization/positions'
 import { getTenants } from '@/api/system/tenants'
 import type { TenantItem } from '@/api/system/tenants'
 import { UserDrawer, type UserDrawerMode } from '@/components/UserDrawer'
@@ -50,6 +60,7 @@ import type {
   RoleItem,
   UserDetail,
 } from '@/types/identity'
+import type { DepartmentNode, PositionItem } from '@/types/organization'
 
 const STATUS_TAG: Record<string, { color: string; label: string }> = {
   ACTIVE: { color: 'green', label: '启用' },
@@ -85,6 +96,27 @@ function renderId(value: string) {
   )
 }
 
+interface DeptTreeOption {
+  title: string
+  value: string
+  children?: DeptTreeOption[]
+}
+
+function toDeptTreeOptions(nodes: DepartmentNode[]): DeptTreeOption[] {
+  return nodes.map((n) => ({
+    title: n.name,
+    value: n.id,
+    children: n.children?.length ? toDeptTreeOptions(n.children) : undefined,
+  }))
+}
+
+function collectDeptNames(nodes: DepartmentNode[], map: Map<string, string>) {
+  for (const n of nodes) {
+    map.set(n.id, n.name)
+    if (n.children?.length) collectDeptNames(n.children, map)
+  }
+}
+
 export default function UsersPage() {
   const { message } = App.useApp()
   const user = useAuthStore((s) => s.user)
@@ -92,14 +124,22 @@ export default function UsersPage() {
   const initialTenantParam = searchParams.get('tenantId') || undefined
   const [draftTenantId, setDraftTenantId] = useState<string | undefined>(initialTenantParam)
   const [draftKeyword, setDraftKeyword] = useState('')
+  const [draftDepartmentId, setDraftDepartmentId] = useState<string | undefined>(undefined)
   const [draftStatus, setDraftStatus] = useState<string | undefined>(undefined)
 
   const [appliedTenantId, setAppliedTenantId] = useState<string | undefined>(initialTenantParam)
   const [appliedKeyword, setAppliedKeyword] = useState<string | undefined>(undefined)
+  const [appliedDepartmentId, setAppliedDepartmentId] = useState<string | undefined>(undefined)
   const [appliedStatus, setAppliedStatus] = useState<string | undefined>(undefined)
 
+  const [deptTree, setDeptTree] = useState<DepartmentNode[]>([])
+  const [positions, setPositions] = useState<PositionItem[]>([])
+
   const [tenantList, setTenantList] = useState<TenantItem[]>([])
-  const isSuperAdmin = tenantList.length > 1
+  // DEF-180：超管身份以服务端裁决为准——租户列表端点仅对平台管理员开放，
+  // 成功返回即代表平台权限（单租户初始状态下不再误判），失败一律视为非超管。
+  const [tenantsLoaded, setTenantsLoaded] = useState(false)
+  const isSuperAdmin = tenantsLoaded
   const { hasOperation } = usePageSchema('identity-users')
 
   const [users, setUsers] = useState<UserDetail[]>([])
@@ -134,6 +174,79 @@ export default function UsersPage() {
   const [disableForm] = Form.useForm<DisableFormValues>()
   const [bindForm] = Form.useForm<BindFormValues>()
   const [resetForm] = Form.useForm<ResetPasswordFormValues>()
+
+  // DEF-182 ①: 批量 CSV 导出与导入
+  const [batchModalOpen, setBatchModalOpen] = useState(false)
+  const [batchCsvText, setBatchCsvText] = useState('')
+  const [batchSubmitting, setBatchSubmitting] = useState(false)
+  const [batchReport, setBatchReport] = useState<BatchImportUsersReport | null>(null)
+
+  // DEF-173 ④: INVITED 用户激活链接生成弹窗
+  const [inviteModalOpen, setInviteModalOpen] = useState(false)
+  const [inviteResult, setInviteResult] = useState<{
+    username: string
+    activationUrl: string
+    data: IssueInvitationResult
+  } | null>(null)
+
+  const handleIssueInvitation = async (record: UserDetail) => {
+    try {
+      const data = await issueUserInvitation(record.userId, record.tenantId)
+      const matchedTenant = tenantList.find((t) => t.id === record.tenantId)
+      const tenantCode = matchedTenant?.tenantCode || user?.tenantCode || ''
+      const origin = typeof window !== 'undefined' ? window.location.origin : ''
+      const activationUrl = `${origin}/activate?tenant=${encodeURIComponent(tenantCode)}&token=${encodeURIComponent(data.activationToken)}`
+      setInviteResult({
+        username: record.username || record.realName || record.userId,
+        activationUrl,
+        data,
+      })
+      setInviteModalOpen(true)
+      message.success('一次性激活链接已生成')
+    } catch (err) {
+      message.error(resolveErrorMessage(err))
+    }
+  }
+
+  const handleExportCsv = () => {
+    if (users.length === 0) {
+      message.info('当前列表无可导出的用户数据')
+      return
+    }
+    const csv = buildUsersCsv(users)
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `iam-users-${dayjs().format('YYYYMMDD-HHmmss')}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+    message.success(`已导出当前页 ${users.length} 条用户记录（CSV）`)
+  }
+
+  const handleBatchImportSubmit = async () => {
+    const parsedRows = parseBatchUsersCsv(batchCsvText)
+    if (parsedRows.length === 0) {
+      message.warning('请粘贴至少一条有效 CSV 用户数据')
+      return
+    }
+    setBatchSubmitting(true)
+    try {
+      const targetTenant = (isSuperAdmin ? appliedTenantId : user?.tenantId) || user?.tenantId
+      const report = await batchImportUsers(parsedRows, targetTenant)
+      setBatchReport(report)
+      if (report.succeededCount > 0) {
+        message.success(`批量导入完成：成功 ${report.succeededCount} 条，失败 ${report.failedCount} 条`)
+        void fetchUsers()
+      } else {
+        message.warning(`批量导入完成：全部 ${report.failedCount} 条失败，请查看明细`)
+      }
+    } catch (err) {
+      message.error(resolveErrorMessage(err))
+    } finally {
+      setBatchSubmitting(false)
+    }
+  }
 
   const isSuperAdminUser = (record?: UserDetail | null) =>
     Boolean(record && isSuperAdmin && user?.tenantId && record.tenantId === user.tenantId && record.isTenantAdmin === true)
@@ -171,9 +284,49 @@ export default function UsersPage() {
   useEffect(() => {
     if (!user?.tenantId) return
     getTenants()
-      .then((data) => setTenantList(data))
-      .catch(() => setTenantList([]))
+      .then((data) => {
+        setTenantList(data)
+        setTenantsLoaded(true)
+      })
+      .catch(() => {
+        setTenantList([])
+        setTenantsLoaded(false)
+      })
   }, [user?.tenantId])
+
+  useEffect(() => {
+    const activeTenant = (isSuperAdmin ? appliedTenantId : user?.tenantId) || user?.tenantId
+    if (!activeTenant) return
+    let cancelled = false
+    Promise.all([
+      getOrganizationTree(activeTenant).catch(() => []),
+      listPositions(activeTenant).catch(() => []),
+    ]).then(([tree, pos]) => {
+      if (!cancelled) {
+        setDeptTree(tree)
+        setPositions(pos)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isSuperAdmin, appliedTenantId, user?.tenantId])
+
+  const deptNameMap = useMemo(() => {
+    const map = new Map<string, string>()
+    collectDeptNames(deptTree, map)
+    return map
+  }, [deptTree])
+
+  const posNameMap = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const p of positions) {
+      map.set(p.id, p.name)
+    }
+    return map
+  }, [positions])
+
+  const deptFilterTreeData = useMemo(() => toDeptTreeOptions(deptTree), [deptTree])
 
   const fetchUsers = useCallback(async () => {
     setLoading(true)
@@ -184,6 +337,7 @@ export default function UsersPage() {
         page,
         size: pageSize,
         keyword: appliedKeyword,
+        departmentId: appliedDepartmentId,
         status: appliedStatus,
       })
       setUsers(res.records ?? [])
@@ -193,11 +347,12 @@ export default function UsersPage() {
     } finally {
       setLoading(false)
     }
-  }, [isSuperAdmin, appliedTenantId, user?.tenantId, page, pageSize, appliedKeyword, appliedStatus, message])
+  }, [isSuperAdmin, appliedTenantId, user?.tenantId, page, pageSize, appliedKeyword, appliedDepartmentId, appliedStatus, message])
 
   const handleSearch = () => {
     setAppliedTenantId(draftTenantId)
     setAppliedKeyword(draftKeyword.trim() || undefined)
+    setAppliedDepartmentId(draftDepartmentId)
     setAppliedStatus(draftStatus)
     setPage(1)
   }
@@ -205,9 +360,11 @@ export default function UsersPage() {
   const handleReset = () => {
     setDraftTenantId(undefined)
     setDraftKeyword('')
+    setDraftDepartmentId(undefined)
     setDraftStatus(undefined)
     setAppliedTenantId(undefined)
     setAppliedKeyword(undefined)
+    setAppliedDepartmentId(undefined)
     setAppliedStatus(undefined)
     setPage(1)
   }
@@ -403,6 +560,51 @@ export default function UsersPage() {
       ),
     },
     { title: '姓名', dataIndex: 'realName', width: 120, render: (v) => v || '-' },
+    {
+      title: '归属部门 / 任职',
+      key: 'assignments',
+      width: 220,
+      render: (_, record: UserDetail) => {
+        const list = record.assignments ?? []
+        const primary = record.primaryAssignment ?? list.find((a) => a.isPrimary)
+        const extraCount = list.filter((a) => !a.isPrimary).length
+        const primaryDeptId = primary?.departmentId ?? record.departmentId
+        if (!primaryDeptId && list.length === 0) {
+          return <span className="text-slate-300">未分配</span>
+        }
+        const primaryName = primaryDeptId
+          ? deptNameMap.get(primaryDeptId) ?? `部门 #${primaryDeptId}`
+          : '-'
+        const primaryPosId = primary?.positionId ?? record.positionId
+        const primaryPosName = primaryPosId ? posNameMap.get(primaryPosId) : null
+        const tooltipContent = (
+          <div className="space-y-1 text-xs">
+            {list.map((a) => (
+              <div key={a.id}>
+                [{a.assignmentType === 'PRIMARY' ? '主部门' : a.assignmentType === 'TEMPORARY' ? '借调' : '兼职'}]{' '}
+                {deptNameMap.get(a.departmentId) ?? `部门 #${a.departmentId}`}
+                {a.positionId ? ` · ${posNameMap.get(a.positionId) ?? `岗位 #${a.positionId}`}` : ''}
+              </div>
+            ))}
+          </div>
+        )
+        return (
+          <Space size={4} wrap>
+            <Tag color="gold" className="!mr-0">
+              {primaryName}
+              {primaryPosName ? ` · ${primaryPosName}` : ''}
+            </Tag>
+            {extraCount > 0 && (
+              <Tooltip title={tooltipContent}>
+                <Tag color="blue" className="!mr-0 cursor-pointer">
+                  +{extraCount} 兼职/借调
+                </Tag>
+              </Tooltip>
+            )}
+          </Space>
+        )
+      },
+    },
     { title: '邮箱', dataIndex: 'email', ellipsis: true, render: (v) => v || '-' },
     { title: '手机号', dataIndex: 'phone', width: 130, render: (v) => v || '-' },
     { title: '状态', dataIndex: 'status', width: 85, render: renderStatus },
@@ -569,6 +771,15 @@ export default function UsersPage() {
                 >
                   停用
                 </Button>
+              ) : record.status === 'INVITED' ? (
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<KeyOutlined />}
+                  onClick={() => void handleIssueInvitation(record)}
+                >
+                  激活链接
+                </Button>
               ) : (
                 <Button
                   type="link"
@@ -626,7 +837,22 @@ export default function UsersPage() {
             租户用户全生命周期管理，支持角色绑定、密码重置、账号启停及会话强制失效
           </p>
         </div>
-        <Space>
+        <Space wrap>
+          <Button icon={<DownloadOutlined />} onClick={handleExportCsv} disabled={users.length === 0}>
+            导出 CSV
+          </Button>
+          {hasOperation('user:create') && (
+            <Button
+              icon={<UploadOutlined />}
+              onClick={() => {
+                setBatchReport(null)
+                setBatchCsvText('username,displayName,email,phone,initialPassword\n')
+                setBatchModalOpen(true)
+              }}
+            >
+              批量导入
+            </Button>
+          )}
           <Button icon={<ReloadOutlined />} onClick={() => void fetchUsers()} loading={loading}>
             刷新
           </Button>
@@ -668,6 +894,17 @@ export default function UsersPage() {
             value={draftKeyword}
             onChange={(e) => setDraftKeyword(e.target.value)}
             onPressEnter={handleSearch}
+          />
+          <TreeSelect
+            allowClear
+            showSearch
+            treeDefaultExpandAll
+            treeNodeFilterProp="title"
+            placeholder="按部门筛选（含兼职）"
+            style={{ width: 210 }}
+            value={draftDepartmentId}
+            onChange={(val) => setDraftDepartmentId(val || undefined)}
+            treeData={deptFilterTreeData}
           />
           <Select
             allowClear
@@ -957,6 +1194,97 @@ export default function UsersPage() {
             提示：用户使用新密码登录后，可通过右上角「修改密码」菜单自行更新。
           </p>
         </div>
+      </Modal>
+
+      <Modal
+        title="批量导入用户（CSV）"
+        open={batchModalOpen}
+        onCancel={() => setBatchModalOpen(false)}
+        width={680}
+        okText="开始导入"
+        okButtonProps={{ loading: batchSubmitting }}
+        onOk={() => void handleBatchImportSubmit()}
+        destroyOnClose
+      >
+        <div className="space-y-3 py-2">
+          <Alert
+            type="info"
+            showIcon
+            message="格式：username,displayName,email,phone,initialPassword（每行一条，单次上限 200 条）"
+            description="系统按行执行租户用户数硬配额与字段校验，单行失败不会中断其他有效行导入。"
+          />
+          <Input.TextArea
+            rows={7}
+            className="font-mono text-xs"
+            value={batchCsvText}
+            onChange={(e) => setBatchCsvText(e.target.value)}
+            placeholder={'username,displayName,email,phone,initialPassword\nalice_01,张三,alice@example.com,13800138001,InitPass123!'}
+          />
+          {batchReport && (
+            <div className="space-y-2">
+              <Alert
+                type={batchReport.failedCount > 0 ? 'warning' : 'success'}
+                showIcon
+                message={`导入完成：总计 ${batchReport.totalCount} 条，成功 ${batchReport.succeededCount} 条，失败 ${batchReport.failedCount} 条`}
+              />
+              <Table
+                rowKey="rowNumber"
+                size="small"
+                pagination={{ pageSize: 5 }}
+                dataSource={batchReport.items}
+                columns={[
+                  { title: '行号', dataIndex: 'rowNumber', width: 64 },
+                  { title: '账号', dataIndex: 'identityValue', width: 140 },
+                  {
+                    title: '结果',
+                    dataIndex: 'success',
+                    width: 80,
+                    render: (ok: boolean) => (
+                      <Tag color={ok ? 'green' : 'red'}>{ok ? '成功' : '失败'}</Tag>
+                    ),
+                  },
+                  {
+                    title: '详情',
+                    key: 'detail',
+                    render: (_, item) =>
+                      item.success
+                        ? `用户 ID: ${item.userId ?? '-'}`
+                        : `${item.errorCode ?? ''} ${item.errorMessage ?? ''}`.trim(),
+                  },
+                ]}
+              />
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        title="受邀账号激活链接"
+        open={inviteModalOpen}
+        onOk={() => setInviteModalOpen(false)}
+        onCancel={() => setInviteModalOpen(false)}
+        footer={[
+          <Button key="ok" type="primary" onClick={() => setInviteModalOpen(false)}>
+            我已复制并知晓
+          </Button>,
+        ]}
+        destroyOnClose
+      >
+        {inviteResult && (
+          <div className="space-y-3 py-2">
+            <Alert
+              type="info"
+              showIcon
+              message={`用户【${inviteResult.username}】的一次性激活链接（仅展示本次，服务端仅存 SHA-256 哈希）`}
+              description={`有效期至：${dayjs(inviteResult.data.expiresAt).format('YYYY-MM-DD HH:mm:ss')}`}
+            />
+            <div className="rounded-xl bg-slate-100 p-3 border border-slate-200 break-all">
+              <Typography.Text copyable className="font-mono text-xs text-blue-700">
+                {inviteResult.activationUrl}
+              </Typography.Text>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   )

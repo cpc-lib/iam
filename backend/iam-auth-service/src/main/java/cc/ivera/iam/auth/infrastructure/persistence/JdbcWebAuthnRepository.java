@@ -7,6 +7,8 @@ import cc.ivera.iam.auth.domain.model.WebAuthnCredential;
 import cc.ivera.iam.auth.domain.model.WebAuthnCredentialStatus;
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
 
+import cc.ivera.iam.auth.infrastructure.persistence.row.WebAuthnChallengeRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.WebAuthnCredentialRow;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -40,7 +42,7 @@ public final class JdbcWebAuthnRepository implements WebAuthnRepository {
 
     @Override
     public Optional<WebAuthnChallenge> findPendingChallenge(long tenantId, String challengeId) {
-        AuthPersistenceMapper.WebAuthnChallengeRow row = mapper.findPendingWebAuthnChallenge(tenantId, challengeId);
+        WebAuthnChallengeRow row = mapper.findPendingWebAuthnChallenge(tenantId, challengeId);
         return Optional.ofNullable(row).map(JdbcWebAuthnRepository::toChallenge);
     }
 
@@ -72,7 +74,7 @@ public final class JdbcWebAuthnRepository implements WebAuthnRepository {
 
     @Override
     public Optional<WebAuthnCredential> findCredentialByTenantAndCredentialId(long tenantId, String credentialId) {
-        AuthPersistenceMapper.WebAuthnCredentialRow row =
+        WebAuthnCredentialRow row =
                 mapper.findWebAuthnCredentialByTenantAndCredentialId(tenantId, credentialId);
         return Optional.ofNullable(row).map(JdbcWebAuthnRepository::toCredential);
     }
@@ -94,7 +96,7 @@ public final class JdbcWebAuthnRepository implements WebAuthnRepository {
         return mapper.revokeWebAuthnCredential(tenantId, userId, id) == 1;
     }
 
-    private static WebAuthnChallenge toChallenge(AuthPersistenceMapper.WebAuthnChallengeRow row) {
+    private static WebAuthnChallenge toChallenge(WebAuthnChallengeRow row) {
         return new WebAuthnChallenge(
                 row.challengeId(),
                 row.tenantId(),
@@ -108,7 +110,7 @@ public final class JdbcWebAuthnRepository implements WebAuthnRepository {
                 row.createdAt());
     }
 
-    private static WebAuthnCredential toCredential(AuthPersistenceMapper.WebAuthnCredentialRow row) {
+    private static WebAuthnCredential toCredential(WebAuthnCredentialRow row) {
         return new WebAuthnCredential(
                 row.id(),
                 row.tenantId(),

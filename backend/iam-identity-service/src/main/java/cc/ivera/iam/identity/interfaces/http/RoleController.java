@@ -41,6 +41,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -128,6 +129,12 @@ public class RoleController {
                 && userRepository.isPlatformAdmin(tenantId, userId);
     }
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(SecurityException.class)
+    public ResponseEntity<ApiResponse<Void>> handleSecurityException(SecurityException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error("IAM_PERMISSION_DENIED", ex.getMessage(), UUID.randomUUID().toString()));
+    }
+
     private long resolveCallerTenantId(HttpServletRequest httpRequest, Long headerTenantId, Long queryTenantId) {
         if (TrustedRequestContextResolver.current(httpRequest).isPresent()) {
             return TrustedRequestContextResolver.resolveTenantId(httpRequest, headerTenantId);
@@ -156,7 +163,7 @@ public class RoleController {
         long callerTenantId = resolveCallerTenantId(httpRequest, headerTenantId, queryTenantId);
         Long callerUserId = resolveCallerUserId(httpRequest, headerUserId);
         if (isPlatformAdmin(callerTenantId, callerUserId)) {
-            return (queryTenantId != null && queryTenantId > 0) ? queryTenantId : null;
+            return (queryTenantId != null && queryTenantId > 0) ? queryTenantId : callerTenantId;
         }
         if (TrustedRequestContextResolver.current(httpRequest).isPresent() && queryTenantId != null) {
             TrustedRequestContextResolver.resolveTenantId(httpRequest, queryTenantId);
@@ -180,7 +187,7 @@ public class RoleController {
         boolean isSuperAdmin = isPlatformAdmin(callerTenantId, callerUserId);
         List<Role> roles;
         if (isSuperAdmin) {
-            Long targetTenantId = (queryTenantId != null && queryTenantId > 0) ? queryTenantId : null;
+            long targetTenantId = (queryTenantId != null && queryTenantId > 0) ? queryTenantId : callerTenantId;
             roles = listRolesUseCase.listRoles(targetTenantId);
         } else {
             if (TrustedRequestContextResolver.current(httpRequest).isPresent() && queryTenantId != null) {
@@ -198,18 +205,21 @@ public class RoleController {
     @RequirePermission(resource = "role", operation = "create")
     public ResponseEntity<ApiResponse<RoleResponse>> create(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @Valid @RequestBody CreateRoleRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             HttpServletRequest httpRequest) {
         long tenantId = resolveStrictTenantId(httpRequest, headerTenantId, queryTenantId);
+        Long callerUserId = resolveCallerUserId(httpRequest, headerUserId);
         String traceId = UUID.randomUUID().toString();
         var command = new CreateRoleCommand(
                 tenantId,
                 request.roleCode(),
                 request.roleName(),
                 request.description(),
-                traceId);
+                traceId,
+                callerUserId);
         var result = createRoleUseCase.create(command);
         var response = new RoleResponse(result.roleId(), result.status(), result.version());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(response, traceId));
@@ -219,15 +229,18 @@ public class RoleController {
     @RequirePermission(resource = "role", operation = "bind")
     public ResponseEntity<Void> bindUserRole(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @PathVariable long userId,
             @PathVariable long roleId,
-            @Valid @RequestBody(required = false) VersionRequest request,
+            @Valid @RequestBody(required = false) BindUserRoleRequest request,
             HttpServletRequest httpRequest) {
         long callerTenantId = resolveStrictTenantId(httpRequest, headerTenantId, queryTenantId);
+        Long callerUserId = resolveCallerUserId(httpRequest, headerUserId);
         String traceId = UUID.randomUUID().toString();
         long version = (request != null && request.version() != null) ? request.version() : 0L;
-        var command = new BindUserRoleCommand(callerTenantId, userId, roleId, version, traceId);
+        Instant expireAt = request != null ? request.expireAt() : null;
+        var command = new BindUserRoleCommand(callerTenantId, userId, roleId, version, traceId, callerUserId, expireAt);
         bindUserRoleUseCase.bind(command);
         return ResponseEntity.noContent().build();
     }
@@ -306,17 +319,19 @@ public class RoleController {
     @RequirePermission(resource = "role", operation = "disable")
     public ResponseEntity<ApiResponse<RoleDto>> disable(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @PathVariable long roleId,
             @Valid @RequestBody(required = false) VersionRequest request,
             HttpServletRequest httpRequest) {
         long tenantId = resolveStrictTenantId(httpRequest, headerTenantId, queryTenantId);
+        Long callerUserId = resolveCallerUserId(httpRequest, headerUserId);
         String traceId = UUID.randomUUID().toString();
         if (disableRoleUseCase == null) {
             throw new UnsupportedOperationException("disable role not supported");
         }
         Long v = request != null ? request.version() : null;
-        Role role = disableRoleUseCase.disable(tenantId, roleId, v);
+        Role role = disableRoleUseCase.disable(tenantId, callerUserId, roleId, v);
         return ResponseEntity.ok(ApiResponse.ok(toDto(role), traceId));
     }
 
@@ -324,16 +339,18 @@ public class RoleController {
     @RequirePermission(resource = "role", operation = "delete")
     public ResponseEntity<ApiResponse<Void>> delete(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
             @RequestParam(value = "tenantId", required = false) Long queryTenantId,
             @PathVariable long roleId,
             @RequestParam(value = "version", required = false) Long version,
             HttpServletRequest httpRequest) {
         long tenantId = resolveStrictTenantId(httpRequest, headerTenantId, queryTenantId);
+        Long callerUserId = resolveCallerUserId(httpRequest, headerUserId);
         String traceId = UUID.randomUUID().toString();
         if (deleteRoleUseCase == null) {
             throw new UnsupportedOperationException("delete role not supported");
         }
-        deleteRoleUseCase.delete(tenantId, roleId, version);
+        deleteRoleUseCase.delete(tenantId, callerUserId, roleId, version);
         return ResponseEntity.ok(ApiResponse.ok(null, traceId));
     }
 
@@ -428,5 +445,9 @@ public class RoleController {
     }
 
     public record VersionRequest(@NotNull Long version) {
+    }
+
+    /** DEF-176 ②: JIT time-bounded role assignment request (backward-compatible with VersionRequest). */
+    public record BindUserRoleRequest(Long version, Instant expireAt) {
     }
 }

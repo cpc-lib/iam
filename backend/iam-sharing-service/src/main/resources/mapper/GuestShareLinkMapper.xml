@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ivera.iam.sharing.infrastructure.persistence.mapper.GuestShareLinkMapper">
+
+    <insert id="insert">
+        INSERT INTO iam_guest_share_link
+            (id, tenant_id, resource_type, resource_id, resource_name, created_by,
+             token_hash, passcode_hash, max_access_count, access_count, watermark_enforced,
+             status, expires_at, created_at, updated_at)
+        VALUES
+            (#{id}, #{tenantId}, #{resourceType}, #{resourceId}, #{resourceName}, #{createdBy},
+             #{tokenHash}, #{passcodeHash}, #{maxAccessCount}, #{accessCount}, #{watermarkEnforced},
+             #{status}, #{expiresAt}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <select id="listByTenant"
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.row.GuestShareLinkRow">
+        SELECT id,
+               tenant_id AS tenantId,
+               resource_type AS resourceType,
+               resource_id AS resourceId,
+               resource_name AS resourceName,
+               created_by AS createdBy,
+               token_hash AS tokenHash,
+               passcode_hash AS passcodeHash,
+               max_access_count AS maxAccessCount,
+               access_count AS accessCount,
+               watermark_enforced AS watermarkEnforced,
+               status,
+               expires_at AS expiresAt,
+               revoked_at AS revokedAt,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_guest_share_link
+        WHERE tenant_id = #{tenantId}
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="findById"
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.row.GuestShareLinkRow">
+        SELECT id,
+               tenant_id AS tenantId,
+               resource_type AS resourceType,
+               resource_id AS resourceId,
+               resource_name AS resourceName,
+               created_by AS createdBy,
+               token_hash AS tokenHash,
+               passcode_hash AS passcodeHash,
+               max_access_count AS maxAccessCount,
+               access_count AS accessCount,
+               watermark_enforced AS watermarkEnforced,
+               status,
+               expires_at AS expiresAt,
+               revoked_at AS revokedAt,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_guest_share_link
+        WHERE tenant_id = #{tenantId}
+          AND id = #{linkId}
+        LIMIT 1
+    </select>
+
+    <select id="findByTokenHash"
+            resultType="cc.ivera.iam.sharing.infrastructure.persistence.row.GuestShareLinkRow">
+        SELECT id,
+               tenant_id AS tenantId,
+               resource_type AS resourceType,
+               resource_id AS resourceId,
+               resource_name AS resourceName,
+               created_by AS createdBy,
+               token_hash AS tokenHash,
+               passcode_hash AS passcodeHash,
+               max_access_count AS maxAccessCount,
+               access_count AS accessCount,
+               watermark_enforced AS watermarkEnforced,
+               status,
+               expires_at AS expiresAt,
+               revoked_at AS revokedAt,
+               created_at AS createdAt,
+               updated_at AS updatedAt
+        FROM iam_guest_share_link
+        WHERE tenant_id = #{tenantId}
+          AND token_hash = #{tokenHash}
+        LIMIT 1
+    </select>
+
+    <update id="incrementAccessCountIfEligible">
+        UPDATE iam_guest_share_link
+        SET access_count = access_count + 1,
+            status = CASE WHEN access_count + 1 &gt;= max_access_count THEN 'EXHAUSTED' ELSE status END,
+            updated_at = #{now}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{linkId}
+          AND status = 'ACTIVE'
+          AND revoked_at IS NULL
+          AND expires_at &gt; #{now}
+          AND access_count &lt; max_access_count
+    </update>
+
+    <update id="revoke">
+        UPDATE iam_guest_share_link
+        SET status = 'REVOKED',
+            revoked_at = #{revokedAt},
+            updated_at = #{revokedAt}
+        WHERE tenant_id = #{tenantId}
+          AND id = #{linkId}
+          AND status &lt;&gt; 'REVOKED'
+    </update>
+
+</mapper>

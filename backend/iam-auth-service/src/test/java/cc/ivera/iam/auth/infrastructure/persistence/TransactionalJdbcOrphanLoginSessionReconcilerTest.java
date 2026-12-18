@@ -2,10 +2,10 @@ package cc.ivera.iam.auth.infrastructure.persistence;
 
 import cc.ivera.iam.auth.application.port.out.LoginAuditOutboxAppender;
 import cc.ivera.iam.auth.application.port.out.SessionProjectionOutboxAppender;
-import cc.ivera.iam.auth.infrastructure.config.SessionIssuanceProperties;
+import cc.ivera.iam.auth.infrastructure.properties.SessionIssuanceProperties;
 import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.StoredLoginDeliveryRow;
-import cc.ivera.iam.auth.infrastructure.persistence.mapper.AuthPersistenceMapper.StoredSessionRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredLoginDeliveryRow;
+import cc.ivera.iam.auth.infrastructure.persistence.row.StoredSessionRow;
 import cc.ivera.iam.common.security.session.SessionProjectionStatus;
 import cc.ivera.iam.common.security.session.SessionSecurityProjection;
 import org.junit.jupiter.api.BeforeEach;

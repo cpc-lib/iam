@@ -1,8 +1,8 @@
 package cc.ivera.iam.auth.infrastructure.outbox;
 
 import cc.ivera.iam.common.mq.DomainEvent;
-import cc.ivera.iam.outbox.OutboxEvent;
-import cc.ivera.iam.outbox.OutboxEventToAppend;
+import cc.ivera.iam.outbox.model.OutboxEvent;
+import cc.ivera.iam.outbox.model.OutboxEventToAppend;
 import cc.ivera.iam.outbox.OutboxNonRetryableException;
 import cc.ivera.iam.outbox.OutboxWriter;
 import com.fasterxml.jackson.databind.ObjectMapper;

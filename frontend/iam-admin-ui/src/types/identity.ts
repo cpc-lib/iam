@@ -6,6 +6,47 @@ export type UserStatus = 'INVITED' | 'ACTIVE' | 'DISABLED'
 /** 角色状态（openapi-code-phase-01.yaml RoleResponse） */
 export type RoleStatus = 'ACTIVE' | 'DISABLED'
 
+/** 用户多部门任职类型（SPEC §2.2） */
+export type AssignmentType = 'PRIMARY' | 'SECONDARY' | 'TEMPORARY'
+
+/** 用户任职状态 */
+export type AssignmentStatus = 'ACTIVE' | 'REVOKED' | 'EXPIRED'
+
+/** 用户部门岗位任职记录 */
+export interface UserAssignmentItem {
+  id: string
+  userId: string
+  departmentId: string
+  positionId?: string | null
+  assignmentType: AssignmentType
+  isPrimary: boolean
+  reportingManagerId?: string | null
+  sortOrder: number
+  status: AssignmentStatus
+  effectiveFrom: string
+  effectiveTo?: string | null
+  version: number
+  createdAt?: string
+  updatedAt?: string | null
+}
+
+/** 创建/同步任职入参项 */
+export interface UserAssignmentInput {
+  departmentId: string
+  positionId?: string | null
+  assignmentType: AssignmentType
+  reportingManagerId?: string | null
+  sortOrder?: number
+  effectiveFrom?: string | null
+  effectiveTo?: string | null
+}
+
+/** PUT /admin/v1/users/{userId}/assignments 全量同步请求 */
+export interface ReplaceUserAssignmentsRequest {
+  version: number
+  assignments: UserAssignmentInput[]
+}
+
 /** POST /admin/v1/users 请求体 */
 export interface CreateUserRequest {
   displayName: string
@@ -14,6 +55,9 @@ export interface CreateUserRequest {
     value: string
   }
   initialPassword?: string
+  email?: string
+  phone?: string
+  assignments?: UserAssignmentInput[]
 }
 
 /** POST /admin/v1/users 响应（ID 归一化为字符串） */
@@ -69,9 +113,19 @@ export interface RolePermissionResponse {
   permissionVersion: number
 }
 
-/** PUT /admin/v1/users/{userId}/roles/{roleId} 请求体 */
+/** GET /admin/v1/roles/permissions/catalog 与 GET /admin/v1/roles/{roleId}/permissions 目录项（DEF-174） */
+export interface PermissionCatalogEntry {
+  permissionId: string
+  resourceCode: string
+  resourceName: string
+  operationCode: string
+  operationName: string
+}
+
+/** PUT /admin/v1/users/{userId}/roles/{roleId} 请求体（DEF-176 ② 支持可选 JIT 过期时间） */
 export interface BindUserRoleCommand {
   version: number
+  expireAt?: string | null
 }
 
 /** POST /admin/v1/tenants/bootstrap 请求体 */
@@ -136,6 +190,7 @@ export interface SodConflictEvaluateResult {
 
 export type ApprovalRequestType = 'ROLE_ASSIGN' | 'TEAM_ROLE_ASSIGN' | 'RESOURCE_SHARE'
 export type ApprovalStatus =
+  | 'SUBMITTING'
   | 'PENDING'
   | 'IN_PROGRESS'
   | 'RETURNED_FOR_REVISION'
@@ -167,6 +222,7 @@ export interface PermissionApprovalRequestItem {
 export interface CreateApprovalRequestCommand {
   tenantId?: string
   applicantUserId: string
+  applicantDepartmentId?: string
   requestType: ApprovalRequestType
   targetId: string
   targetName: string
@@ -208,6 +264,8 @@ export interface UserDetail {
   departmentName?: string | null
   positionId?: string | null
   positionName?: string | null
+  primaryAssignment?: UserAssignmentItem | null
+  assignments?: UserAssignmentItem[]
   status: string
   version?: number
   createdAt: string
@@ -222,6 +280,7 @@ export interface UpdateUserRequest {
   phone?: string
   departmentId?: string | null
   positionId?: string | null
+  assignments?: UserAssignmentInput[]
   version: number
 }
 

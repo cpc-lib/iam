@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -18,14 +19,14 @@ class QueryAuditLogUseCaseTest {
     private final AtomicReference<String> capturedTraceId = new AtomicReference<>();
     private final AuditLogRepository repository = new AuditLogRepository() {
         @Override
-        public AuditLog save(AuditLog auditLog) {
-            return auditLog;
+        public String save(AuditLog auditLog) {
+            return null;
         }
 
         @Override
-        public boolean saveIfSourceEventAbsent(
+        public Optional<String> saveIfSourceEventAbsent(
                 AuditLog auditLog, String sourceService, long sourceEventId) {
-            return false;
+            return Optional.empty();
         }
 
         @Override

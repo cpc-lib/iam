@@ -4,7 +4,7 @@ import cc.ivera.iam.file.application.model.UploadSession;
 import cc.ivera.iam.file.application.port.out.FileUploadSessionRepository;
 import cc.ivera.iam.file.domain.model.UploadSessionStatus;
 import cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper;
-import cc.ivera.iam.file.infrastructure.persistence.mapper.FilePersistenceMapper.UploadSessionRow;
+import cc.ivera.iam.file.infrastructure.persistence.row.UploadSessionRow;
 
 import java.time.Instant;
 import java.util.List;

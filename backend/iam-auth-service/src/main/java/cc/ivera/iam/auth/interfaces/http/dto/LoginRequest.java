@@ -11,5 +11,15 @@ public record LoginRequest(
         @NotNull IdentityType identityType,
         @NotBlank @Size(max = 320) String identity,
         @NotBlank @Size(max = 128) String password,
-        @Size(max = 128) String deviceName) {
+        @Size(max = 128) String deviceName,
+        @Size(max = 10) String totpCode) {
+
+    public LoginRequest(
+            String tenantCode,
+            IdentityType identityType,
+            String identity,
+            String password,
+            String deviceName) {
+        this(tenantCode, identityType, identity, password, deviceName, null);
+    }
 }

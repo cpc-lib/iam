@@ -14,7 +14,7 @@
             'PENDING', 0, #{event.occurredAt}, #{event.occurredAt}, 0)
     </insert>
 
-    <resultMap id="deadOutboxRecordResultMap" type="cc.ivera.iam.outbox.DeadOutboxRecord">
+    <resultMap id="deadOutboxRecordResultMap" type="cc.ivera.iam.outbox.model.DeadOutboxRecord">
         <constructor>
             <idArg column="id" javaType="_long"/>
             <arg column="event_id" javaType="_long"/>
@@ -129,7 +129,7 @@
         </foreach>
     </update>
 
-    <select id="loadClaimedRows" resultType="cc.ivera.iam.outbox.OutboxEvent">
+    <select id="loadClaimedRows" resultType="cc.ivera.iam.outbox.model.OutboxEvent">
         SELECT id, event_id, tenant_id, aggregate_type, aggregate_id,
             aggregate_version, event_type, schema_version, payload,
             retry_count, created_at

@@ -1,6 +1,7 @@
 package cc.ivera.iam.sharing.interfaces.rest;
 
 import cc.ivera.iam.common.web.json.IamWebJacksonAutoConfiguration;
+import cc.ivera.iam.security.delegation.TrustedDelegationFilter;
 import cc.ivera.iam.sharing.application.command.CreateShareCommand;
 import cc.ivera.iam.sharing.application.command.ReshareCommand;
 import cc.ivera.iam.sharing.application.exception.ShareDomainInvariantException;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
@@ -62,10 +64,13 @@ class ShareControllerTest {
         new IamWebJacksonAutoConfiguration().iamIdAsStringCustomizer().customize(builder);
         builder.configure(objectMapper);
         ShareController controller = new ShareController(
-                createShareUseCase, revokeShareUseCase, reshareUseCase, getShareUseCase);
+                createShareUseCase, revokeShareUseCase, reshareUseCase, getShareUseCase,
+                Mockito.mock(cc.ivera.iam.sharing.application.service.ListSharesUseCase.class));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new ShareExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
+                .defaultRequest(get("/")
+                        .requestAttr(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, true))
                 .build();
     }
 

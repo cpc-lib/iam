@@ -1,10 +1,10 @@
 package cc.ivera.iam.idempotency.mapper;
 
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-
+import cc.ivera.iam.idempotency.row.RecordRow;
 import java.time.Instant;
 import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface IdempotencyPersistenceMapper {
@@ -38,13 +38,4 @@ public interface IdempotencyPersistenceMapper {
 
     int deleteExpiredBefore(@Param("cutoff") Instant cutoff,
                             @Param("limit") int limit);
-
-    record RecordRow(
-            String requestHash,
-            String status,
-            Integer responseStatus,
-            String responseContentType,
-            byte[] responseBody,
-            Instant expiresAt) {
-    }
 }

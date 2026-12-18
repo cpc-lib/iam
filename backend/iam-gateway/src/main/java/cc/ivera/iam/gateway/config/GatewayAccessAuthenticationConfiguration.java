@@ -130,7 +130,6 @@ public class GatewayAccessAuthenticationConfiguration {
     }
 
     @Bean
-    @ConditionalOnBean(ReactiveStringRedisTemplate.class)
     @ConditionalOnMissingBean(ReactiveSessionSnapshotReader.class)
     ReactiveSessionSnapshotReader reactiveSessionSnapshotReader(
             ReactiveStringRedisTemplate redisTemplate) {
@@ -138,7 +137,6 @@ public class GatewayAccessAuthenticationConfiguration {
     }
 
     @Bean
-    @ConditionalOnBean(ReactiveSessionSnapshotReader.class)
     @ConditionalOnMissingBean(ReactiveSessionStateVerifier.class)
     ReactiveSessionStateVerifier reactiveSessionStateVerifier(
             ReactiveSessionSnapshotReader reader,

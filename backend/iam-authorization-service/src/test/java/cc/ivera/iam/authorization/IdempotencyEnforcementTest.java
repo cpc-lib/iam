@@ -1,5 +1,6 @@
 package cc.ivera.iam.authorization;
 
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.authorization.application.port.out.DataScopeRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
         "iam.authorization.enabled=true",
         "iam.idempotency.enabled=true",
+        "iam.security.delegation.allow-untrusted-tenant-header=true",
         "management.endpoints.access.default=none",
         "spring.autoconfigure.exclude="
                 + "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
@@ -117,6 +119,12 @@ class IdempotencyEnforcementTest {
         @Bean
         PlatformTransactionManager transactionManager(DataSource dataSource) {
             return new DataSourceTransactionManager(dataSource);
+        }
+
+        /** 审计客户端条件装配依赖 DataSource/Outbox，密封上下文用替身满足用例构造器。 */
+        @Bean
+        AuditEventRecorder auditEventRecorder() {
+            return Mockito.mock(AuditEventRecorder.class);
         }
     }
 }

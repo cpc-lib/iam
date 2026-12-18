@@ -1,10 +1,15 @@
 package cc.ivera.iam.workflow.infrastructure.persistence.mapper;
 
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-
+import cc.ivera.iam.workflow.infrastructure.persistence.row.WorkflowActionLogRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.WorkflowCallbackOutboxRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.WorkflowCcRecordRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.WorkflowInstanceExtRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.WorkflowModelRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.WorkflowRouteBindingRow;
 import java.time.Instant;
 import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface WorkflowPersistenceMapper {
@@ -218,101 +223,17 @@ public interface WorkflowPersistenceMapper {
 
     int deleteSentOutboxBefore(@Param("cutoff") Instant cutoff, @Param("limit") int limit);
 
-    record WorkflowModelRow(
-            long id,
-            long tenantId,
-            String modelKey,
-            String modelName,
-            String category,
-            String description,
-            String bpmnXml,
-            String status,
-            String latestDeploymentId,
-            String latestProcessDefId,
-            int latestVersion,
-            long version,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
+    List<WorkflowCallbackOutboxRow> selectDeadLetterOutbox(
+            @Param("tenantId") long tenantId,
+            @Param("limit") int limit);
 
-    record WorkflowRouteBindingRow(
-            long id,
-            long tenantId,
-            String routeName,
-            String requestType,
-            int priority,
-            String matchConditionJson,
-            String modelKey,
-            String processDefinitionKey,
-            String status,
-            long version,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
+    int replayDeadLetterOutbox(
+            @Param("id") long id,
+            @Param("tenantId") long tenantId,
+            @Param("now") Instant now);
 
-    record WorkflowInstanceExtRow(
-            long id,
-            long tenantId,
-            String processInstanceId,
-            String processDefinitionId,
-            String workflowKey,
-            int workflowVersion,
-            String businessKey,
-            String requestType,
-            long applicantUserId,
-            long targetId,
-            String targetName,
-            String justification,
-            int durationHours,
-            String status,
-            Instant startedAt,
-            Instant completedAt,
-            long version) {
-    }
-
-    record WorkflowCcRecordRow(
-            long id,
-            long tenantId,
-            String processInstanceId,
-            String businessKey,
-            String activityId,
-            String activityName,
-            long ccUserId,
-            String readStatus,
-            Instant readAt,
-            Instant createdAt) {
-    }
-
-    record WorkflowActionLogRow(
-            long id,
-            long tenantId,
-            String processInstanceId,
-            String businessKey,
-            String taskId,
-            String activityId,
-            String activityName,
-            String actionType,
-            long operatorUserId,
-            Long targetUserId,
-            String comment,
-            String detailJson,
-            Instant createdAt) {
-    }
-
-    record WorkflowCallbackOutboxRow(
-            long id,
-            long tenantId,
-            String idempotencyKey,
-            String processInstanceId,
-            String businessKey,
-            String finalStatus,
-            Long finalApproverUserId,
-            String finalComment,
-            String deliveryStatus,
-            int retryCount,
-            Instant nextRetryAt,
-            String lastError,
-            Instant createdAt,
-            Instant updatedAt) {
-    }
+    int discardDeadLetterOutbox(
+            @Param("id") long id,
+            @Param("tenantId") long tenantId,
+            @Param("now") Instant now);
 }

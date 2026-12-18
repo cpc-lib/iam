@@ -69,9 +69,33 @@ class DeadLetterArchiveListenerTest {
         ArgumentCaptor<AppendDeadLetterCommand> captor = ArgumentCaptor.forClass(AppendDeadLetterCommand.class);
         verify(useCase).append(captor.capture());
         assertThat(captor.getValue().messageId()).startsWith("auto-");
-        assertThat(captor.getValue().tenantId()).isNull();
+        assertThat(captor.getValue().tenantId()).isEqualTo(0L);
         assertThat(captor.getValue().originalExchange()).isNull();
         assertThat(captor.getValue().headersJson()).isNull();
+    }
+
+    @Test
+    void fallsBackToSentinelTenantWhenHeaderIsMissingOrMalformed() {
+        when(useCase.append(any())).thenReturn(true);
+
+        MessageProperties absent = new MessageProperties();
+        absent.setConsumerQueue("iam.audit.auth-login.dlq");
+        listener.onDeadLetter(new Message("{}".getBytes(StandardCharsets.UTF_8), absent));
+
+        MessageProperties malformed = new MessageProperties();
+        malformed.setConsumerQueue("iam.audit.auth-login.dlq");
+        malformed.setHeader("iam-tenant-id", "not-a-number");
+        listener.onDeadLetter(new Message("{}".getBytes(StandardCharsets.UTF_8), malformed));
+
+        MessageProperties nonPositive = new MessageProperties();
+        nonPositive.setConsumerQueue("iam.audit.auth-login.dlq");
+        nonPositive.setHeader("iam-tenant-id", 0L);
+        listener.onDeadLetter(new Message("{}".getBytes(StandardCharsets.UTF_8), nonPositive));
+
+        ArgumentCaptor<AppendDeadLetterCommand> captor = ArgumentCaptor.forClass(AppendDeadLetterCommand.class);
+        verify(useCase, Mockito.times(3)).append(captor.capture());
+        assertThat(captor.getAllValues()).extracting(AppendDeadLetterCommand::tenantId)
+                .containsExactly(0L, 0L, 0L);
     }
 
     @Test

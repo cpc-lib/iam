@@ -56,11 +56,21 @@ public final class HttpAuthSessionRevocationAdapter implements UserSessionRevoca
 
     @Override
     public void resetPasswordCredential(long tenantId, long userId, String passwordPhc) {
+        resetPasswordCredential(tenantId, userId, passwordPhc, false);
+    }
+
+    @Override
+    public void resetPasswordCredential(
+            long tenantId, long userId, String passwordPhc, boolean requireReset) {
         try {
             restClient.post()
                     .uri("/internal/v1/auth/sessions/reset-password-credential")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("tenantId", tenantId, "userId", userId, "passwordPhc", passwordPhc))
+                    .body(Map.of(
+                            "tenantId", tenantId,
+                            "userId", userId,
+                            "passwordPhc", passwordPhc,
+                            "requireReset", requireReset))
                     .retrieve()
                     .toBodilessEntity();
         } catch (Exception ex) {

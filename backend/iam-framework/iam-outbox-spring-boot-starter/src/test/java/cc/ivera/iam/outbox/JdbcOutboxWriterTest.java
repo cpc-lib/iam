@@ -1,6 +1,7 @@
 package cc.ivera.iam.outbox;
 
 import cc.ivera.iam.outbox.mapper.OutboxPersistenceMapper;
+import cc.ivera.iam.outbox.model.OutboxEventToAppend;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;

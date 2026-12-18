@@ -7,7 +7,8 @@ public record EnableUserCommand(
         long userId,
         long expectedVersion,
         String reason,
-        String requestId) {
+        String requestId,
+        Long operatorId) {
 
     public EnableUserCommand {
         if (tenantId <= 0 || userId <= 0) {

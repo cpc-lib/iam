@@ -102,9 +102,26 @@ public class NavigationController {
     }
 
     @GetMapping("/page-schemas/{pageKey}")
-    public ResponseEntity<ApiResponse<PageSchemaDto>> getPageSchema(@PathVariable String pageKey) {
+    public ResponseEntity<ApiResponse<PageSchemaDto>> getPageSchema(
+            @PathVariable String pageKey,
+            @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) Long headerUserId,
+            HttpServletRequest httpRequest) {
         String traceId = UUID.randomUUID().toString();
-        return getPageSchemaUseCase.getPageSchema(pageKey)
+        Long tenantId;
+        Long userId;
+        Long sessionId = null;
+        var trustedOpt = TrustedRequestContextResolver.current(httpRequest);
+        if (trustedOpt.isPresent()) {
+            var trusted = trustedOpt.get();
+            tenantId = trusted.tenantId();
+            userId = trusted.subjectId();
+            sessionId = trusted.sessionId();
+        } else {
+            tenantId = headerTenantId;
+            userId = headerUserId;
+        }
+        return getPageSchemaUseCase.getPageSchema(pageKey, tenantId, userId, sessionId)
                 .map(schema -> {
                     var ops = schema.operations().stream()
                             .map(o -> new PageOperationDto(o.controlId(), o.operationId(), o.title(), o.actionType()))

@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -32,7 +33,10 @@ class FileV2GovernanceControllerSecurityTest {
     @BeforeEach
     void setUp() {
         governanceUseCase = Mockito.mock(FileWatermarkAndDlpUseCase.class);
-        mockMvc = MockMvcBuilders.standaloneSetup(new FileV2GovernanceController(governanceUseCase)).build();
+        mockMvc = MockMvcBuilders
+                .standaloneSetup(new FileV2GovernanceController(governanceUseCase))
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
+                .build();
     }
 
     @Test
@@ -54,7 +58,8 @@ class FileV2GovernanceControllerSecurityTest {
 
     @Test
     void listDrDrillsRejectsMissingTenantAndCrossTenantSpoofing() throws Exception {
-        mockMvc.perform(get("/api/v1/files/dr-drills"))
+        mockMvc.perform(get("/api/v1/files/dr-drills")
+                        .requestAttr(TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE, true))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("IAM_INVALID_REQUEST"));
 

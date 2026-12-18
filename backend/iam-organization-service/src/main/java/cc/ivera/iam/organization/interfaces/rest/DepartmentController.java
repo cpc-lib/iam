@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -179,12 +180,14 @@ public class DepartmentController {
     public ResponseEntity<ApiResponse<List<DepartmentMemberDto>>> listMembers(
             @RequestHeader(value = "X-Tenant-Id", required = false) Long headerTenantId,
             @PathVariable long id,
+            @RequestParam(value = "includeSecondary", defaultValue = "true") boolean includeSecondary,
             HttpServletRequest httpRequest) {
         long tenantId = TrustedRequestContextResolver.resolveTenantId(httpRequest, headerTenantId);
         String traceId = UUID.randomUUID().toString();
-        List<DepartmentMember> members = listOrganizationMembersUseCase.listMembers(tenantId, id);
+        List<DepartmentMember> members = listOrganizationMembersUseCase.listMembers(tenantId, id, includeSecondary);
         List<DepartmentMemberDto> dtos = members.stream()
                 .map(m -> new DepartmentMemberDto(
+                        m.assignmentId(),
                         m.userId(),
                         m.username(),
                         m.displayName(),
@@ -194,6 +197,10 @@ public class DepartmentController {
                         m.departmentId(),
                         m.positionId(),
                         m.positionName(),
+                        m.assignmentType(),
+                        m.primary(),
+                        m.effectiveFrom(),
+                        m.effectiveTo(),
                         m.joinedAt()))
                 .toList();
         return ResponseEntity.ok(ApiResponse.ok(dtos, traceId));

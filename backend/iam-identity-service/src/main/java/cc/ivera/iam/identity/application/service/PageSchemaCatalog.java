@@ -189,6 +189,8 @@ final class PageSchemaCatalog {
                 "DATA_SCOPE",
                 List.of(
                         new PageOperation("btn-create-data-scope", "data-scope:create", "新增数据范围", "CREATE"),
+                        new PageOperation("btn-update-data-scope", "data-scope:update", "编辑数据范围", "UPDATE"),
+                        new PageOperation("btn-delete-data-scope", "data-scope:delete", "删除数据范围", "DELETE"),
                         new PageOperation("btn-bind-data-scope", "role-permission:replace", "数据范围绑定替换", "UPDATE")
                 ),
                 List.of(
@@ -204,6 +206,8 @@ final class PageSchemaCatalog {
                 "FIELD_POLICY",
                 List.of(
                         new PageOperation("btn-create-field-policy", "field-policy:create", "新增字段策略", "CREATE"),
+                        new PageOperation("btn-update-field-policy", "field-policy:update", "编辑字段策略", "UPDATE"),
+                        new PageOperation("btn-delete-field-policy", "field-policy:delete", "删除字段策略", "DELETE"),
                         new PageOperation("btn-bind-field-policy", "role-permission:replace", "字段策略绑定替换", "UPDATE")
                 ),
                 List.of(
@@ -253,7 +257,11 @@ final class PageSchemaCatalog {
                 "audit-logs",
                 "审计日志",
                 "AUDIT",
-                List.of(),
+                List.of(
+                        new PageOperation("btn-verify-audit-chain", "audit:verify", "校验审计链", "EXECUTE"),
+                        new PageOperation("btn-read-audit-retention", "audit:retention-read", "查看保留策略", "EXECUTE"),
+                        new PageOperation("btn-update-audit-retention", "audit:retention-update", "调整保留策略", "UPDATE")
+                ),
                 List.of(
                         new PageColumn("id", "日志ID", "STRING", true, false),
                         new PageColumn("actorId", "操作人ID", "STRING", false, true),
@@ -349,6 +357,25 @@ final class PageSchemaCatalog {
                 )
         ));
 
+        PAGE_CATALOG.put("identity-leave-requests", new PageSchema(
+                "identity-leave-requests",
+                "请假申请管理",
+                "LEAVE_REQUEST",
+                List.of(
+                        new PageOperation("btn-submit-leave", "approval:submit", "发起请假", "CREATE"),
+                        new PageOperation("btn-approve-leave", "approval:approve", "同意请假", "UPDATE"),
+                        new PageOperation("btn-reject-leave", "approval:reject", "驳回请假", "UPDATE"),
+                        new PageOperation("btn-cancel-leave", "approval:cancel", "撤销请假", "DELETE")
+                ),
+                List.of(
+                        new PageColumn("id", "业务单号", "STRING", true, false),
+                        new PageColumn("leaveType", "请假类型", "ENUM", false, true),
+                        new PageColumn("workingDays", "请假工作日", "INTEGER", true, false),
+                        new PageColumn("status", "业务状态", "ENUM", false, true),
+                        new PageColumn("createdAt", "提交时间", "DATETIME", true, false)
+                )
+        ));
+
         PAGE_CATALOG.put("workflow-models", new PageSchema(
                 "workflow-models",
                 "审批流程设计器",
@@ -356,6 +383,7 @@ final class PageSchemaCatalog {
                 List.of(
                         new PageOperation("btn-create-workflow", "workflow-model:create", "新建流程模型", "CREATE"),
                         new PageOperation("btn-edit-workflow", "workflow-model:update", "编辑流程图", "UPDATE"),
+                        new PageOperation("btn-validate-workflow", "workflow-model:validate", "安全体检", "EXECUTE"),
                         new PageOperation("btn-publish-workflow", "workflow-model:publish", "发布部署", "EXECUTE"),
                         new PageOperation("btn-manage-routes", "workflow-model:update-route", "配置审批路由", "UPDATE")
                 ),

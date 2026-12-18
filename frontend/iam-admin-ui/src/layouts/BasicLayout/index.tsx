@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
+  GlobalOutlined,
   KeyOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
@@ -8,6 +9,7 @@ import {
   UserOutlined,
 } from '@ant-design/icons'
 import {
+  Alert,
   App,
   Avatar,
   Breadcrumb,
@@ -18,18 +20,32 @@ import {
   Layout,
   Menu,
   Modal,
+  Segmented,
   Space,
   Tag,
 } from 'antd'
 import type { MenuProps } from 'antd'
+import type { NavSchema } from '@/constants/navigation'
+import { PLATFORM_CONTROL_PLANE_PATHS, translate, type WorkspaceScope } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import { buildMenuItems, flattenNavItems, getActiveKey, useNavigationStore } from '@/stores/navigation'
 import { useUiStore } from '@/stores/ui'
+import { NotificationCenterButton } from '@/components/NotificationCenterDrawer'
 
 const { Sider, Header, Content } = Layout
 
-/** 修改密码：始终使用弹窗（产品偏好：不在页面上内联展示密码表单） */
-function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** 修改密码：始终使用弹窗（产品偏好：不在页面上内联展示密码表单）；forced=true 时为 DEF-173 ④ RESET_REQUIRED 强制改密模式 */
+function ChangePasswordModal({
+  open,
+  forced = false,
+  onClose,
+  onForceLogout,
+}: {
+  open: boolean
+  forced?: boolean
+  onClose: () => void
+  onForceLogout?: () => void
+}) {
   const { message } = App.useApp()
   const navigate = useNavigate()
   const changePassword = useAuthStore((s) => s.changePassword)
@@ -41,6 +57,7 @@ function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => 
   }>()
 
   const handleClose = () => {
+    if (forced) return
     form.resetFields()
     onClose()
   }
@@ -63,7 +80,8 @@ function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => 
         message.error(result.message)
         return
       }
-      handleClose()
+      form.resetFields()
+      onClose()
       if (result.outcome === 'reauth-required') {
         message.warning('密码已修改，请重新登录')
         navigate('/login', { replace: true })
@@ -77,15 +95,39 @@ function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => 
 
   return (
     <Modal
-      title="修改密码"
+      title={forced ? '首次登录 / 重置后须立即修改密码' : '修改密码'}
       open={open}
       onOk={handleOk}
-      onCancel={handleClose}
+      onCancel={forced ? undefined : handleClose}
+      closable={!forced}
+      maskClosable={!forced}
+      keyboard={!forced}
+      footer={
+        forced ? (
+          <Space>
+            {onForceLogout && (
+              <Button onClick={onForceLogout}>退出登录</Button>
+            )}
+            <Button type="primary" loading={submitting} onClick={() => void handleOk()}>
+              确认修改并继续
+            </Button>
+          </Space>
+        ) : undefined
+      }
       okText="确认修改"
       cancelText="取消"
       confirmLoading={submitting}
       destroyOnClose
     >
+      {forced && (
+        <Alert
+          type="warning"
+          showIcon
+          className="mb-3"
+          message="密码安全策略要求"
+          description="您的密码已被管理员重置或标记为 RESET_REQUIRED，必须先设置新的个人密码后方可继续操作系统。"
+        />
+      )}
       <Form form={form} layout="vertical" className="pt-2">
         <Form.Item
           name="currentPassword"
@@ -152,6 +194,11 @@ export function BasicLayout() {
 
   const collapsed = useUiStore((s) => s.siderCollapsed)
   const toggleSider = useUiStore((s) => s.toggleSider)
+  const locale = useUiStore((s) => s.locale)
+  const setLocale = useUiStore((s) => s.setLocale)
+  const workspace = useUiStore((s) => s.workspace)
+  const setWorkspace = useUiStore((s) => s.setWorkspace)
+  const t = (key: string) => translate(locale, key)
 
   const schema = useNavigationStore((s) => s.schema)
   const loadNavigation = useNavigationStore((s) => s.load)
@@ -160,13 +207,42 @@ export function BasicLayout() {
   const logout = useAuthStore((s) => s.logout)
 
   const [passwordModalOpen, setPasswordModalOpen] = useState(false)
+  const mustResetPassword = Boolean(user?.passwordResetRequired)
 
   useEffect(() => {
     loadNavigation()
   }, [loadNavigation])
 
-  const menuItems = useMemo(() => buildMenuItems(schema), [schema])
   const flatItems = useMemo(() => flattenNavItems(schema), [schema])
+  // DEF-179 ①②: Determine whether server navigation metadata exposes platform control-plane routes (zero hardcoded roles).
+  const hasPlatformWorkspace = useMemo(
+    () => flatItems.some((item) => Boolean(item.path && PLATFORM_CONTROL_PLANE_PATHS.has(item.path))),
+    [flatItems],
+  )
+  const effectiveWorkspace: WorkspaceScope = hasPlatformWorkspace ? workspace : 'ALL'
+
+  const filteredSchema = useMemo<NavSchema>(() => {
+    if (effectiveWorkspace === 'ALL') return schema
+    const keepItem = (path?: string) => {
+      if (!path) return false
+      const isPlatform = PLATFORM_CONTROL_PLANE_PATHS.has(path)
+      return effectiveWorkspace === 'PLATFORM' ? isPlatform : !isPlatform
+    }
+    const next: NavSchema = []
+    for (const node of schema) {
+      if ('items' in node && Array.isArray(node.items)) {
+        const items = node.items.filter((item) => keepItem(item.path))
+        if (items.length > 0) {
+          next.push({ ...node, items })
+        }
+      } else if (!('items' in node) && keepItem(node.path)) {
+        next.push(node)
+      }
+    }
+    return next
+  }, [effectiveWorkspace, schema])
+
+  const menuItems = useMemo(() => buildMenuItems(filteredSchema), [filteredSchema])
   const activeKey = getActiveKey(schema, location.pathname) ?? location.pathname
   const currentItem = flatItems.find((item) => item.path === location.pathname)
 
@@ -202,10 +278,10 @@ export function BasicLayout() {
 
   const handleLogout = () => {
     modal.confirm({
-      title: '退出登录',
-      content: '确定要退出当前账号吗？',
-      okText: '退出',
-      cancelText: '取消',
+      title: t('logout.confirmTitle'),
+      content: t('logout.confirmContent'),
+      okText: t('common.ok'),
+      cancelText: t('common.cancel'),
       onOk: async () => {
         await logout()
         navigate('/login', { replace: true })
@@ -214,12 +290,16 @@ export function BasicLayout() {
   }
 
   const userMenuItems: MenuProps['items'] = [
-    { key: 'change-password', icon: <KeyOutlined />, label: '修改密码' },
+    { key: 'profile', icon: <UserOutlined />, label: t('nav.profile') },
+    { key: 'change-password', icon: <KeyOutlined />, label: t('nav.changePassword') },
     { type: 'divider' },
-    { key: 'logout', icon: <LogoutOutlined />, label: '退出登录', danger: true },
+    { key: 'logout', icon: <LogoutOutlined />, label: t('nav.logout'), danger: true },
   ]
 
   const handleUserMenuClick: MenuProps['onClick'] = (info) => {
+    if (info.key === 'profile') {
+      navigate('/profile')
+    }
     if (info.key === 'change-password') {
       setPasswordModalOpen(true)
     }
@@ -232,7 +312,9 @@ export function BasicLayout() {
     ? currentItem.groupTitle
       ? [{ title: currentItem.groupTitle }, { title: currentItem.title }]
       : [{ title: currentItem.title }]
-    : [{ title: '工作台' }]
+    : location.pathname === '/profile'
+      ? [{ title: '个人中心' }]
+      : [{ title: '工作台' }]
 
   return (
     <Layout className="h-screen overflow-hidden">
@@ -259,7 +341,7 @@ export function BasicLayout() {
           </div>
           {!collapsed && (
             <span className="whitespace-nowrap text-base font-semibold text-slate-800">
-              IAM 控制台
+              {t('app.title')}
             </span>
           )}
         </div>
@@ -280,19 +362,40 @@ export function BasicLayout() {
               type="text"
               icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
               onClick={toggleSider}
-              aria-label="切换侧边栏"
+              aria-label={t('nav.toggleSider')}
             />
             <Breadcrumb items={breadcrumbItems} />
+            {hasPlatformWorkspace && (
+              <Segmented
+                size="small"
+                value={effectiveWorkspace}
+                onChange={(val) => setWorkspace(val as WorkspaceScope)}
+                options={[
+                  { label: t('workspace.all'), value: 'ALL' },
+                  { label: t('workspace.platform'), value: 'PLATFORM' },
+                  { label: t('workspace.tenant'), value: 'TENANT' },
+                ]}
+              />
+            )}
           </div>
           <Space size={12}>
             {user?.tenantCode && <Tag color="blue">{user.tenantCode}</Tag>}
+            <NotificationCenterButton />
+            <Button
+              type="text"
+              size="small"
+              icon={<GlobalOutlined />}
+              onClick={() => setLocale(locale === 'zh-CN' ? 'en-US' : 'zh-CN')}
+            >
+              {locale === 'zh-CN' ? 'EN' : '中文'}
+            </Button>
             <Button
               type="text"
               icon={<KeyOutlined />}
               onClick={() => setPasswordModalOpen(true)}
               className="text-slate-600 hover:text-blue-600"
             >
-              修改密码
+              {t('nav.changePassword')}
             </Button>
             <Dropdown
               menu={{ items: userMenuItems, onClick: handleUserMenuClick }}
@@ -315,8 +418,13 @@ export function BasicLayout() {
         </Content>
       </Layout>
       <ChangePasswordModal
-        open={passwordModalOpen}
+        open={mustResetPassword || passwordModalOpen}
+        forced={mustResetPassword}
         onClose={() => setPasswordModalOpen(false)}
+        onForceLogout={async () => {
+          await logout()
+          navigate('/login', { replace: true })
+        }}
       />
     </Layout>
   )

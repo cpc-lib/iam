@@ -51,5 +51,24 @@ public final class ScheduledPurgeReconciler {
         } catch (RuntimeException ex) {
             log.error("scheduled purge reconcile tick failed", ex);
         }
+        try {
+            // Sweep orphan global object rows produced by split-write ds0/dsN phase gaps
+            // (§10.9.8 red line 2) so ds0 metadata and object-storage bytes do not leak.
+            int reclaimed = useCase.reclaimOrphans(batchSize);
+            if (reclaimed > 0) {
+                log.info("orphan object reclaim tick reclaimed {} object(s)", reclaimed);
+            }
+        } catch (RuntimeException ex) {
+            log.error("scheduled orphan object reclaim tick failed", ex);
+        }
+        try {
+            // DEF-154: converge files stranded in PURGING by a failed Saga step or a crash.
+            int resumed = useCase.resumeStalePurging(batchSize);
+            if (resumed > 0) {
+                log.info("stale purge tick converged {} file(s)", resumed);
+            }
+        } catch (RuntimeException ex) {
+            log.error("scheduled stale purge resume tick failed", ex);
+        }
     }
 }

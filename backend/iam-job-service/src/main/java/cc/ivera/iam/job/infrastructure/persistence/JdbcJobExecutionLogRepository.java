@@ -3,7 +3,7 @@ package cc.ivera.iam.job.infrastructure.persistence;
 import cc.ivera.iam.job.application.port.out.JobExecutionLogRepository;
 import cc.ivera.iam.job.domain.model.JobExecutionLog;
 import cc.ivera.iam.job.domain.model.JobExecutionStatus;
-import cc.ivera.iam.job.infrastructure.persistence.mapper.JobExecutionLogRow;
+import cc.ivera.iam.job.infrastructure.persistence.row.JobExecutionLogRow;
 import cc.ivera.iam.job.infrastructure.persistence.mapper.JobPersistenceMapper;
 
 import java.util.List;
@@ -23,6 +23,7 @@ public class JdbcJobExecutionLogRepository implements JobExecutionLogRepository 
                 log.getId(),
                 log.getJobCode(),
                 log.getExecutionId(),
+                log.getInitiatorTenantId(),
                 log.getStatus().name(),
                 log.getStartTime(),
                 log.getEndTime(),
@@ -39,6 +40,7 @@ public class JdbcJobExecutionLogRepository implements JobExecutionLogRepository 
                 log.getId(),
                 log.getJobCode(),
                 log.getExecutionId(),
+                log.getInitiatorTenantId(),
                 log.getStatus().name(),
                 log.getStartTime(),
                 log.getEndTime(),
@@ -67,6 +69,7 @@ public class JdbcJobExecutionLogRepository implements JobExecutionLogRepository 
                 row.id(),
                 row.jobCode(),
                 row.executionId(),
+                row.initiatorTenantId(),
                 JobExecutionStatus.valueOf(row.status()),
                 row.startTime(),
                 row.endTime(),

@@ -1,5 +1,7 @@
 package cc.ivera.iam.job.application.service;
 
+import cc.ivera.iam.audit.client.AuditEvent;
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.job.application.port.out.JobDefinitionRepository;
 import cc.ivera.iam.job.application.port.out.JobExecutionLogRepository;
 import cc.ivera.iam.job.application.port.out.JobExecutor;
@@ -32,6 +34,7 @@ public class TriggerJobUseCase {
     private final Clock clock;
     private final DistributedLockPort distributedLock;
     private final long nodeId;
+    private final AuditEventRecorder auditEventRecorder;
     private long lastTimestampMs = -1L;
     private long sequenceBits = 0L;
 
@@ -50,6 +53,17 @@ public class TriggerJobUseCase {
             Clock clock,
             DistributedLockPort distributedLock,
             long nodeId) {
+        this(jobDefinitionRepository, jobExecutionLogRepository, executorList, clock, distributedLock, nodeId, null);
+    }
+
+    public TriggerJobUseCase(
+            JobDefinitionRepository jobDefinitionRepository,
+            JobExecutionLogRepository jobExecutionLogRepository,
+            List<JobExecutor> executorList,
+            Clock clock,
+            DistributedLockPort distributedLock,
+            long nodeId,
+            AuditEventRecorder auditEventRecorder) {
         this.jobDefinitionRepository = jobDefinitionRepository;
         this.jobExecutionLogRepository = jobExecutionLogRepository;
         this.executors = executorList.stream()
@@ -57,9 +71,10 @@ public class TriggerJobUseCase {
         this.clock = clock;
         this.distributedLock = distributedLock;
         this.nodeId = nodeId & 0x3FFL;
+        this.auditEventRecorder = auditEventRecorder;
     }
 
-    public JobExecutionLog trigger(String jobCode) {
+    public JobExecutionLog trigger(String jobCode, long initiatorTenantId) {
         JobDefinition definition = jobDefinitionRepository.findByJobCode(jobCode)
                 .orElseThrow(() -> new NoSuchElementException("Job definition not found for code: " + jobCode));
 
@@ -79,13 +94,13 @@ public class TriggerJobUseCase {
                 throw new IllegalStateException("IAM_JOB_ALREADY_RUNNING: concurrent execution in progress for " + jobCode);
             }
             try (DistributedLockPort.LockHandle ignored = handle.get()) {
-                return executeWithLog(jobCode, executor);
+                return executeWithLog(jobCode, executor, initiatorTenantId);
             }
         }
-        return executeWithLog(jobCode, executor);
+        return executeWithLog(jobCode, executor, initiatorTenantId);
     }
 
-    private JobExecutionLog executeWithLog(String jobCode, JobExecutor executor) {
+    private JobExecutionLog executeWithLog(String jobCode, JobExecutor executor, long initiatorTenantId) {
         Instant startTime = clock.instant();
         String executionId = UUID.randomUUID().toString();
         long logId = nextLogId();
@@ -94,6 +109,7 @@ public class TriggerJobUseCase {
                 logId,
                 jobCode,
                 executionId,
+                initiatorTenantId,
                 JobExecutionStatus.RUNNING,
                 startTime,
                 null,
@@ -118,6 +134,28 @@ public class TriggerJobUseCase {
         }
 
         jobExecutionLogRepository.update(executionLog);
+        if (auditEventRecorder != null && initiatorTenantId > 0) {
+            String mdcUser = org.slf4j.MDC.get("userId");
+            long actorId = (mdcUser != null && mdcUser.matches("^[1-9][0-9]{0,18}$"))
+                    ? Long.parseLong(mdcUser)
+                    : 1L;
+            java.util.Map<String, Object> detail = new java.util.LinkedHashMap<>();
+            detail.put("jobCode", jobCode);
+            detail.put("status", executionLog.getStatus().name());
+            detail.put("executionId", executionId);
+            if (mdcUser == null || !mdcUser.matches("^[1-9][0-9]{0,18}$")) {
+                detail.put("actorType", "SYSTEM");
+            }
+            auditEventRecorder.record(new AuditEvent(
+                    initiatorTenantId,
+                    actorId,
+                    "JOB_TRIGGER",
+                    "JOB",
+                    logId,
+                    detail,
+                    null,
+                    clock.instant()));
+        }
         return executionLog;
     }
 

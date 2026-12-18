@@ -1,5 +1,7 @@
 package cc.ivera.iam.file.application.port.out;
 
+import cc.ivera.iam.file.application.exception.FileContentProofException;
+
 import java.util.List;
 import java.util.Objects;
 
@@ -43,9 +45,41 @@ public interface FileObjectStoragePort {
     }
 
     /**
+     * Proves that the uploaded object really is the content claimed at upload initiation.
+     * Implementations must stream the object, verify its exact byte length and SHA-256, and
+     * throw {@link FileContentProofException} on mismatch or any read/integrity failure.
+     * The default is deliberately Fail-Closed: storage without proof support cannot complete
+     * real uploads or participate in physical deduplication.
+     */
+    default void verifyContentHash(
+            String bucketName,
+            String objectKey,
+            String expectedSha256Hex,
+            long expectedSize) {
+        throw new FileContentProofException("object storage does not support content ownership proof");
+    }
+
+    /**
      * Aborts an in-flight remote S3/RustFS multipart upload to reclaim unmerged part storage.
      */
     default void abortMultipartUpload(String bucketName, String objectKey, String storageUploadId) {
+    }
+
+    /**
+     * Whether this adapter can really change object storage classes (e.g. S3 StorageClass).
+     * DEF-175 Fail-Closed: adapters without real tiering support must keep {@code false} so
+     * archive/restore endpoints refuse to fake glacier transitions.
+     */
+    default boolean supportsStorageTiering() {
+        return false;
+    }
+
+    /**
+     * Moves the object to the given storage class on the remote store. Only invoked when
+     * {@link #supportsStorageTiering()} is true; implementations must throw on failure.
+     */
+    default void setStorageTier(String bucketName, String objectKey, String storageClass) {
+        throw new IllegalStateException("object storage adapter does not implement storage tiering");
     }
 
     record UploadedPart(int partNumber, String etag) {

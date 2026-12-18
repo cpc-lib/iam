@@ -37,6 +37,7 @@ public class IamInternalTokenSecurityAutoConfiguration {
                 properties.getSecret(),
                 properties.getHeaderName(),
                 new PathPatternDelegationRequestMatcher(properties.getProtectedPaths()),
+                properties.getAllowedCallers(),
                 traceIdResolver);
         FilterRegistrationBean<InternalServiceTokenFilter> registration = new FilterRegistrationBean<>(filter);
         registration.setName("iamInternalServiceTokenFilter");

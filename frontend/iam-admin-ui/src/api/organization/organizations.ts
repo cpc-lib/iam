@@ -35,6 +35,7 @@ interface RawDepartmentNode {
 }
 
 interface RawDepartmentMember {
+  assignmentId?: string | null
   userId: string
   username: string
   displayName?: string | null
@@ -43,6 +44,10 @@ interface RawDepartmentMember {
   phone?: string | null
   positionId?: string | null
   positionName?: string | null
+  assignmentType?: string | null
+  isPrimary?: boolean
+  effectiveFrom?: string | null
+  effectiveTo?: string | null
   status: string
 }
 
@@ -70,7 +75,9 @@ function normalizeNode(raw: RawDepartmentNode, fallbackTenantId: string): Depart
 }
 
 function normalizeMember(raw: RawDepartmentMember): DepartmentMember {
+  const assignmentType = raw.assignmentType ?? (raw.isPrimary === false ? 'SECONDARY' : 'PRIMARY')
   return {
+    assignmentId: raw.assignmentId != null ? String(raw.assignmentId) : null,
     userId: String(raw.userId),
     username: raw.username,
     realName: raw.displayName ?? raw.realName ?? null,
@@ -78,6 +85,10 @@ function normalizeMember(raw: RawDepartmentMember): DepartmentMember {
     phone: raw.phone ?? null,
     positionId: raw.positionId != null ? String(raw.positionId) : null,
     positionName: raw.positionName ?? null,
+    assignmentType,
+    isPrimary: raw.isPrimary ?? assignmentType === 'PRIMARY',
+    effectiveFrom: raw.effectiveFrom ?? null,
+    effectiveTo: raw.effectiveTo ?? null,
     status: raw.status,
   }
 }
@@ -192,9 +203,10 @@ export async function enableOrganization(
 export async function listOrganizationMembers(
   organizationId: string,
   tenantId: string,
+  includeSecondary = true,
 ): Promise<DepartmentMember[]> {
   const { data } = await http.get<RawDepartmentMember[]>(`/admin/v1/organizations/${organizationId}/members`, {
-    params: { tenantId },
+    params: { tenantId, includeSecondary },
   })
   return (data ?? []).map(normalizeMember)
 }

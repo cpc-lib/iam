@@ -47,4 +47,9 @@ public class JdbcUserRoleRepository implements UserRoleRepository {
     public void revoke(long tenantId, long userId, long roleId) {
         mapper.revokeUserRole(tenantId, userId, roleId, Instant.now());
     }
+
+    @Override
+    public int revokeAllActiveByUser(long tenantId, long userId, Instant now) {
+        return mapper.revokeAllActiveUserRolesByUser(tenantId, userId, now == null ? Instant.now() : now);
+    }
 }

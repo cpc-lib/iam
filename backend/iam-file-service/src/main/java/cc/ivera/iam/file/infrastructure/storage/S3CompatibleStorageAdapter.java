@@ -1,5 +1,6 @@
 package cc.ivera.iam.file.infrastructure.storage;
 
+import cc.ivera.iam.file.application.exception.FileContentProofException;
 import cc.ivera.iam.file.application.port.out.FileObjectStoragePort;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -14,12 +15,18 @@ import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.core.ResponseInputStream;
 
+import java.io.InputStream;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.security.MessageDigest;
 
 /**
  * Production {@link FileObjectStoragePort} built on the vendor-neutral AWS SDK v2 S3 client
@@ -119,6 +126,59 @@ public final class S3CompatibleStorageAdapter implements FileObjectStoragePort, 
         } catch (Exception ex) {
             throw new IllegalStateException(
                     "remote S3/RustFS completeMultipartUpload failed for bucket=" + bucketName + " objectKey=" + objectKey, ex);
+        }
+    }
+
+    @Override
+    public void verifyContentHash(
+            String bucketName,
+            String objectKey,
+            String expectedSha256Hex,
+            long expectedSize) {
+        GetObjectRequest request = GetObjectRequest.builder()
+                .bucket(bucketName)
+                .key(objectKey)
+                .build();
+        try (ResponseInputStream<GetObjectResponse> object = client.getObject(request)) {
+            Long contentLength = object.response().contentLength();
+            if (contentLength == null || contentLength.longValue() != expectedSize) {
+                throw new FileContentProofException("uploaded object size does not match the declared content");
+            }
+            verifyContentStream(object, expectedSha256Hex, expectedSize);
+        } catch (FileContentProofException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new FileContentProofException("unable to verify uploaded content ownership", ex);
+        }
+    }
+
+    static void verifyContentStream(InputStream input, String expectedSha256Hex, long expectedSize) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[64 * 1024];
+            long total = 0L;
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                if (read == 0) {
+                    continue;
+                }
+                total = Math.addExact(total, read);
+                if (total > expectedSize) {
+                    throw new FileContentProofException("uploaded object size exceeds the declared content size");
+                }
+                digest.update(buffer, 0, read);
+            }
+            if (total != expectedSize) {
+                throw new FileContentProofException("uploaded object size does not match the declared content size");
+            }
+            String actualSha256 = HexFormat.of().formatHex(digest.digest());
+            if (!actualSha256.equalsIgnoreCase(expectedSha256Hex)) {
+                throw new FileContentProofException("uploaded object SHA-256 does not match the declared content");
+            }
+        } catch (FileContentProofException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new FileContentProofException("unable to calculate uploaded content proof", ex);
         }
     }
 

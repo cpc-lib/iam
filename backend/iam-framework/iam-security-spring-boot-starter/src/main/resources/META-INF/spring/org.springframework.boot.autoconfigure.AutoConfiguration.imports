@@ -1,3 +1,4 @@
 cc.ivera.iam.security.autoconfigure.IamDelegationSecurityAutoConfiguration
+cc.ivera.iam.security.autoconfigure.IamDelegationSecurityModeAutoConfiguration
 cc.ivera.iam.security.autoconfigure.IamInternalTokenSecurityAutoConfiguration
 cc.ivera.iam.security.autoconfigure.IamAuthorizationEnforcementAutoConfiguration

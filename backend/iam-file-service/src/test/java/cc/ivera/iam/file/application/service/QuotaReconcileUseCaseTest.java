@@ -1,6 +1,6 @@
 package cc.ivera.iam.file.application.service;
 
-import cc.ivera.iam.file.application.model.TenantQuotaRow;
+import cc.ivera.iam.file.application.model.TenantQuotaSnapshot;
 import cc.ivera.iam.file.application.port.out.QuotaReconcileRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,7 +24,7 @@ class QuotaReconcileUseCaseTest {
 
     @Test
     void driftTriggersOptimisticCorrection() {
-        repository.rows.add(new TenantQuotaRow(7L, 10_000L, 100L, 0L, 4L));
+        repository.rows.add(new TenantQuotaSnapshot(7L, 10_000L, 100L, 0L, 4L));
         repository.logicalUsage = 300L;
         repository.reservedBytes = 20L;
 
@@ -39,7 +39,7 @@ class QuotaReconcileUseCaseTest {
 
     @Test
     void noDriftWritesNothing() {
-        repository.rows.add(new TenantQuotaRow(7L, 10_000L, 300L, 20L, 4L));
+        repository.rows.add(new TenantQuotaSnapshot(7L, 10_000L, 300L, 20L, 4L));
         repository.logicalUsage = 300L;
         repository.reservedBytes = 20L;
 
@@ -51,7 +51,7 @@ class QuotaReconcileUseCaseTest {
 
     @Test
     void optimisticVersionConflictIsTolerated() {
-        repository.rows.add(new TenantQuotaRow(7L, 10_000L, 100L, 0L, 4L));
+        repository.rows.add(new TenantQuotaSnapshot(7L, 10_000L, 100L, 0L, 4L));
         repository.logicalUsage = 300L;
         repository.adjustRows = 0;
 
@@ -61,7 +61,7 @@ class QuotaReconcileUseCaseTest {
 
     @Test
     void driftBeyondQuotaIsNotForceWritten() {
-        repository.rows.add(new TenantQuotaRow(7L, 200L, 100L, 0L, 4L));
+        repository.rows.add(new TenantQuotaSnapshot(7L, 200L, 100L, 0L, 4L));
         repository.logicalUsage = 250L;
 
         int adjusted = useCase.reconcileOnce();
@@ -75,14 +75,14 @@ class QuotaReconcileUseCaseTest {
 
     private static final class StubQuotaRepository implements QuotaReconcileRepository {
 
-        private final List<TenantQuotaRow> rows = new ArrayList<>();
+        private final List<TenantQuotaSnapshot> rows = new ArrayList<>();
         private final List<Adjustment> adjustments = new ArrayList<>();
         private long logicalUsage;
         private long reservedBytes;
         private int adjustRows = 1;
 
         @Override
-        public List<TenantQuotaRow> findAll() {
+        public List<TenantQuotaSnapshot> findAll() {
             return List.copyOf(rows);
         }
 

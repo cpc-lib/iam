@@ -7,7 +7,8 @@ public record CreateRoleCommand(
         String roleCode,
         String roleName,
         String description,
-        String requestId) {
+        String requestId,
+        Long operatorId) {
 
     public CreateRoleCommand {
         if (tenantId <= 0) {

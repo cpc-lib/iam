@@ -5,7 +5,7 @@ import cc.ivera.iam.identity.domain.model.Menu;
 import cc.ivera.iam.identity.domain.model.MenuPublishStatus;
 import cc.ivera.iam.identity.domain.model.MenuStatus;
 import cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper;
-import cc.ivera.iam.identity.infrastructure.persistence.mapper.IdentityPersistenceMapper.MenuRow;
+import cc.ivera.iam.identity.infrastructure.persistence.row.MenuRow;
 
 import java.time.Instant;
 import java.util.List;

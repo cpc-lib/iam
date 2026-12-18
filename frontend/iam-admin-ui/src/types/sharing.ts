@@ -17,10 +17,36 @@ export interface ShareResponse {
   collectionResourceIds?: string[]
 }
 
+/** 分享只读列表项（DEF-178：GET /api/v1/shares，按调用主体范围返回） */
+export interface ShareListItem {
+  shareId: IamId
+  resourceId: IamId
+  resourceInstanceKey: string
+  targetType?: ShareTargetType | null
+  targetId: IamId
+  creatorUserId: IamId
+  status?: ShareStatus | null
+  version: number
+  scopeType?: ShareScopeType | null
+  folderPath?: string | null
+  collectionResourceIds?: string[]
+  expireTime?: string | null
+}
+
 /** 分享目标（嵌套对象：类型 + 用户/团队/角色/团队角色 ID） */
 export interface ShareTarget {
   type: ShareTargetType
   id: IamId
+}
+
+/** 字段级分享授权条目（D-3 / DEF-178） */
+export interface ShareFieldGrant {
+  operationId: IamId
+  fieldId: IamId
+  readable: boolean
+  writable: boolean
+  hidden: boolean
+  maskStrategyId?: IamId | null
 }
 
 /**
@@ -31,7 +57,7 @@ export interface CreateShareRequest {
   resourceInstanceKey: string
   target: ShareTarget
   operationIds: IamId[]
-  fields: []
+  fields: ShareFieldGrant[]
   /** ISO-8601 过期时间串 */
   expireAt: string
   canReshare: boolean

@@ -21,7 +21,7 @@ import cc.ivera.iam.workflow.domain.service.BpmnSecurityValidator;
 import cc.ivera.iam.workflow.infrastructure.nativeengine.NativeAssigneeResolver;
 import cc.ivera.iam.workflow.infrastructure.nativeengine.NativeTaskTimeoutScanner;
 import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeOverdueTaskRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeOverdueTaskRow;
 import cc.ivera.iam.workflow.interfaces.http.WorkflowTaskController;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -57,7 +57,10 @@ class WorkflowSecurityAndTimeoutTest {
     void workflowTaskControllerRejectsCrossTenantAndCrossUserIdorWith403() throws Exception {
         HandleApprovalTaskUseCase taskUseCase = Mockito.mock(HandleApprovalTaskUseCase.class);
         QueryWorkflowWorkbenchUseCase queryUseCase = Mockito.mock(QueryWorkflowWorkbenchUseCase.class);
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new WorkflowTaskController(taskUseCase, queryUseCase)).build();
+        MockMvc mockMvc = MockMvcBuilders
+                .standaloneSetup(new WorkflowTaskController(taskUseCase, queryUseCase))
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
+                .build();
 
         TrustedRequestContext trusted = new TrustedRequestContext(
                 1001L, 2002L, 3003L, "tok-1", "req-1", Instant.now().plusSeconds(30));
@@ -159,7 +162,10 @@ class WorkflowSecurityAndTimeoutTest {
 
         QueryWorkflowWorkbenchUseCase queryUseCase = new QueryWorkflowWorkbenchUseCase(
                 enginePort, extRepo, logRepo, ccRepo, Clock.systemUTC());
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new WorkflowTaskController(taskUseCase, queryUseCase)).build();
+        MockMvc mockMvc = MockMvcBuilders
+                .standaloneSetup(new WorkflowTaskController(taskUseCase, queryUseCase))
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
+                .build();
 
         TrustedRequestContext applicantCtx = new TrustedRequestContext(
                 1001L, 2002L, 3003L, "tok-1", "req-1", Instant.now().plusSeconds(30));

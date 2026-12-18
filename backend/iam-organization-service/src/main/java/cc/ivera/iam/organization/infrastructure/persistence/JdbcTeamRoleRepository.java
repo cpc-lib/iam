@@ -4,9 +4,10 @@ import cc.ivera.iam.organization.application.port.out.TeamRoleRepository;
 import cc.ivera.iam.organization.domain.model.TeamRole;
 import cc.ivera.iam.organization.domain.model.TeamRoleStatus;
 import cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper;
-import cc.ivera.iam.organization.infrastructure.persistence.mapper.OrganizationPersistenceMapper.TeamRoleRow;
+import cc.ivera.iam.organization.infrastructure.persistence.row.TeamRoleRow;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -45,6 +46,13 @@ public class JdbcTeamRoleRepository implements TeamRoleRepository {
     public Optional<TeamRole> findByCode(long tenantId, long teamId, String roleCode) {
         return Optional.ofNullable(mapper.findTeamRoleByCode(tenantId, teamId, roleCode))
                 .map(JdbcTeamRoleRepository::toDomain);
+    }
+
+    @Override
+    public List<TeamRole> listByTeam(long tenantId, long teamId) {
+        return mapper.listTeamRolesByTeamId(tenantId, teamId).stream()
+                .map(JdbcTeamRoleRepository::toDomain)
+                .toList();
     }
 
     private static TeamRole toDomain(TeamRoleRow row) {

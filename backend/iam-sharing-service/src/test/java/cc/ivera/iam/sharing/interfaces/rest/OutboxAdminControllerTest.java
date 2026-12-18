@@ -1,7 +1,7 @@
 package cc.ivera.iam.sharing.interfaces.rest;
 
 import cc.ivera.iam.common.security.delegation.TrustedRequestContext;
-import cc.ivera.iam.outbox.DeadOutboxRecord;
+import cc.ivera.iam.outbox.model.DeadOutboxRecord;
 import cc.ivera.iam.outbox.OutboxAdminRepository;
 import cc.ivera.iam.outbox.OutboxBudgetGrantOutcome;
 import cc.ivera.iam.outbox.OutboxDiscardOutcome;
@@ -49,6 +49,7 @@ class OutboxAdminControllerTest {
                         beanFactory.getBeanProvider(OutboxAdminRepository.class),
                         beanFactory.getBeanProvider(Clock.class),
                         beanFactory.getBeanProvider(cc.ivera.iam.outbox.OutboxAdminProperties.class)))
+                .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
                 .build();
     }
 

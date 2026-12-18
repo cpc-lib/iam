@@ -1,6 +1,7 @@
 package cc.ivera.iam.outbox;
 
 import cc.ivera.iam.outbox.mapper.OutboxPersistenceMapper;
+import cc.ivera.iam.outbox.model.OutboxEventToAppend;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Objects;

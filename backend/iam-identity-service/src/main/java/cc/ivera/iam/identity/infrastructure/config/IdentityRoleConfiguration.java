@@ -1,7 +1,11 @@
 package cc.ivera.iam.identity.infrastructure.config;
 
+import cc.ivera.iam.audit.client.AuditEventRecorder;
 import cc.ivera.iam.common.core.id.PositiveIdGenerator;
 import cc.ivera.iam.identity.application.port.out.RoleRepository;
+import cc.ivera.iam.identity.application.port.out.TenantGovernanceConfigRepository;
+import cc.ivera.iam.identity.application.port.out.TenantMenuEntitlementRepository;
+import cc.ivera.iam.identity.application.port.out.TenantPermissionProvisioningPort;
 import cc.ivera.iam.identity.application.port.out.TenantRepository;
 import cc.ivera.iam.identity.application.port.out.UserRepository;
 import cc.ivera.iam.identity.application.port.out.UserRoleRepository;
@@ -17,6 +21,8 @@ import cc.ivera.iam.identity.application.service.SodPolicyUseCase;
 import cc.ivera.iam.identity.application.service.UnbindUserRoleUseCase;
 import cc.ivera.iam.identity.application.service.UpdateRoleMenusUseCase;
 import cc.ivera.iam.identity.interfaces.http.RoleController;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,8 +41,13 @@ public class IdentityRoleConfiguration {
             RoleRepository roleRepository,
             TenantRepository tenantRepository,
             PositiveIdGenerator idGenerator,
-            Clock identityClock) {
-        return new CreateRoleUseCase(roleRepository, tenantRepository, idGenerator, identityClock);
+            Clock identityClock,
+            @Value("${iam.platform.root-tenant-id}") long rootTenantId,
+            AuditEventRecorder auditEventRecorder,
+            ObjectProvider<TenantGovernanceConfigRepository> tenantGovernanceConfigRepositoryProvider) {
+        return new CreateRoleUseCase(
+                roleRepository, tenantRepository, idGenerator, identityClock, rootTenantId,
+                auditEventRecorder, tenantGovernanceConfigRepositoryProvider.getIfAvailable());
     }
 
     @Bean
@@ -46,17 +57,21 @@ public class IdentityRoleConfiguration {
             RoleRepository roleRepository,
             PositiveIdGenerator idGenerator,
             Clock identityClock,
-            SodPolicyUseCase sodPolicyUseCase) {
+            SodPolicyUseCase sodPolicyUseCase,
+            @Value("${iam.platform.root-tenant-id}") long rootTenantId,
+            AuditEventRecorder auditEventRecorder) {
         return new BindUserRoleUseCase(
-                userRoleRepository, userRepository, roleRepository, idGenerator, identityClock, sodPolicyUseCase);
+                userRoleRepository, userRepository, roleRepository, idGenerator, identityClock,
+                sodPolicyUseCase, rootTenantId, auditEventRecorder);
     }
 
     @Bean
     public UnbindUserRoleUseCase unbindUserRoleUseCase(
             UserRoleRepository userRoleRepository,
             UserRepository userRepository,
-            RoleRepository roleRepository) {
-        return new UnbindUserRoleUseCase(userRoleRepository, userRepository, roleRepository);
+            RoleRepository roleRepository,
+            AuditEventRecorder auditEventRecorder) {
+        return new UnbindUserRoleUseCase(userRoleRepository, userRepository, roleRepository, auditEventRecorder);
     }
 
     @Bean
@@ -70,8 +85,12 @@ public class IdentityRoleConfiguration {
     }
 
     @Bean
-    public UpdateRoleMenusUseCase updateRoleMenusUseCase(RoleRepository roleRepository) {
-        return new UpdateRoleMenusUseCase(roleRepository);
+    public UpdateRoleMenusUseCase updateRoleMenusUseCase(
+            RoleRepository roleRepository,
+            ObjectProvider<TenantMenuEntitlementRepository> entitlementRepositoryProvider,
+            @Value("${iam.platform.root-tenant-id:0}") long rootTenantId) {
+        return new UpdateRoleMenusUseCase(
+                roleRepository, entitlementRepositoryProvider.getIfAvailable(), rootTenantId);
     }
 
     @Bean
@@ -80,13 +99,19 @@ public class IdentityRoleConfiguration {
     }
 
     @Bean
-    public DisableRoleUseCase disableRoleUseCase(RoleRepository roleRepository) {
-        return new DisableRoleUseCase(roleRepository);
+    public DisableRoleUseCase disableRoleUseCase(
+            RoleRepository roleRepository,
+            TenantPermissionProvisioningPort tenantPermissionProvisioningPort,
+            AuditEventRecorder auditEventRecorder) {
+        return new DisableRoleUseCase(roleRepository, tenantPermissionProvisioningPort, auditEventRecorder);
     }
 
     @Bean
-    public DeleteRoleUseCase deleteRoleUseCase(RoleRepository roleRepository) {
-        return new DeleteRoleUseCase(roleRepository);
+    public DeleteRoleUseCase deleteRoleUseCase(
+            RoleRepository roleRepository,
+            TenantPermissionProvisioningPort tenantPermissionProvisioningPort,
+            AuditEventRecorder auditEventRecorder) {
+        return new DeleteRoleUseCase(roleRepository, tenantPermissionProvisioningPort, auditEventRecorder);
     }
 
     @Bean

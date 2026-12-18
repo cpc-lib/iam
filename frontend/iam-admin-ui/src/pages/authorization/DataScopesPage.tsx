@@ -1,11 +1,14 @@
 import {
   ApartmentOutlined,
   DeleteOutlined,
+  EditOutlined,
   PartitionOutlined,
   PlusOutlined,
+  ReloadOutlined,
 } from '@ant-design/icons'
 import {
   App,
+  AutoComplete,
   Button,
   Card,
   Drawer,
@@ -13,6 +16,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Popconfirm,
   Radio,
   Select,
   Space,
@@ -22,8 +26,14 @@ import {
   Typography,
 } from 'antd'
 import type { TableColumnsType } from 'antd'
-import { useState } from 'react'
-import { createDataScope, replaceRolePermissionDataScopes } from '@/api/authorization/dataScopes'
+import { useCallback, useEffect, useState } from 'react'
+import {
+  createDataScope,
+  deleteDataScope,
+  listDataScopes,
+  replaceRolePermissionDataScopes,
+  updateDataScope,
+} from '@/api/authorization/dataScopes'
 import { resolveErrorMessage } from '@/api/client/errors'
 import { usePageSchema } from '@/hooks/useServerMetadata'
 import type { DataScopeMergeMode, DataScopeType } from '@/types/authorization'
@@ -34,6 +44,7 @@ interface DataScopeRow {
   scopeCode: string
   scopeName: string
   scopeType: DataScopeType
+  customPolicyId?: string | null
   version: number
   status: string
   createdAt: string
@@ -94,10 +105,13 @@ export default function DataScopesPage() {
   const { message } = App.useApp()
   const { hasOperation } = usePageSchema('authz-data-scopes')
   const canCreateDataScope = hasOperation('data-scope:create')
+  const canUpdateDataScope = hasOperation('data-scope:update')
+  const canDeleteDataScope = hasOperation('data-scope:delete')
   const canBindDataScope = hasOperation('role-permission:replace')
   const [scopeRows, setScopeRows] = useState<DataScopeRow[]>([])
   const [bindingRows, setBindingRows] = useState<BindingRow[]>([])
   const [createOpen, setCreateOpen] = useState(false)
+  const [editingScope, setEditingScope] = useState<DataScopeRow | null>(null)
   const [bindOpen, setBindOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [createForm] = Form.useForm<CreateDataScopeFormValues>()
@@ -106,34 +120,80 @@ export default function DataScopesPage() {
 
   const now = () => dayjs().format('YYYY-MM-DD HH:mm:ss')
 
+  const loadScopes = useCallback(async () => {
+    try {
+      const items = await listDataScopes()
+      setScopeRows(
+        items.map((item) => ({
+          id: item.id,
+          scopeCode: item.scopeCode,
+          scopeName: item.scopeName,
+          scopeType: item.scopeType,
+          customPolicyId: item.customPolicyId ?? null,
+          version: item.version,
+          status: 'ACTIVE',
+          createdAt: item.createdAt
+            ? dayjs(item.createdAt).format('YYYY-MM-DD HH:mm:ss')
+            : '-',
+        })),
+      )
+    } catch (error) {
+      message.error(resolveErrorMessage(error))
+    }
+  }, [message])
+
+  useEffect(() => {
+    void loadScopes()
+  }, [loadScopes])
+
   const handleCreate = async (values: CreateDataScopeFormValues) => {
     setSubmitting(true)
     try {
-      const res = await createDataScope({
-        scopeCode: values.scopeCode,
-        scopeName: values.scopeName,
-        scopeType: values.scopeType,
-        customPolicyId: values.scopeType === 'CUSTOM_POLICY' ? (values.customPolicyId || null) : null,
-      })
-      message.success(`数据范围创建成功（v${res.version}）`)
-      setScopeRows((prev) => [
-        {
-          id: res.id,
+      if (editingScope) {
+        await updateDataScope(editingScope.id, {
+          scopeName: values.scopeName,
+          scopeType: values.scopeType,
+          customPolicyId: values.scopeType === 'CUSTOM_POLICY' ? (values.customPolicyId || null) : null,
+        })
+        message.success('数据范围已更新')
+      } else {
+        const res = await createDataScope({
           scopeCode: values.scopeCode,
           scopeName: values.scopeName,
           scopeType: values.scopeType,
-          version: res.version,
-          status: res.status,
-          createdAt: now(),
-        },
-        ...prev,
-      ])
+          customPolicyId: values.scopeType === 'CUSTOM_POLICY' ? (values.customPolicyId || null) : null,
+        })
+        message.success(`数据范围创建成功（v${res.version}）`)
+      }
       setCreateOpen(false)
+      setEditingScope(null)
       createForm.resetFields()
+      await loadScopes()
     } catch (error) {
       message.error(resolveErrorMessage(error))
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  const openEditScope = (record: DataScopeRow) => {
+    setEditingScope(record)
+    createForm.setFieldsValue({
+      scopeCode: record.scopeCode,
+      scopeName: record.scopeName,
+      scopeType: record.scopeType,
+      customPolicyId: record.customPolicyId ?? undefined,
+    })
+    setCreateOpen(true)
+  }
+
+  const handleDeleteScope = async (record: DataScopeRow) => {
+    try {
+      await deleteDataScope(record.id)
+      message.success(`数据范围 ${record.scopeCode} 已删除`)
+      await loadScopes()
+    } catch (error) {
+      message.error(resolveErrorMessage(error))
     }
   }
 
@@ -183,6 +243,40 @@ export default function DataScopesPage() {
     { title: '版本', dataIndex: 'version', render: (v: number) => `v${v}` },
     { title: '状态', dataIndex: 'status', render: (v: string) => <Tag color="green">{v}</Tag> },
     { title: '创建时间', dataIndex: 'createdAt' },
+    ...(canUpdateDataScope || canDeleteDataScope
+      ? [
+          {
+            title: '操作',
+            key: 'actions',
+            render: (_: unknown, record: DataScopeRow) => (
+              <Space size="small">
+                {canUpdateDataScope && (
+                  <Button
+                    type="link"
+                    size="small"
+                    icon={<EditOutlined />}
+                    onClick={() => openEditScope(record)}
+                  >
+                    编辑
+                  </Button>
+                )}
+                {canDeleteDataScope && (
+                  <Popconfirm
+                    title={`确定删除数据范围「${record.scopeName}」？`}
+                    onConfirm={() => void handleDeleteScope(record)}
+                    okText="删除"
+                    cancelText="取消"
+                  >
+                    <Button type="link" size="small" danger icon={<DeleteOutlined />}>
+                      删除
+                    </Button>
+                  </Popconfirm>
+                )}
+              </Space>
+            ),
+          },
+        ]
+      : []),
   ]
 
   const bindingColumns: TableColumnsType<BindingRow> = [
@@ -230,7 +324,15 @@ export default function DataScopesPage() {
         </Space>
       </div>
 
-      <Card title="本次会话创建的数据范围" className="rounded-2xl">
+      <Card
+        title="数据范围列表"
+        className="rounded-2xl"
+        extra={
+          <Button size="small" icon={<ReloadOutlined />} onClick={() => void loadScopes()}>
+            刷新
+          </Button>
+        }
+      >
         <Table
           columns={scopeColumns}
           dataSource={scopeRows}
@@ -287,10 +389,11 @@ export default function DataScopesPage() {
       </Card>
 
       <Drawer
-        title="创建数据范围"
+        title={editingScope ? '编辑数据范围' : '创建数据范围'}
         open={createOpen}
         onClose={() => {
           setCreateOpen(false)
+          setEditingScope(null)
           createForm.resetFields()
         }}
         destroyOnClose
@@ -300,13 +403,14 @@ export default function DataScopesPage() {
             <Button
               onClick={() => {
                 setCreateOpen(false)
+                setEditingScope(null)
                 createForm.resetFields()
               }}
             >
               取消
             </Button>
             <Button type="primary" loading={submitting} onClick={() => createForm.submit()}>
-              创建
+              {editingScope ? '保存' : '创建'}
             </Button>
           </Space>
         }
@@ -329,7 +433,7 @@ export default function DataScopesPage() {
               },
             ]}
           >
-            <Input placeholder="例如：TEAM_DOC_READ" maxLength={64} />
+            <Input placeholder="例如：TEAM_DOC_READ" maxLength={64} disabled={!!editingScope} />
           </Form.Item>
           <Form.Item
             name="scopeName"
@@ -430,11 +534,23 @@ export default function DataScopesPage() {
                       <div className="flex items-start gap-2">
                         <Form.Item
                           name={[field.name, 'dataScopeId']}
-                          rules={[{ required: true, message: '请输入数据范围 ID' }, ID_RULE]}
+                          rules={[{ required: true, message: '请选择或输入数据范围 ID' }, ID_RULE]}
                           style={{ marginBottom: 0 }}
                           className="flex-1"
                         >
-                          <Input placeholder="数据范围 ID" />
+                          <AutoComplete
+                            placeholder="从已创建的数据范围中选择，或输入 ID"
+                            options={scopeRows.map((row) => ({
+                              value: row.id,
+                              label: `${row.scopeCode} · ${row.scopeName}`,
+                            }))}
+                            filterOption={(input, option) =>
+                              String(option?.label ?? '')
+                                .toLowerCase()
+                                .includes(input.toLowerCase()) ||
+                              String(option?.value ?? '').includes(input)
+                            }
+                          />
                         </Form.Item>
                         <Button
                           type="text"

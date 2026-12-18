@@ -32,20 +32,22 @@
         </constructor>
     </resultMap>
 
-    <insert id="insertAuditLog">
-        INSERT INTO iam_audit_log
-            (id, tenant_id, actor_id, action, resource_type, resource_id, detail, trace_id, created_at)
-        VALUES
-            (#{id}, #{tenantId}, #{actorId}, #{action}, #{resourceType}, #{resourceId}, #{detail}, #{traceId}, #{createdAt})
-    </insert>
-
-    <insert id="insertAuditLogIfSourceEventAbsent">
+    <insert id="insertAuditLogChained">
         INSERT INTO iam_audit_log
             (id, tenant_id, actor_id, action, resource_type, resource_id, detail, trace_id, created_at,
-             source_service, source_event_id)
+             prev_digest, digest)
         VALUES
             (#{id}, #{tenantId}, #{actorId}, #{action}, #{resourceType}, #{resourceId}, #{detail}, #{traceId}, #{createdAt},
-             #{sourceService}, #{sourceEventId})
+             #{prevDigest}, #{digest})
+    </insert>
+
+    <insert id="insertAuditLogChainedIfSourceEventAbsent">
+        INSERT INTO iam_audit_log
+            (id, tenant_id, actor_id, action, resource_type, resource_id, detail, trace_id, created_at,
+             source_service, source_event_id, prev_digest, digest)
+        VALUES
+            (#{id}, #{tenantId}, #{actorId}, #{action}, #{resourceType}, #{resourceId}, #{detail}, #{traceId}, #{createdAt},
+             #{sourceService}, #{sourceEventId}, #{prevDigest}, #{digest})
     </insert>
 
     <select id="selectIdBySourceEvent" resultType="long">
@@ -78,6 +80,32 @@
         LIMIT #{limit}
     </select>
 
+    <select id="selectByCriteriaCursor" resultMap="auditLogResultMap">
+        SELECT id, tenant_id, actor_id, action, resource_type, resource_id, detail, trace_id, created_at
+        FROM iam_audit_log
+        WHERE tenant_id = #{tenantId}
+        <if test="actorId != null">
+            AND actor_id = #{actorId}
+        </if>
+        <if test="action != null and action != ''">
+            AND action = #{action}
+        </if>
+        <if test="traceId != null and traceId != ''">
+            AND trace_id = #{traceId}
+        </if>
+        <if test="from != null">
+            AND created_at &gt;= #{from}
+        </if>
+        <if test="to != null">
+            AND created_at &lt;= #{to}
+        </if>
+        <if test="cursorId != null">
+            AND id &lt; #{cursorId}
+        </if>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="countTotalByTenant" resultType="long">
         SELECT COUNT(*)
         FROM iam_audit_log
@@ -85,7 +113,7 @@
     </select>
 
     <select id="countDenyAndHighRiskByTenant"
-            resultType="cc.ivera.iam.audit.infrastructure.persistence.mapper.AuditLogPersistenceMapper$RiskCountRow">
+            resultType="cc.ivera.iam.audit.infrastructure.persistence.row.RiskCountRow">
         SELECT
             COALESCE(SUM(CASE
                 WHEN UPPER(action) LIKE '%FAIL%'

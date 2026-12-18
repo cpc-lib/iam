@@ -1,7 +1,7 @@
 package cc.ivera.iam.idempotency;
 
 import cc.ivera.iam.idempotency.mapper.IdempotencyPersistenceMapper;
-import cc.ivera.iam.idempotency.mapper.IdempotencyPersistenceMapper.RecordRow;
+import cc.ivera.iam.idempotency.row.RecordRow;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.transaction.PlatformTransactionManager;

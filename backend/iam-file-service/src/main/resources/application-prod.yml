@@ -1,6 +1,9 @@
 # Production Fail-Closed defaults for iam-file-service (DEF-002 / DEF-015 / DEF-075 / DEF-077)
 iam:
   file:
+    # DEF-175 Fail-Closed：生产水印 HMAC 密钥强制外置注入，无默认值，缺配即启动失败。
+    watermark:
+      hmac-secret: ${IAM_FILE_WATERMARK_HMAC_SECRET}
     storage:
       bucket-name: ${IAM_FILE_S3_BUCKET:iam-files}
     scan:
@@ -12,6 +15,11 @@ iam:
     purge:
       enabled: ${IAM_FILE_PURGE_ENABLED:true}
       storage: ${IAM_FILE_PURGE_STORAGE:rustfs}
+  mq:
+    enabled: ${IAM_MQ_ENABLED:true}
+  outbox:
+    relay:
+      enabled: ${IAM_OUTBOX_RELAY_ENABLED:true}
   idempotency:
     enabled: true
     store: ${IAM_IDEMPOTENCY_STORE:jdbc}
@@ -19,6 +27,8 @@ iam:
     internal-token:
       enabled: true
       secret: ${IAM_INTERNAL_SERVICE_TOKEN:}
+      allowed-callers:
+        iam-job-service: "0"
     delegation:
       enabled: true
       jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}

@@ -141,6 +141,14 @@ export default function FileLibraryPage() {
   const [drModalOpen, setDrModalOpen] = useState(false)
   const [drDrills, setDrDrills] = useState<FileDrDrillRecord[]>([])
   const [drLoading, setDrLoading] = useState(false)
+  // DEF-175：演练实测值必须由操作人录入，系统不再编造“通过”数据。
+  const [pendingDrScenario, setPendingDrScenario] =
+    useState<FileDrDrillRecord['scenarioCode'] | null>(null)
+  const [drillForm] = Form.useForm<{
+    actualRpoSeconds: number
+    actualRtoSeconds: number
+    verifiedObjects: number
+  }>()
 
   const handleLoadWatermark = async (fileId: string) => {
     if (!user?.tenantId) return
@@ -156,14 +164,17 @@ export default function FileLibraryPage() {
   const handleInspectDlp = async (record: FileListItem) => {
     if (!user?.tenantId) return
     try {
+      // DEF-175：不再伪造压缩比/嵌套层数，也不得把文件名冒充内容样本。
+      // 真实字节扫描引擎接入前，服务端对无样本提交如实返回 NOT_SCANNED。
       const res = await inspectFileDlp(record.id, {
         tenantId: user.tenantId,
-        compressionRatio: 12,
-        nestedArchiveDepth: 1,
-        contentSample: record.fileName,
       })
       setDlpResult(res)
-      message.success(`DLP 与压缩包炸弹深度检测完成：${res.dlpStatus}`)
+      message.success(
+        res.dlpStatus === 'NOT_SCANNED'
+          ? 'DLP 检测已受理：无内容样本，结果如实标记为未扫描（NOT_SCANNED）'
+          : `DLP 与压缩包炸弹深度检测完成：${res.dlpStatus}`,
+      )
     } catch (error) {
       message.error(resolveErrorMessage(error))
     }
@@ -201,21 +212,37 @@ export default function FileLibraryPage() {
     }
   }
 
-  const handleRunDrDrill = async (scenarioCode: FileDrDrillRecord['scenarioCode']) => {
-    if (!user?.tenantId) return
+  const handleRunDrDrill = (scenarioCode: FileDrDrillRecord['scenarioCode']) => {
+    setPendingDrScenario(scenarioCode)
+    drillForm.resetFields()
+  }
+
+  const handleSubmitDrDrill = async () => {
+    if (!user?.tenantId || !pendingDrScenario) return
+    let values: { actualRpoSeconds: number; actualRtoSeconds: number; verifiedObjects: number }
+    try {
+      values = await drillForm.validateFields()
+    } catch {
+      return
+    }
     setDrLoading(true)
     try {
       const record = await executeFileDrDrill({
         tenantId: user.tenantId,
-        scenarioCode,
+        scenarioCode: pendingDrScenario,
         targetRpoSeconds: 60,
         targetRtoSeconds: 300,
+        actualRpoSeconds: values.actualRpoSeconds,
+        actualRtoSeconds: values.actualRtoSeconds,
+        verifiedObjects: values.verifiedObjects,
       })
       setDrDrills((prev) => [record, ...prev])
+      setPendingDrScenario(null)
+      drillForm.resetFields()
       if (record.status === 'FAILED') {
-        message.error(`S204 容灾演练 (${scenarioCode}) 未通过，状态：${record.status}`)
+        message.error(`S204 容灾演练 (${pendingDrScenario}) 未通过，状态：${record.status}`)
       } else {
-        message.success(`S204 容灾演练 (${scenarioCode}) 执行通过`)
+        message.success(`S204 容灾演练 (${pendingDrScenario}) 已按实测结果记录`)
       }
     } catch (error) {
       message.error(resolveErrorMessage(error))
@@ -815,12 +842,50 @@ export default function FileLibraryPage() {
               演练场景 C：元数据 PITR 时间点对账
             </Button>
             <Button
-              loading={drLoading}
-              onClick={() => void handleRunDrDrill('SCENARIO_D_FULL_REGION_FAILOVER')}
+              loading={drLoading && pendingDrScenario === 'SCENARIO_D_FULL_REGION_FAILOVER'}
+              onClick={() => handleRunDrDrill('SCENARIO_D_FULL_REGION_FAILOVER')}
             >
               演练场景 D：全可用区异地容灾接管
             </Button>
           </Space>
+          {pendingDrScenario && (
+            <div className="rounded-xl bg-slate-50 p-4">
+              <div className="mb-2 text-sm font-medium text-slate-600">
+                录入场景 {pendingDrScenario} 的实测演练结果（DEF-175：系统不再编造默认值）
+              </div>
+              <Form form={drillForm} layout="inline" onFinish={() => void handleSubmitDrDrill()}>
+                <Form.Item
+                  name="actualRpoSeconds"
+                  label="实测 RPO（秒）"
+                  rules={[{ required: true, message: '请输入实测 RPO' }]}
+                >
+                  <InputNumber min={0} precision={0} style={{ width: 130 }} />
+                </Form.Item>
+                <Form.Item
+                  name="actualRtoSeconds"
+                  label="实测 RTO（秒）"
+                  rules={[{ required: true, message: '请输入实测 RTO' }]}
+                >
+                  <InputNumber min={0} precision={0} style={{ width: 130 }} />
+                </Form.Item>
+                <Form.Item
+                  name="verifiedObjects"
+                  label="校验对象数"
+                  rules={[{ required: true, message: '请输入校验对象数' }]}
+                >
+                  <InputNumber min={1} precision={0} style={{ width: 130 }} />
+                </Form.Item>
+                <Form.Item>
+                  <Space>
+                    <Button type="primary" htmlType="submit" loading={drLoading}>
+                      提交演练结果
+                    </Button>
+                    <Button onClick={() => setPendingDrScenario(null)}>取消</Button>
+                  </Space>
+                </Form.Item>
+              </Form>
+            </div>
+          )}
           <Table<FileDrDrillRecord>
             rowKey="id"
             size="small"

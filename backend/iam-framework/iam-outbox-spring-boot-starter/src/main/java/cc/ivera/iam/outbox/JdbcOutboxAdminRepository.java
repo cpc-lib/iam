@@ -2,6 +2,7 @@ package cc.ivera.iam.outbox;
 
 import cc.ivera.iam.outbox.mapper.OutboxPersistenceMapper;
 
+import cc.ivera.iam.outbox.model.DeadOutboxRecord;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;

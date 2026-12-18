@@ -2,6 +2,11 @@
 iam:
   workflow:
     strict-directory-validation: true
+  mq:
+    enabled: ${IAM_MQ_ENABLED:true}
+  outbox:
+    relay:
+      enabled: ${IAM_OUTBOX_RELAY_ENABLED:true}
   idempotency:
     enabled: true
     store: ${IAM_IDEMPOTENCY_STORE:jdbc}
@@ -9,6 +14,8 @@ iam:
     internal-token:
       enabled: true
       secret: ${IAM_INTERNAL_SERVICE_TOKEN:}
+      allowed-callers:
+        iam-identity-service: "*"
     delegation:
       enabled: true
       jwks-allow-http: ${IAM_DELEGATION_JWKS_ALLOW_HTTP:false}

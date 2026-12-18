@@ -10,7 +10,7 @@ import cc.ivera.iam.workflow.domain.model.WorkflowActionLog;
 import cc.ivera.iam.workflow.domain.model.WorkflowCcRecord;
 import cc.ivera.iam.workflow.domain.service.NativeConditionEvaluator;
 import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper;
-import cc.ivera.iam.workflow.infrastructure.persistence.mapper.NativeEnginePersistenceMapper.NativeAfterAddSignRow;
+import cc.ivera.iam.workflow.infrastructure.persistence.row.NativeAfterAddSignRow;
 
 import java.time.Duration;
 import java.time.Instant;

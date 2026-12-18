@@ -28,8 +28,8 @@ public final class TrustedRequestContextResolver {
 
     /**
      * When a verified {@link TrustedRequestContext} is present, enforces its {@code tenantId}
-     * and rejects any conflicting client-supplied value. Only falls back to {@code clientTenantId}
-     * when delegation is disabled (local dev / unit tests).
+     * and rejects any conflicting client-supplied value. Untrusted values are accepted only when
+     * the explicitly enabled local-development fallback filter marked this request.
      */
     public static long resolveTenantId(HttpServletRequest request, Long clientTenantId) {
         Optional<TrustedRequestContext> trusted = current(request);
@@ -42,6 +42,7 @@ public final class TrustedRequestContextResolver {
             }
             return trustedTenantId;
         }
+        requireExplicitUntrustedFallback(request);
         if (clientTenantId == null || clientTenantId <= 0) {
             throw new IllegalArgumentException("tenantId must be positive");
         }
@@ -66,6 +67,7 @@ public final class TrustedRequestContextResolver {
             }
             return trustedTenantId;
         }
+        requireExplicitUntrustedFallback(request);
         return clientTenantId;
     }
 
@@ -84,6 +86,7 @@ public final class TrustedRequestContextResolver {
             }
             return trustedSubjectId;
         }
+        requireExplicitUntrustedFallback(request);
         if (clientSubjectId == null || clientSubjectId <= 0) {
             throw new IllegalArgumentException("userId must be positive");
         }
@@ -105,9 +108,19 @@ public final class TrustedRequestContextResolver {
             }
             return trustedSessionId;
         }
+        requireExplicitUntrustedFallback(request);
         if (clientSessionId == null || clientSessionId <= 0) {
             throw new IllegalArgumentException("sessionId must be positive");
         }
         return clientSessionId;
+    }
+
+    private static void requireExplicitUntrustedFallback(HttpServletRequest request) {
+        if (request == null || !Boolean.TRUE.equals(request.getAttribute(
+                TrustedDelegationFilter.UNTRUSTED_CONTEXT_ALLOWED_ATTRIBUTE))) {
+            throw new TrustedContextViolationException(
+                    "IAM_AUTHENTICATION_REQUIRED",
+                    "Verified delegation context is required");
+        }
     }
 }

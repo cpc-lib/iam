@@ -142,6 +142,7 @@ public final class AuthLoginAuditEventListener {
                 "SESSION",
                 sessionId,
                 objectMapper.writeValueAsString(detail),
+                null,
                 occurredAt);
     }
 

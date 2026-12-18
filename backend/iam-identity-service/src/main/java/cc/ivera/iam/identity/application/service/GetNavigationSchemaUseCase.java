@@ -2,9 +2,11 @@ package cc.ivera.iam.identity.application.service;
 
 import cc.ivera.iam.identity.application.port.out.MenuRepository;
 import cc.ivera.iam.identity.application.port.out.RoleRepository;
+import cc.ivera.iam.identity.application.port.out.TenantMenuEntitlementRepository;
 import cc.ivera.iam.identity.application.port.out.UserRoleRepository;
 import cc.ivera.iam.identity.domain.model.Menu;
 import cc.ivera.iam.identity.domain.model.Role;
+import cc.ivera.iam.identity.domain.model.TenantMenuEntitlement;
 import cc.ivera.iam.identity.domain.model.UserRole;
 import cc.ivera.iam.identity.domain.model.navigation.NavItem;
 import cc.ivera.iam.identity.domain.model.navigation.NavSchemaNode;
@@ -14,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 public class GetNavigationSchemaUseCase {
@@ -21,22 +24,35 @@ public class GetNavigationSchemaUseCase {
     private final MenuRepository menuRepository;
     private final UserRoleRepository userRoleRepository;
     private final RoleRepository roleRepository;
+    private final TenantMenuEntitlementRepository entitlementRepository;
+    private final long rootTenantId;
 
     public GetNavigationSchemaUseCase() {
-        this(null, null, null);
+        this(null, null, null, null, 0L);
     }
 
     public GetNavigationSchemaUseCase(MenuRepository menuRepository) {
-        this(menuRepository, null, null);
+        this(menuRepository, null, null, null, 0L);
     }
 
     public GetNavigationSchemaUseCase(
             MenuRepository menuRepository,
             UserRoleRepository userRoleRepository,
             RoleRepository roleRepository) {
+        this(menuRepository, userRoleRepository, roleRepository, null, 0L);
+    }
+
+    public GetNavigationSchemaUseCase(
+            MenuRepository menuRepository,
+            UserRoleRepository userRoleRepository,
+            RoleRepository roleRepository,
+            TenantMenuEntitlementRepository entitlementRepository,
+            long rootTenantId) {
         this.menuRepository = menuRepository;
         this.userRoleRepository = userRoleRepository;
         this.roleRepository = roleRepository;
+        this.entitlementRepository = entitlementRepository;
+        this.rootTenantId = rootTenantId;
     }
 
     public List<NavSchemaNode> getSchema(long tenantId, Long userId) {
@@ -44,21 +60,40 @@ public class GetNavigationSchemaUseCase {
             return List.of();
         }
 
+        boolean isRootTenant = rootTenantId > 0 && tenantId == rootTenantId;
+        List<TenantMenuEntitlement> entitlements = (!isRootTenant && entitlementRepository != null)
+                ? entitlementRepository.findByTenantId(tenantId)
+                : List.of();
+        boolean entitlementEnforced = !isRootTenant && entitlementRepository != null
+                && (entitlements != null && !entitlements.isEmpty()
+                    || entitlementRepository.findTenantMeta(tenantId)
+                            .map(meta -> meta.entitlementVersion() > 0)
+                            .orElse(false));
+
         List<Menu> menus;
         if (userId != null) {
-            // 超级管理员无任何菜单限制，无条件拥有租户全量活动菜单
-            if (isSuperAdmin(tenantId, userId)) {
+            // 平台根租户的超级管理员无菜单裁剪限制
+            if (isSuperAdmin(tenantId, userId) && (rootTenantId <= 0 || isRootTenant)) {
                 menus = menuRepository.findPublishedActive(tenantId);
             } else {
                 // 纯数据库数据控制：根据用户角色和关联的角色-菜单表查询其授权的活动菜单
                 menus = menuRepository.findPublishedActiveByUser(tenantId, userId);
-                // 普通租户管理员若未细化配置角色菜单，则下发租户全量活动菜单
-                if ((menus == null || menus.isEmpty()) && isAdminUser(tenantId, userId)) {
+                // SPEC 48 §16.5.3: 当租户已启用平台菜单授权边界时，彻底移除 TENANT_ADMIN 兜底回退（Fail-Closed）
+                if (!entitlementEnforced && (menus == null || menus.isEmpty()) && isAdminUser(tenantId, userId)) {
                     menus = menuRepository.findPublishedActive(tenantId);
                 }
             }
         } else {
             menus = menuRepository.findPublishedActive(tenantId);
+        }
+
+        if (entitlementEnforced && menus != null && !menus.isEmpty()) {
+            Set<String> entitledKeys = entitlements == null
+                    ? Set.of()
+                    : entitlements.stream().map(TenantMenuEntitlement::menuKey).collect(Collectors.toSet());
+            menus = menus.stream()
+                    .filter(m -> entitledKeys.contains(m.menuKey()))
+                    .toList();
         }
 
         if (menus == null || menus.isEmpty()) {

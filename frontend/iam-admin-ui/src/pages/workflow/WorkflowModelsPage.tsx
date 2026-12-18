@@ -23,6 +23,7 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
+  Segmented,
   Select,
   Space,
   Table,
@@ -48,6 +49,7 @@ import {
 } from '@/api/workflow'
 import { resolveErrorMessage } from '@/api/client/errors'
 import { BpmnDesigner, type BpmnDesignerHandle } from '@/components/workflow/BpmnDesigner'
+import { DingTalkFlowDesigner } from '@/components/workflow/DingTalkFlowDesigner'
 import { BPMN_TEMPLATE_PRESETS } from '@/components/workflow/bpmnTemplates'
 import { usePageSchema } from '@/hooks/useServerMetadata'
 import { useAuthStore } from '@/stores/auth'
@@ -86,12 +88,27 @@ export default function WorkflowModelsPage() {
     templateKey: string
   }>()
 
-  // 全屏 BPMN 设计器抽屉
+  // 全屏 BPMN / 钉钉式流程设计器抽屉
   const [designerOpen, setDesignerOpen] = useState(false)
+  const [designerMode, setDesignerMode] = useState<'dingtalk' | 'bpmn'>('dingtalk')
+  const [designerXml, setDesignerXml] = useState('')
   const [activeModel, setActiveModel] = useState<WorkflowModelItem | null>(null)
   const [savingXml, setSavingXml] = useState(false)
   const [validating, setValidating] = useState(false)
   const designerRef = useRef<BpmnDesignerHandle | null>(null)
+
+  const handleSwitchDesignerMode = async (nextMode: 'dingtalk' | 'bpmn') => {
+    if (nextMode === designerMode) return
+    if (designerRef.current) {
+      try {
+        const latestXml = await designerRef.current.exportXml()
+        setDesignerXml(latestXml)
+      } catch {
+        // keep current designerXml
+      }
+    }
+    setDesignerMode(nextMode)
+  }
 
   // 路由规则弹窗
   const [creatingModel, setCreatingModel] = useState(false)
@@ -155,6 +172,8 @@ export default function WorkflowModelsPage() {
       createForm.resetFields()
       setModels((prev) => [created, ...prev])
       setActiveModel(created)
+      setDesignerXml(created.bpmnXml)
+      setDesignerMode('dingtalk')
       setDesignerOpen(true)
     } catch (error) {
       if (error && typeof error === 'object' && 'errorFields' in error) return
@@ -355,6 +374,8 @@ export default function WorkflowModelsPage() {
               icon={<EditOutlined />}
               onClick={() => {
                 setActiveModel(record)
+                setDesignerXml(record.bpmnXml)
+                setDesignerMode('dingtalk')
                 setDesignerOpen(true)
               }}
             >
@@ -652,35 +673,60 @@ export default function WorkflowModelsPage() {
         destroyOnClose
         extra={
           <Space>
-            <Button
-              icon={<SafetyCertificateOutlined />}
-              loading={validating}
-              onClick={() => void handleValidateDesignerXml()}
-            >
-              安全体检
-            </Button>
-            <Button loading={savingXml} onClick={() => void handleSaveDesignerXml(false)}>
-              保存草稿
-            </Button>
-            <Button
-              type="primary"
-              icon={<CheckCircleOutlined />}
-              loading={savingXml}
-              onClick={() => void handleSaveDesignerXml(true)}
-            >
-              保存并发布部署
-            </Button>
+            <Segmented<'dingtalk' | 'bpmn'>
+              value={designerMode}
+              onChange={(val) => void handleSwitchDesignerMode(val)}
+              options={[
+                { label: '钉钉式审批设计', value: 'dingtalk' },
+                { label: 'BPMN 2.0 画布', value: 'bpmn' },
+              ]}
+            />
+            {hasOperation('workflow-model:validate') && (
+              <Button
+                icon={<SafetyCertificateOutlined />}
+                loading={validating}
+                onClick={() => void handleValidateDesignerXml()}
+              >
+                安全体检
+              </Button>
+            )}
+            {hasOperation('workflow-model:update') && (
+              <Button loading={savingXml} onClick={() => void handleSaveDesignerXml(false)}>
+                保存草稿
+              </Button>
+            )}
+            {hasOperation('workflow-model:publish') && (
+              <Button
+                type="primary"
+                icon={<CheckCircleOutlined />}
+                loading={savingXml}
+                onClick={() => void handleSaveDesignerXml(true)}
+              >
+                保存并发布部署
+              </Button>
+            )}
           </Space>
         }
       >
-        {activeModel && (
-          <BpmnDesigner
-            ref={designerRef}
-            initialXml={activeModel.bpmnXml}
-            processKey={activeModel.modelKey}
-            processName={activeModel.modelName}
-          />
-        )}
+        {activeModel &&
+          (designerMode === 'dingtalk' ? (
+            <DingTalkFlowDesigner
+              ref={designerRef}
+              initialXml={designerXml || activeModel.bpmnXml}
+              processKey={activeModel.modelKey}
+              processName={activeModel.modelName}
+              tenantId={tenantId}
+              onXmlChange={setDesignerXml}
+            />
+          ) : (
+            <BpmnDesigner
+              ref={designerRef}
+              initialXml={designerXml || activeModel.bpmnXml}
+              processKey={activeModel.modelKey}
+              processName={activeModel.modelName}
+              onXmlChange={setDesignerXml}
+            />
+          ))}
       </Drawer>
 
       {/* 路由绑定弹窗 */}

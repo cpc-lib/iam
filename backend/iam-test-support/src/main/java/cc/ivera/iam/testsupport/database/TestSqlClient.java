@@ -101,6 +101,9 @@ public final class TestSqlClient {
         if (type == byte[].class) {
             return (T) resultSet.getBytes(1);
         }
+        if (type == java.sql.Timestamp.class) {
+            return (T) resultSet.getTimestamp(1);
+        }
         throw new IllegalArgumentException("unsupported test SQL result type: " + type.getName());
     }
 }
